@@ -44,8 +44,7 @@ import {
   bedRuin, benchRuin, buildSite, dockRuin, fieldRuin, foundryRuin, gateJunk, junkPile, kitchenRuin, millRuin, quarryRuin, sawmillRuin, shelterRuin, towerRuin,
 } from './ruins';
 import { BIN_CAP, CoinDrops, Converter, Market, Reserve } from './stations';
-import { campDirt, planarUV } from './textures';
-import { buildWorld } from './world';
+import { buildWorld, campGroundGeo } from './world';
 import { Horde, type Structure, type Zombie } from './zombies';
 
 // ================================================================ rendu
@@ -88,7 +87,8 @@ guardShaders(renderer, scene, () => {
   renderer.toneMapping = THREE.NeutralToneMapping;
   console.error('Bastion : courbe de tons maison coupee.');
 });
-const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 220);
+// Plan proche a 1,5 m (la camera est toujours a plus de 20 m) : profondeur plus precise, sols nets.
+const camera = new THREE.PerspectiveCamera(32, 1, 1.5, 220);
 
 // Jour : soleil chaud et ciel de remplissage frais (ombres douces, jamais bouchees), sol qui
 // renvoie une lumiere chaude par en dessous. Nuit : bleu profond mais lisible, contours
@@ -940,7 +940,6 @@ const CAMP_LEVELS: { cost: Cost; title: string; done: string }[] = [
   { cost: { coins: 30000, brick: 150, metal: 40 }, title: 'Camp niv. 5 : grand bastion (avec la ferme)', done: 'Grand bastion : le camp et la ferme ne font plus qu’un, derrière une seule palissade' },
 ];
 const CAMP_PAD = { x: -3.6, z: 6.2 };
-const dirtStrips = new Set<number>();
 
 /** Reconstruit la palissade aux dimensions actuelles du camp (troncons neufs, intacts). */
 function rebuildPalisade(): void {
@@ -1003,18 +1002,10 @@ function applyCampLevel(instant: boolean): void {
     CAMP.minX = size.minX;
     CAMP.maxX = size.maxX;
     rebuildPalisade();
-    // Terre battue sur les nouvelles bandes du camp.
-    for (const [x0, x1] of [[13, size.maxX], [size.minX, -13]] as const) {
-      if (x1 - x0 <= 0 || dirtStrips.has(x0)) continue;
-      dirtStrips.add(x0);
-      const sg = new THREE.PlaneGeometry(x1 - x0 + 0.6, 22.6);
-      planarUV(sg, 1 / 6);
-      const strip = new THREE.Mesh(sg, campDirt(0xc9a57a));
-      strip.rotation.x = -Math.PI / 2;
-      strip.position.set((x0 + x1) / 2, 0.014, 0);
-      strip.receiveShadow = true;
-      scene.add(strip);
-    }
+    // La terre battue suit le camp : un seul sol, redessine a la nouvelle taille.
+    const old = world.campGround.geometry;
+    world.campGround.geometry = campGroundGeo(CAMP.minX, CAMP.maxX, CAMP.minZ, CAMP.maxZ);
+    old.dispose();
   }
   relocateTower(instant);
   applyMerge(instant);

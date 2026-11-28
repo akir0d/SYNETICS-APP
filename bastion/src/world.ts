@@ -29,6 +29,8 @@ export interface World {
   glows: { s: THREE.Sprite; night: number; day: number }[];
   bulbMats: THREE.MeshLambertMaterial[];
   keep: Set<THREE.Object3D>;
+  /** La terre battue du camp (redessinee quand le camp s'agrandit). */
+  campGround: THREE.Mesh;
   /** L'immeuble effondre sous la carriere (la ruine de la fonderie de pierre). */
   ruinBlock: THREE.Object3D;
   bounds: number;
@@ -67,6 +69,7 @@ export function buildWorld(scene: THREE.Scene): World {
     walls: [], solids: [], swayers: [], flames: [], nightLights: [], glows: [], bulbMats: [],
     keep: new Set(),
     ruinBlock: new THREE.Group(),
+    campGround: new THREE.Mesh(),
     bounds: 54,
     locks: { west: { x1: 0, z1: 0, x2: 0, z2: 0 }, east: { x1: 0, z1: 0, x2: 0, z2: 0 }, dock: { x1: 0, z1: 0, x2: 0, z2: 0 } },
     farmFence: { mesh: new THREE.Group(), segs: [] },
@@ -75,7 +78,7 @@ export function buildWorld(scene: THREE.Scene): World {
   };
   const r = rng(7);
 
-  ground(scene, r);
+  ground(scene, w, r);
   road(scene, r);
   campfire(scene, w, L.campfire.x, L.campfire.z);
   seats(scene, w);
@@ -117,8 +120,39 @@ function groundVMat(): THREE.MeshLambertMaterial {
   if (!gvMat) {
     gvMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     gvMat.userData.shared = true;
+    // Les taches de terre passent toujours devant la terre battue du camp (aucun scintillement,
+    // meme sur les telephones a la profondeur peu precise).
+    gvMat.polygonOffset = true;
+    gvMat.polygonOffsetFactor = -1;
+    gvMat.polygonOffsetUnits = -2;
   }
   return gvMat;
+}
+
+/**
+ * Le sol de terre battue du camp : un rectangle aux coins arrondis (superellipse), un peu
+ * plus grand que la palissade, bord legerement irregulier. Coordonnees de texture tirees du
+ * monde : le motif ne saute pas quand le camp s'agrandit.
+ */
+export function campGroundGeo(minX: number, maxX: number, minZ: number, maxZ: number): THREE.ShapeGeometry {
+  const cx = (minX + maxX) / 2;
+  const cz = (minZ + maxZ) / 2;
+  const hx = (maxX - minX) / 2 + 0.7;
+  const hz = (maxZ - minZ) / 2 + 0.7;
+  const shape = new THREE.Shape();
+  const M = 96;
+  for (let j = 0; j < M; j++) {
+    const a = (j / M) * Math.PI * 2;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const k = 1 + Math.sin(a * 7 + 1.3) * 0.012 + Math.sin(a * 13) * 0.008;
+    const px = cx + Math.sign(c) * Math.pow(Math.abs(c), 0.25) * hx * k;
+    const pz = -(cz + Math.sign(s) * Math.pow(Math.abs(s), 0.25) * hz * k);
+    if (j === 0) shape.moveTo(px, pz); else shape.lineTo(px, pz);
+  }
+  const g = new THREE.ShapeGeometry(shape);
+  planarUV(g, 1 / 6);
+  return g;
 }
 
 /** Geometrie indexee ; avec `up`, chaque triangle est remis face au ciel (+Y). */
@@ -218,14 +252,6 @@ function outline(rx: number, rz: number, r: () => number, wobble: number): [numb
   return out;
 }
 
-function blobShape(rx: number, rz: number, r: () => number, wobble = 0.22): THREE.Shape {
-  const shape = new THREE.Shape();
-  outline(rx, rz, r, wobble).forEach(([px, pz], i) => {
-    if (i === 0) shape.moveTo(px, pz); else shape.lineTo(px, pz);
-  });
-  shape.closePath();
-  return shape;
-}
 
 /**
  * Tache de sol au contour lisse : coeur nuance, bord fondu vers la teinte du dessous
@@ -332,7 +358,7 @@ function flowerGeo(): THREE.BufferGeometry {
   return _flower;
 }
 
-function ground(scene: THREE.Scene, r: () => number): void {
+function ground(scene: THREE.Scene, w: World, r: () => number): void {
   // Herbe texturee (grain, plaques seches), et de grandes variations de teinte par sommet
   // pour qu'aucune repetition ne se voie de haut.
   const geo = new THREE.PlaneGeometry(170, 170, 34, 34);
@@ -353,10 +379,11 @@ function ground(scene: THREE.Scene, r: () => number): void {
   g.receiveShadow = true;
   scene.add(g);
 
-  // Le camp est de la terre battue ; quelques flaques de boue et du gravier.
-  const campGeo = new THREE.ShapeGeometry(blobShape(CAMP.maxX + 0.6, CAMP.maxZ + 0.6, r, 0.1));
-  planarUV(campGeo, 1 / 6);
-  const camp = new THREE.Mesh(campGeo, campDirt(0xc9a57a));
+  // Le camp est de la terre battue (tout le rectangle, coins compris) ; flaques de boue, gravier.
+  // (L'ancien contour tirait 23 nombres : on les tire encore, le reste du decor ne bouge pas.)
+  for (let i = 0; i < 23; i++) r();
+  const camp = new THREE.Mesh(campGroundGeo(CAMP.minX, CAMP.maxX, CAMP.minZ, CAMP.maxZ), campDirt(0xc9a57a));
+  w.campGround = camp;
   camp.rotation.x = -Math.PI / 2;
   camp.position.set(0, 0.01, 0);
   camp.receiveShadow = true;
@@ -1057,7 +1084,7 @@ function farmZone(scene: THREE.Scene, w: World, r: () => number): void {
   w.walls.push(w.locks.west);
   patch(scene, -35, 2, 12, 10, C.dirt, 0.012, r, 0.15);
   // Chemin de terre entre la porte est de la ferme et la porte ouest du camp (bords doux).
-  patch(scene, -21, 0, 2.0, 3.6, C.dirt, 0.012, r, 0.2);
+  patch(scene, -21, 0, 2.0, 3.6, C.dirt, 0.013, r, 0.2);
   // Maison de ferme effondree : murs chaules un peu salis, poteaux d'angle, cheminee de brique.
   const hx = L.farmhouse.x;
   const hz = L.farmhouse.z;

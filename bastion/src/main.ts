@@ -45,6 +45,7 @@ import {
 } from './ruins';
 import { BIN_CAP, CoinDrops, Converter, Market, Reserve } from './stations';
 import { buildWorld, campGroundGeo } from './world';
+import { LEVEL, travelTo } from './level';
 import { Horde, type Structure, type Zombie } from './zombies';
 
 // ================================================================ rendu
@@ -269,7 +270,7 @@ const ui = {
   toast: $('.toast'), modal: $('.modal'), sheetBody: $('.sheet-body'), sheet: $('.sheet'), sheetHandle: $('.sheet-handle'), sheetTitle: $('.sheet-title'),
   joy: $('.joy'), knob: $('.joy-knob'), hp: $('.hpbar'), hpFill: $('.hpbar i'),
   adPill: $<HTMLButtonElement>('.ad-pill'),
-  menuBtn: $('.menu-btn'), menu: $('.menu'), sound: $<HTMLButtonElement>('.menu .m-sound'), reset: $<HTMLButtonElement>('.menu .m-reset'), menuTitle: $('.menu .m-title'),
+  menuBtn: $('.menu-btn'), menu: $('.menu'), sound: $<HTMLButtonElement>('.menu .m-sound'), reset: $<HTMLButtonElement>('.menu .m-reset'), menuTitle: $('.menu .m-title'), travel: $<HTMLButtonElement>('.menu .m-travel'),
 };
 
 /** Instant du dernier toast (temps de jeu) : les astuces attendent que l'ecran soit libre. */
@@ -844,18 +845,15 @@ const CAMP_SIZES = [{ minX: -13, maxX: 13 }, { minX: -13, maxX: 13 }, { minX: -1
  * Tours d'angle : au niveau 2 du camp, la tour de guet part au coin sud-est ; les trois autres
  * coins s'equipent ensuite (camp niveau 3), chantiers chers.
  */
-const corners = [
-  { id: 'towerNE', x: 19.4, z: -11.4, from: 3 },
-  { id: 'towerNW', x: -19.4, z: -11.4, from: 3 }, { id: 'towerSW', x: -19.4, z: 11.4, from: 3 },
-].map((c) => ({ ...c, tower: watchTower(scene, c.x, c.z, false) }));
+const corners = L.corners.map((c) => ({ ...c, from: 3, tower: watchTower(scene, c.x, c.z, false) }));
 const CORNER_COST: Record<string, Cost> = {
   towerNE: { coins: 7000, plank: 30, scrap: 20 },
   towerNW: { coins: 9000, plank: 40, scrap: 30 },
   towerSW: { coins: 12000, stone: 60, scrap: 20 },
 };
 /** Ou la tour de guet s'installe quand le camp s'agrandit vers l'est. */
-const TOWER_CORNER = { x: 19.4, z: 11.4 };
-const TOWER_CORNER_PAD = { x: 13.2, z: 10.2 };
+const TOWER_CORNER = L.towerCorner;
+const TOWER_CORNER_PAD = L.towerCornerPad;
 const cornerClock: number[] = [];
 
 /** Les batiments des extensions, et le niveau qui les apporte. */
@@ -870,21 +868,24 @@ interface ExtSite {
 const extDef = (id: string, name: string, icon: string, lv: number, r: number, b: Building, pad: { x: number; z: number }, cost: Cost) => ({
   id, name, icon, lv, r, pad, cost, b,
 });
+/** Positions des extensions (plan de la carte) ; une maison regarde vers le centre du camp. */
+const X = L.ext;
+const side = (p: { x: number }) => (p.x > 0 ? -Math.PI / 2 : Math.PI / 2);
 const EXT_DEFS = [
-  extDef('armory', 'l’armurerie', '🛡️', 2, 1.9, armory(16.2, 2.8), { x: 13.0, z: 2.8 }, { coins: 3000, plank: 20, scrap: 15 }),
-  extDef('house1', 'une maison', '🏡', 2, 1.7, cabin(16, -2.6, -Math.PI / 2, 0x5f8a85), { x: 13.0, z: -2.6 }, { coins: 1800, plank: 20 }),
-  extDef('house2', 'une maison', '🏡', 2, 1.7, cabin(16, -7.6, -Math.PI / 2, 0x9c4a3c), { x: 13.0, z: -7.6 }, { coins: 1800, plank: 20 }),
-  extDef('infirmary', 'l’infirmerie', '🩹', 3, 2.4, infirmary(-16, 4), { x: -12.6, z: 4.0 }, { coins: 5000, plank: 25, bread: 10 }),
-  extDef('house3', 'une maison', '🏡', 3, 1.7, cabin(-16, -2.6, Math.PI / 2, 0x6f7a4a), { x: -13.0, z: -2.6 }, { coins: 3000, plank: 25, scrap: 10 }),
-  extDef('house4', 'une maison', '🏡', 3, 1.7, cabin(-16, -7.6, Math.PI / 2, 0xb9874a), { x: -13.0, z: -7.6 }, { coins: 3000, plank: 25, scrap: 10 }),
-  extDef('warehouse', 'l’entrepôt', '🏬', 4, 2.1, warehouse(16, 7.9), { x: 12.9, z: 7.9 }, { coins: 8000, stone: 40, metal: 10 }),
+  extDef('armory', 'l’armurerie', '🛡️', 2, 1.9, armory(X.armory.x, X.armory.z), X.armory.pad, { coins: 3000, plank: 20, scrap: 15 }),
+  extDef('house1', 'une maison', '🏡', 2, 1.7, cabin(X.house1.x, X.house1.z, side(X.house1), 0x5f8a85), X.house1.pad, { coins: 1800, plank: 20 }),
+  extDef('house2', 'une maison', '🏡', 2, 1.7, cabin(X.house2.x, X.house2.z, side(X.house2), 0x9c4a3c), X.house2.pad, { coins: 1800, plank: 20 }),
+  extDef('infirmary', 'l’infirmerie', '🩹', 3, 2.4, infirmary(X.infirmary.x, X.infirmary.z), X.infirmary.pad, { coins: 5000, plank: 25, bread: 10 }),
+  extDef('house3', 'une maison', '🏡', 3, 1.7, cabin(X.house3.x, X.house3.z, side(X.house3), 0x6f7a4a), X.house3.pad, { coins: 3000, plank: 25, scrap: 10 }),
+  extDef('house4', 'une maison', '🏡', 3, 1.7, cabin(X.house4.x, X.house4.z, side(X.house4), 0xb9874a), X.house4.pad, { coins: 3000, plank: 25, scrap: 10 }),
+  extDef('warehouse', 'l’entrepôt', '🏬', 4, 2.1, warehouse(X.warehouse.x, X.warehouse.z), X.warehouse.pad, { coins: 8000, stone: 40, metal: 10 }),
 ];
 // L'entrepot, un peu plus compact : il tient entre l'armurerie et la tour d'angle.
 EXT_DEFS.find((e) => e.id === 'warehouse')!.b.group.scale.setScalar(0.85);
 for (const e of EXT_DEFS) scene.add(e.b.group);
 const TOWER_PADS: Record<string, { x: number; z: number }> = {
   // Dans le camp, hors des maisons (au pied des tours, il n'y a pas la place).
-  towerNE: { x: 12.6, z: -10.0 }, towerNW: { x: -12.8, z: -10.2 }, towerSW: { x: -16.2, z: 9.4 },
+  ...L.towerPads,
 };
 const EXT: ExtSite[] = [
   ...EXT_DEFS.map((e, i) => ({
@@ -950,7 +951,7 @@ const CAMP_LEVELS: { cost: Cost; title: string; done: string }[] = [
   { cost: { coins: 10000, stone: 80, metal: 25 }, title: 'Camp niv. 4 : bastion', done: 'Bastion : palissade renforcée ! Chantier : entrepôt' },
   { cost: { coins: 30000, brick: 150, metal: 40 }, title: 'Camp niv. 5 : grand bastion (avec la ferme)', done: 'Grand bastion : le camp et la ferme ne font plus qu’un, derrière une seule palissade' },
 ];
-const CAMP_PAD = { x: -3.6, z: 6.2 };
+const CAMP_PAD = L.campPad;
 
 /** Reconstruit la palissade aux dimensions actuelles du camp (troncons neufs, intacts). */
 function rebuildPalisade(): void {
@@ -1173,7 +1174,7 @@ function dynLanded(dp: DynPad): void {
 
 /** Ou se tenir pour reparer : la zone du chantier d'origine, ou pres du premier potager. */
 function repairSpot(id: string): { x: number; z: number } {
-  if (id === 'bed1') return { x: -7.8, z: -8.9 };
+  if (id === 'bed1') return L.bed1Repair;
   const d = PADS.find((p) => p.id === id)!;
   return { x: d.x, z: d.z };
 }
@@ -1285,7 +1286,7 @@ const FARM_WALL: { tier: number; cost: Cost; icon: string; title: string; done: 
   },
 ];
 /** Chantier de la palissade : devant l'entree de la ferme, a gauche de la porte, hors du passage. */
-const FARM_WALL_PAD = { x: -38.6, z: 13.8 };
+const FARM_WALL_PAD = L.farmWallPad;
 const FARM_TOWER_COST: Cost = { coins: 3000, plank: 15, scrap: 10 };
 const FARM_TOWER_RANGE = 18;
 /** Les tours de la ferme ne visent que le cote ferme (entre son mur est et le mur ouest du camp). */
@@ -1298,8 +1299,7 @@ const FARM_TOWER_MAXX = FARM.maxX + 2;
  */
 const farmTowers = [
   // Aux coins ouest de la ferme (cote camp, ce sont les tours d'angle du camp qui couvrent).
-  { id: 'farmTowerSE', x: -48.4, z: 11.4, pad: { x: -46.0, z: 9.2 } },
-  { id: 'farmTowerNW', x: -48.4, z: -11.4, pad: { x: -45.6, z: -9.0 } },
+  ...L.farmTowers,
 ].map((t, i) => {
   const tw = watchTower(scene, t.x, t.z, false);
   const site: ExtSite = {
@@ -1441,9 +1441,9 @@ function syncFarmPads(): void {
 // ---- chasseurs de prime : recrutes a l'armurerie, ils defendent la nuit le camp ou la ferme
 
 /** Zone devant l'armurerie (la ou etait son chantier) : elle ouvre le panneau des chasseurs. */
-const HUNT_PAD = { x: 13.0, z: 2.8 };
+const HUNT_PAD = L.ext.armory.pad;
 /** Ou ils attendent le jour : pres de l'armurerie ; le chasseur de passage, pres du feu. */
-const HUNT_REST = [{ x: 12.2, z: 2.3 }, { x: 12.2, z: 6.7 }, { x: 11.0, z: 4.5 }];
+const HUNT_REST = L.huntRest;
 const MERC_REST = { x: L.campfire.x - 2.8, z: L.campfire.z + 1.4 };
 /** Le chasseur de passage arrive et repart par la route. */
 const MERC_ROAD = { x: 1.5, z: ROAD_Z + 4 };
@@ -3316,10 +3316,10 @@ function refreshBldReady(): void {
 
 /** Ou se tenir pour ameliorer chaque batiment (jamais sur une culture ni sur un passage etroit). */
 const UP_AT: Record<string, { x: number; z: number }> = {
-  bed1: { x: -7.85, z: -9.5 }, bed2: L.pads.bed2, bed3: L.pads.bed3, bed4: L.pads.bed4,
+  bed1: L.upPads.bed1, bed2: L.pads.bed2, bed3: L.pads.bed3, bed4: L.pads.bed4,
   field1: L.pads.field1, field2: L.pads.field2, field3: L.pads.field3,
-  sawmill: { x: 9.6, z: -8.6 }, kitchen: L.pads.kitchen,
-  mill: L.pads.mill, shelter: L.pads.shelter, stall: { x: 10.2, z: 9.6 },
+  sawmill: L.upPads.sawmill, kitchen: L.pads.kitchen,
+  mill: L.pads.mill, shelter: L.pads.shelter, stall: L.upPads.stall,
   quarry: L.pads.quarry, foundry: L.pads.foundry, dock: L.pads.dock, brickworks: L.pads.brickworks,
   // Les maisons et les tours d'angle : la ou on a paye leur chantier.
   ...Object.fromEntries(EXT.filter((e) => e.id.startsWith('house') || e.id.startsWith('tower')).map((e) => [e.id, e.pad])),
@@ -3436,12 +3436,23 @@ function toggleTestMode(): void {
     toast('🧪 Mode test : pièces, gemmes et matériaux illimités');
   }
   document.body.classList.toggle('test-mode', testMode());
+  refreshTravel();
   sfx.sfxVictory();
   bldKey = '';
   huntKey = '';
   bldClock = 0;
   persist();
 }
+/** Mode test : aller voir l'autre carte (chacune a sa sauvegarde ; le profil suit). */
+function refreshTravel(): void {
+  ui.travel.classList.toggle('off', !testMode());
+  ui.travel.textContent = LEVEL === 'ville' ? '🧪 Retour à la vallée' : '🧪 Aller en ville';
+}
+ui.travel.addEventListener('click', () => {
+  persist();
+  travelTo(LEVEL === 'ville' ? 'vallee' : 'ville');
+});
+
 ui.menuTitle.addEventListener('click', () => {
   const now = performance.now();
   titleTaps = titleTaps.filter((t) => now - t < 3000);
@@ -5221,6 +5232,7 @@ equipWeapon((WEAPONS.find((x) => x.id === save.weapon)?.id ?? 'rifle') as Weapon
 wearOutfit(save.outfit);
 applyMeta(0);
 document.body.classList.toggle('test-mode', testMode());
+refreshTravel();
 try { restoreStock(); } catch (err) { console.error(err); }
 player.hp = player.maxHp;
 player.position.set(L.spawn.x, 0, L.spawn.z);

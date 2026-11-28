@@ -2,6 +2,7 @@
 
 import type { ItemType } from './items';
 import { L } from './layout';
+import { LEVEL } from './level';
 
 export type Cost = { coins: number } & Partial<Record<ItemType, number>>;
 
@@ -206,7 +207,34 @@ export interface OfflineReport {
 }
 
 /** Nouvelle cle : la vallee est un nouveau niveau, l'ancienne partie du camp n'est pas reprise. */
-const KEY = 'dernier-bastion.vallee.v1';
+/** Une sauvegarde par carte (la vallee garde sa cle d'origine). */
+const KEY = LEVEL === 'ville' ? 'dernier-bastion.ville.v1' : 'dernier-bastion.vallee.v1';
+/** Le profil partage entre les cartes : gemmes, tenues, armes et leurs niveaux, son. */
+const PROFILE = 'dernier-bastion.profil.v1';
+type Profile = Pick<Save, 'gems' | 'outfits' | 'outfit' | 'weapons' | 'weapon' | 'wlv' | 'muted'>;
+
+function readProfile(): Partial<Profile> | null {
+  try {
+    const raw = localStorage.getItem(PROFILE);
+    return raw ? (JSON.parse(raw) as Partial<Profile>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Le profil s'impose a la sauvegarde de la carte (il est le meme partout). */
+function applyProfile(s: Save): Save {
+  const p = readProfile();
+  if (!p) return s;
+  if (typeof p.gems === 'number') s.gems = p.gems;
+  if (Array.isArray(p.outfits)) s.outfits = p.outfits;
+  if (typeof p.outfit === 'string') s.outfit = p.outfit;
+  if (Array.isArray(p.weapons)) s.weapons = p.weapons;
+  if (typeof p.weapon === 'string') s.weapon = p.weapon;
+  if (p.wlv && typeof p.wlv === 'object') s.wlv = { ...s.wlv, ...p.wlv };
+  if (typeof p.muted === 'boolean') s.muted = p.muted;
+  return s;
+}
 
 export function freshSave(): Save {
   return {
@@ -229,7 +257,7 @@ export function loadSave(): Save {
   const base = freshSave();
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return base;
+    if (!raw) return applyProfile(base);
     const d = JSON.parse(raw) as Partial<Save>;
     const s: Save = {
       ...base, ...d,
@@ -275,14 +303,18 @@ export function loadSave(): Save {
     }
     // Version 3 : cinq objectifs (carriere, pierre, palissade, fonderie, metal) inseres avant la fin.
     // (v3 -> v4 deja comptee dans le calcul ci-dessus.)
-    return s;
+    return applyProfile(s);
   } catch {
     return base;
   }
 }
 
 export function writeSave(s: Save): void {
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* stockage indisponible */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+    const p: Profile = { gems: s.gems, outfits: s.outfits, outfit: s.outfit, weapons: s.weapons, weapon: s.weapon, wlv: s.wlv, muted: s.muted };
+    localStorage.setItem(PROFILE, JSON.stringify(p));
+  } catch { /* stockage indisponible */ }
 }
 
 export function wipeSave(): void {

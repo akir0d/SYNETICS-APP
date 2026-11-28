@@ -16,7 +16,8 @@ import {
   tire, tireStack, wreck,
 } from './props';
 import { boulder, bush, deadTree, leafy, pine } from './flora';
-import { campDirt, grassTexture, planarUV, rippleTexture } from './textures';
+import { campDirt, concreteTexture, grassTexture, planarUV, rippleTexture } from './textures';
+import { LEVEL } from './level';
 
 export interface NightLight { light: THREE.Light; night: number; day: number; flicker?: number }
 
@@ -83,15 +84,17 @@ export function buildWorld(scene: THREE.Scene): World {
 
   ground(scene, w, r);
   road(scene, r);
+  if (CITY) cityStreet(scene, w);
   campfire(scene, w, L.campfire.x, L.campfire.z);
   seats(scene, w);
   workLight(scene, w);
   fireBarrel(scene, w, -3.7, 9.7);
   fireBarrel(scene, w, 3.6, 9.7);
   campProps(scene, w);
-  rainCollector(scene, w, -11.4, 9.9);
-  solarRig(scene, w, -10.6, -9.6);
-  waterTank(scene, w, 11.6, -9.7);
+  // Ville : le camp est en miroir (x -> -x), son decor aussi.
+  rainCollector(scene, w, MX * -11.4, 9.9);
+  solarRig(scene, w, MX * -10.6, -9.6);
+  waterTank(scene, w, MX * 11.6, -9.7);
   farmZone(scene, w, r);
   stationZone(scene, w, r);
   pondZone(scene, w, r);
@@ -101,6 +104,11 @@ export function buildWorld(scene: THREE.Scene): World {
 }
 
 // ---------------------------------------------------------------- outils locaux
+
+/** La carte de la ville (chapitre 2) : beton, boulevard, immeubles, grilles de fer. */
+const CITY = LEVEL === 'ville';
+/** -1 en ville (le camp y est le reflet de celui de la vallee), 1 dans la vallee. */
+const MX = L.mirror ? -1 : 1;
 
 /** Teintes du sol telles qu'on les voit (couleur x texture) : les bords des taches s'y fondent. */
 const GRASS_SEEN = 0x8c9c55;
@@ -378,7 +386,10 @@ function ground(scene: THREE.Scene, w: World, r: () => number): void {
     cols.set([tint.r, tint.g, tint.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  const grassMat = new THREE.MeshLambertMaterial({ color: 0x98aa5c, map: grassTexture(30), vertexColors: true });
+  // Ville : du beton a la place de la prairie (quelques herbes percent entre les dalles).
+  const grassMat = CITY
+    ? new THREE.MeshLambertMaterial({ color: 0xa29e94, map: concreteTexture(22), vertexColors: true })
+    : new THREE.MeshLambertMaterial({ color: 0x98aa5c, map: grassTexture(30), vertexColors: true });
   const g = new THREE.Mesh(geo, grassMat);
   g.rotation.x = -Math.PI / 2;
   g.receiveShadow = true;
@@ -398,12 +409,12 @@ function ground(scene: THREE.Scene, w: World, r: () => number): void {
     [0, 7.5, 1.6, 3.6, 0xa88660], [-9.2, 5.6, 2.6, 2.0, 0x9a7650], [10.2, -4.2, 2.6, 2.4, 0xa88660],
     [7.5, 9.4, 3.2, 1.6, 0xa88660],
   ];
-  for (const [x, z, rx, rz, c] of mud) patch(scene, x, z, rx, rz, c, 0.015, r, undefined, CAMP_SEEN);
+  for (const [x, z, rx, rz, c] of mud) patch(scene, MX * x, z, rx, rz, c, 0.015, r, undefined, CAMP_SEEN);
   // Chemins de terre vers les portes et vers le bus.
-  const tracks: [number, number, number, number][] = [[0, 14.5, 2.4, 3.6], [0, -14.5, 2.2, 3.6], [-14, 15.8, 3, 1.6], [6.2, 13.6, 1.8, 2.6]];
+  const tracks: [number, number, number, number][] = [[0, 14.5, 2.4, 3.6], [0, -14.5, 2.2, 3.6], [-14, 15.8, 3, 1.6], [MX * 6.2, 13.6, 1.8, 2.6]];
   for (const [x, z, rx, rz] of tracks) patch(scene, x, z, rx, rz, C.dirt, 0.012, r);
 
-  const COUNT = 1000;
+  const COUNT = CITY ? 260 : 1000;
   const tufts: Inst[] = [];
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -690,10 +701,10 @@ function seats(scene: THREE.Scene, w: World): void {
   const seat = log(0.33, 2.0, C.bark);
   seat.position.y = 0.32;
   scene.add(shadow(at(group(seat), 0, 0, -1.8)));
-  scene.add(shadow(at(tireStack(2, 11), 2.4, 0, 1.4)));
-  scene.add(shadow(at(tireStack(2, 12), -2.4, 0, 1.6)));
-  scene.add(shadow(at(crate(0.6), 1.8, 0, -1.2, 0.5)));
-  w.solids.push({ x: 2.4, z: 1.4, r: 0.45 }, { x: -2.4, z: 1.6, r: 0.45 });
+  scene.add(shadow(at(tireStack(2, 11), MX * 2.4, 0, 1.4)));
+  scene.add(shadow(at(tireStack(2, 12), MX * -2.4, 0, 1.6)));
+  scene.add(shadow(at(crate(0.6), MX * 1.8, 0, -1.2, 0.5)));
+  w.solids.push({ x: MX * 2.4, z: 1.4, r: 0.45 }, { x: MX * -2.4, z: 1.6, r: 0.45 });
 }
 
 /** Projecteur de chantier sur un mat, branche sur un groupe electrogene. */
@@ -702,7 +713,7 @@ function workLight(scene: THREE.Scene, w: World): void {
   lens.emissiveIntensity = 0.1;
   w.bulbMats.push(lens);
   // Hors des allees des potagers et du chemin feu de camp -> porte nord.
-  const x = -1.6;
+  const x = MX * -1.6;
   const z = -3.8;
   const pole = floodlight(3.8, lens);
   pole.rotation.y = 0.75;
@@ -770,12 +781,12 @@ function campProps(scene: THREE.Scene, w: World): void {
   // (le reste genait l'acces a l'armurerie une fois le camp agrandi).
   put(tireStack(4, 5), 12.1, -0.6, 0, 0.5);
   // Nord : nids de sacs de sable de part et d'autre de la porte.
-  put(sandbags(1.8, 3, 7), -5.6, -10.2, 0, 0);
-  w.solids.push({ x: -6.2, z: -10.2, r: 0.5 }, { x: -5.0, z: -10.2, r: 0.5 });
-  put(sandbags(1.4, 3, 8), 3.4, -10.25, 0, 0);
-  w.solids.push({ x: 3.4, z: -10.2, r: 0.55 });
+  put(sandbags(1.8, 3, 7), MX * -5.6, -10.2, 0, 0);
+  w.solids.push({ x: MX * -6.2, z: -10.2, r: 0.5 }, { x: MX * -5.0, z: -10.2, r: 0.5 });
+  put(sandbags(1.4, 3, 8), MX * 3.4, -10.25, 0, 0);
+  w.solids.push({ x: MX * 3.4, z: -10.2, r: 0.55 });
   // Sud : sacs de sable aux montants de la porte, interieur.
-  put(sandbags(1.0, 2, 9), -5.6, 10.3, 0, 0.5);
+  put(sandbags(1.0, 2, 9), MX * -5.6, 10.3, 0, 0.5);
 }
 
 /** Cuve a eau de pluie : cuve laiteuse dans sa cage, sur palette, entonnoir de bache. */
@@ -878,7 +889,8 @@ function waterTank(scene: THREE.Scene, w: World, x: number, z: number): void {
 function surroundings(scene: THREE.Scene, w: World, r: () => number): void {
   let placed = 0;
   let guard = 0;
-  while (placed < 130 && guard++ < 5000) {
+  if (CITY) citySurroundings(scene, w, r);
+  while (!CITY && placed < 130 && guard++ < 5000) {
     const x = (r() - 0.5) * 104;
     const z = (r() - 0.5) * 104;
     if (reserved(x, z)) continue;
@@ -890,7 +902,7 @@ function surroundings(scene: THREE.Scene, w: World, r: () => number): void {
     w.solids.push({ x, z, r: 0.6 });
     placed++;
   }
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < (CITY ? 0 : 46); i++) {
     const x = (r() - 0.5) * 94;
     const z = (r() - 0.5) * 94;
     if (reserved(x, z)) continue;
@@ -960,10 +972,12 @@ function ruinsBlock(scene: THREE.Scene, w: World, r: () => number, x: number, z:
   vending.rotation.z = Math.PI / 2;
   vending.position.set(1, 0.45, 1.5);
   g.add(vending);
-  scene.add(shadow(at(g, x, 0, z)));
-  w.keep.add(g);
+  // Hors du decor fige (elle s'affaisse a la construction), mais fusionnee : un seul dessin.
+  const m = mergeColored(g);
+  scene.add(shadow(at(m, x, 0, z)));
+  w.keep.add(m);
   w.walls.push({ x1: x - 4, z1: z - 4, x2: x + 4, z2: z - 4 }, { x1: x - 4, z1: z - 4, x2: x - 4, z2: z + 3 });
-  return g;
+  return m;
 }
 
 /** Pylone electrique abandonne : treillis, isolateurs, envahi de plantes grimpantes. */
@@ -998,10 +1012,11 @@ function pylon(scene: THREE.Scene, w: World, x: number, z: number): THREE.Group 
     const y = rr() * rr() * (H - 1);
     g.add(puff(0.25 + rr() * 0.3, rr() < 0.5 ? C.leaf : C.leafDark, (rr() - 0.5) * 1.8 * (1 - y / H), y, (rr() - 0.5) * 1.8 * (1 - y / H), i % 3, 0.3));
   }
-  scene.add(shadow(at(g, x, 0, z, 0.4)));
-  w.keep.add(g);
+  const m = mergeColored(g);
+  scene.add(shadow(at(m, x, 0, z, 0.4)));
+  w.keep.add(m);
   w.solids.push({ x, z, r: 1.3 });
-  return g;
+  return m;
 }
 
 // ---------------------------------------------------------------- zones de la vallee
@@ -1069,13 +1084,13 @@ function farmZone(scene: THREE.Scene, w: World, r: () => number): void {
   // Fusionnee a part et gardee hors du decor fige : la palissade de la ferme la remplace.
   const fence = new THREE.Group();
   const segs = [
-    railFence(scene, w, F.minX, F.minZ, F.maxX, F.minZ, false, fence),
-    railFence(scene, w, F.minX, F.minZ, F.minX, F.maxZ, false, fence),
+    railFence(scene, w, F.minX, F.minZ, F.maxX, F.minZ, CITY, fence),
+    railFence(scene, w, F.minX, F.minZ, F.minX, F.maxZ, CITY, fence),
     // Mur est en deux, autour de la porte est (cote camp).
-    railFence(scene, w, F.maxX, F.minZ, F.maxX, FARM_EAST_GATE.z0, false, fence),
-    railFence(scene, w, F.maxX, FARM_EAST_GATE.z1, F.maxX, F.maxZ, false, fence),
-    railFence(scene, w, F.minX, F.maxZ, F.gateX - F.gate, F.maxZ, false, fence),
-    railFence(scene, w, F.gateX + F.gate, F.maxZ, F.maxX, F.maxZ, false, fence),
+    railFence(scene, w, F.maxX, F.minZ, F.maxX, FARM_EAST_GATE.z0, CITY, fence),
+    railFence(scene, w, F.maxX, FARM_EAST_GATE.z1, F.maxX, F.maxZ, CITY, fence),
+    railFence(scene, w, F.minX, F.maxZ, F.gateX - F.gate, F.maxZ, CITY, fence),
+    railFence(scene, w, F.gateX + F.gate, F.maxZ, F.maxX, F.maxZ, CITY, fence),
   ];
   const fenceMesh = mergeColored(fence);
   scene.add(fenceMesh);
@@ -1083,13 +1098,19 @@ function farmZone(scene: THREE.Scene, w: World, r: () => number): void {
   w.farmFence = { mesh: fenceMesh, segs };
   // La porte est reste barree (meme cloture) tant que l'entree de la ferme n'est pas degagee.
   const bar = new THREE.Group();
-  const barSeg = railFence(scene, w, F.maxX, FARM_EAST_GATE.z0, F.maxX, FARM_EAST_GATE.z1, false, bar);
+  const barSeg = railFence(scene, w, F.maxX, FARM_EAST_GATE.z0, F.maxX, FARM_EAST_GATE.z1, CITY, bar);
   const barMesh = mergeColored(bar);
   scene.add(barMesh);
   w.keep.add(barMesh);
   w.farmEastBar = { mesh: barMesh, seg: barSeg };
   w.locks.west = { x1: F.gateX - F.gate, z1: F.maxZ, x2: F.gateX + F.gate, z2: F.maxZ };
   w.walls.push(w.locks.west);
+  // Ville : les jardins partages sont une pelouse de parc ; le square au nord aussi (les arbres a couper).
+  if (CITY) {
+    patch(scene, (F.minX + F.maxX) / 2, 0, (F.maxX - F.minX) / 2 + 1, (F.maxZ - F.minZ) / 2 + 1, 0x7f9a4e, 0.011, r, 0.06);
+    const fo = L.forest;
+    patch(scene, (fo.minX + fo.maxX) / 2, (fo.minZ + fo.maxZ) / 2, (fo.maxX - fo.minX) / 2 + 2, (fo.maxZ - fo.minZ) / 2 + 2, 0x7f9a4e, 0.011, r, 0.1);
+  }
   patch(scene, -35, 2, 12, 10, C.dirt, 0.012, r, 0.15);
   // Chemin de terre entre la porte est de la ferme et la porte ouest du camp (bords doux).
   patch(scene, -21, 0, 2.0, 3.6, C.dirt, 0.013, r, 0.2);
@@ -1140,7 +1161,7 @@ function farmZone(scene: THREE.Scene, w: World, r: () => number): void {
     rbox(0.5, 0.6, 0.3, 0x6f7a4a, 0.1, 0, 1.4, 0), plank(0.14, 0.14, 0.03, C.brick, 0.1, 1.32, 0.15),
     puff(0.09, 0xd9b24a, 0.56, 1.5, 0, 1), puff(0.09, 0xd9b24a, -0.56, 1.5, 0, 2), puff(0.1, 0xd9b24a, 0, 1.08, 0, 0),
     blob(0.22, 0xcdb88c, 0, 1.9, 0), lathe(HAT, 0x8a6a3a, 0, 2.02, 0));
-  scene.add(shadow(at(crow, -30.0, 0, 10.2, 0.4)));
+  if (!CITY) scene.add(shadow(at(crow, -30.0, 0, 10.2, 0.4)));
   const red = 0xa5603a;
   const tractor = group(vgrad(rbox(2.2, 1.0, 1.3, red, 0.14, 0, 0.9, 0), mixHex(red, C.rustDark, 0.5), mixHex(red, 0xffffff, 0.05)),
     rbox(1.0, 1.0, 1.1, 0x8a4526, 0.12, -0.5, 1.8, 0),
@@ -1155,8 +1176,10 @@ function farmZone(scene: THREE.Scene, w: World, r: () => number): void {
     plank(1.4, 0.08, 0.32, red, -0.6, 1.56, 0.78), plank(1.4, 0.08, 0.32, red, -0.6, 1.56, -0.78),
   );
   // Le tracteur rouille au bord de la route, devant la ferme.
-  scene.add(shadow(at(tractor, -44.0, 0, 14.6, 0.3)));
-  w.solids.push({ x: -44.0, z: 14.6, r: 1.4 });
+  if (!CITY) {
+    scene.add(shadow(at(tractor, -44.0, 0, 14.6, 0.3)));
+    w.solids.push({ x: -44.0, z: 14.6, r: 1.4 });
+  }
   scene.add(shadow(at(group(rbox(1.6, 0.5, 0.6, 0x7d8790, 0.06, 0, 0.25, 0), box(1.42, 0.05, 0.42, 0x4f8fa0, 0, 0.48, 0)), -38.5, 0, 9.5, 0.2)));
   w.solids.push({ x: -38.5, z: 9.5, r: 0.8 });
 }
@@ -1443,4 +1466,122 @@ function quarryZone(scene: THREE.Scene, w: World, r: () => number): void {
   const load = cart.children[2]!;
   load.scale.set(1.35, 0.45, 0.75);
   scene.add(shadow(at(cart, x - 6, 0, z + 5, 0.5)));
+}
+
+// ---------------------------------------------------------------- la ville (chapitre 2)
+
+/** Un immeuble en ruine : beton, fenetres sombres (quelques-unes eclairees), toit ebreche. */
+function cityBuilding(x: number, z: number, wd: number, dp: number, h: number, tone: number, r: () => number): THREE.Group {
+  const g = new THREE.Group();
+  g.add(vgrad(box(wd, h, dp, tone, 0, h / 2, 0), mixHex(tone, 0x3a3833, 0.35), mixHex(tone, 0xffffff, 0.06)));
+  g.add(box(wd + 0.3, 0.3, dp + 0.3, mixHex(tone, 0x000000, 0.25), 0, h + 0.15, 0));
+  // Fenetres sur les faces vues de la camera (sud, est, ouest).
+  const rows = Math.max(1, Math.floor((h - 1.2) / 2.8));
+  const cols = Math.max(1, Math.floor((wd - 1) / 2.2));
+  const win = (lit: boolean) => (lit ? 0xffd27a : r() < 0.25 ? 0x1e2226 : 0x2e3439);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const wx = -wd / 2 + (i + 0.5) * (wd / cols);
+      g.add(box(1.0, 1.3, 0.06, win(r() < 0.06), wx, 1.6 + j * 2.8, dp / 2 + 0.03));
+    }
+    const sc = Math.max(1, Math.floor((dp - 1) / 2.2));
+    for (let i = 0; i < sc; i++) {
+      const wz = -dp / 2 + (i + 0.5) * (dp / sc);
+      for (const sx of [-1, 1]) g.add(box(0.06, 1.3, 1.0, win(false), sx * (wd / 2 + 0.03), 1.6 + j * 2.8, wz));
+    }
+  }
+  // Un coin du toit effondre, des gravats au pied.
+  if (r() < 0.6) g.add(box(wd * 0.4, 1.2, dp * 0.4, mixHex(tone, 0x2a2826, 0.4), wd * 0.3 * (r() < 0.5 ? -1 : 1), h - 0.2, dp * 0.25));
+  for (let i = 0; i < 4; i++) {
+    const b = rbox(0.5 + r() * 0.7, 0.3 + r() * 0.3, 0.5 + r() * 0.6, mixHex(tone, 0x6f6a60, r()), 0.06, (r() - 0.5) * wd, 0.2, dp / 2 + 0.6 + r() * 1.2);
+    b.rotation.y = r() * 3;
+    g.add(b);
+  }
+  g.position.set(x, 0, z);
+  return g;
+}
+
+/** Lampadaire de rue : mat, crosse, lanterne (s'allume la nuit). */
+function streetLamp(w: World, lens: THREE.MeshLambertMaterial, x: number, z: number, ry: number): THREE.Group {
+  const g = group(
+    cyl(0.07, 0.09, 4.4, 0x3a3d40, 8, 0, 2.2, 0),
+    rot(cyl(0.04, 0.04, 1.1, 0x3a3d40, 6, 0, 4.35, 0.5), Math.PI / 2 - 0.2, 0, 0),
+    rbox(0.42, 0.14, 0.24, 0x2b2b2b, 0.04, 0, 4.4, 1.05),
+    box(0.34, 0.04, 0.18, lens, 0, 4.32, 1.05),
+  );
+  g.position.set(x, 0, z);
+  g.rotation.y = ry;
+  w.solids.push({ x, z, r: 0.2 });
+  return g;
+}
+
+function rot<T extends THREE.Object3D>(o: T, x: number, y = 0, z = 0): T {
+  o.rotation.set(x, y, z);
+  return o;
+}
+
+/** Le boulevard : trottoirs et bordures, marquage, lampadaires (pas devant les portes ni l'etal). */
+function cityStreet(scene: THREE.Scene, w: World): void {
+  const g = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const zc = ROAD_Z + s * 4.5;
+    g.add(box(170, 0.12, 1.5, 0xbcb8ae, 0, 0.06, zc), box(170, 0.16, 0.14, 0x8e8b84, 0, 0.08, zc - s * 0.75));
+  }
+  for (let x = -84; x < 84; x += 3.2) g.add(box(1.6, 0.02, 0.14, 0xe8e6dc, x, 0.025, ROAD_Z));
+  scene.add(shadow(g));
+  const lens = uniqueMat(0xfff7d6, 0xfff2cc);
+  lens.emissiveIntensity = 0.1;
+  w.bulbMats.push(lens);
+  const busy = [0, L.stall.x - 1.5, L.stall.x + 1.5, L.bus.x, L.pads.eastRoad.x, L.cash.x];
+  for (let x = -66; x <= 66; x += 11) {
+    if (busy.some((b) => Math.abs(b - x) < 4)) continue;
+    scene.add(shadow(streetLamp(w, lens, x, ROAD_Z - 4.7, 0)));
+  }
+  for (let x = -60; x <= 60; x += 13) scene.add(shadow(streetLamp(w, lens, x, ROAD_Z + 4.7, Math.PI)));
+}
+
+/** Les alentours en ville : barres d'immeubles en ruine tout autour, epaves, mobilier urbain. */
+function citySurroundings(scene: THREE.Scene, w: World, r: () => number): void {
+  const tones = [0xb8b2a6, 0xa89f92, 0xc4b8a2, 0x9a9890, 0xb0a08c, 0x8f8a84];
+  const ring: [number, number, number, number][] = [];
+  for (let x = -72; x <= 72; x += 13) ring.push([x, -58, 11, 10], [x, 50, 11, 8]);
+  for (let z = -46; z <= 40; z += 13) ring.push([-62, z, 10, 11], [64, z, 10, 11]);
+  for (const [x, z, wd, dp] of ring) {
+    const b = cityBuilding(x + (r() - 0.5) * 2, z + (r() - 0.5) * 2, wd - r() * 2, dp - r() * 2, 6 + r() * 10, tones[Math.floor(r() * tones.length)]!, r);
+    scene.add(shadow(b));
+  }
+  // Le supermarche, derriere la station-service (il ferme la vue a l'est).
+  const shop = cityBuilding(STATION.maxX + 9, 12, 13, 14, 7.5, 0xd8d0c0, r);
+  shop.add(box(13.2, 1.1, 0.3, 0xc9412f, 0, 6.6, 7.2), box(11, 0.5, 0.32, 0xeeeee6, 0, 6.6, 7.25));
+  scene.add(shadow(shop));
+  // Dans la ville : epaves de voitures, barrieres de beton, bennes, bancs, lampadaires eteints.
+  let placed = 0;
+  let guard = 0;
+  const colors = [0x5f7a8a, 0x8a3f30, 0x6f7a4a, 0xb8b4aa, 0x3f4a5a, 0xa8783e];
+  while (placed < 70 && guard++ < 4000) {
+    const x = (r() - 0.5) * 100;
+    const z = (r() - 0.5) * 100;
+    if (reserved(x, z)) continue;
+    const roll = r();
+    if (roll < 0.32) {
+      scene.add(shadow(at(wreck(colors[Math.floor(r() * colors.length)]!, r() < 0.3), x, 0, z, r() * 6)));
+      w.solids.push({ x, z, r: 1.3 });
+    } else if (roll < 0.5) {
+      scene.add(shadow(at(jersey(1.8, r() < 0.4), x, 0, z, r() * 3)));
+      w.solids.push({ x, z, r: 0.8 });
+    } else if (roll < 0.66) {
+      scene.add(shadow(at(group(rbox(1.6, 1.0, 1.0, 0x3f6a4a, 0.06, 0, 0.55, 0), box(1.7, 0.08, 1.1, 0x2b3a2b, 0, 1.1, 0)), x, 0, z, r() * 3)));
+      w.solids.push({ x, z, r: 0.9 });
+    } else if (roll < 0.8) {
+      scene.add(shadow(at(group(plank(1.6, 0.08, 0.45, C.wood, 0, 0.45, 0), plank(1.6, 0.4, 0.08, C.wood, 0, 0.7, -0.2),
+        box(0.08, 0.45, 0.4, 0x3a3d40, -0.7, 0.22, 0), box(0.08, 0.45, 0.4, 0x3a3d40, 0.7, 0.22, 0)), x, 0, z, r() * 6)));
+      w.solids.push({ x, z, r: 0.6 });
+    } else {
+      const pile = new THREE.Group();
+      for (let i = 0; i < 5; i++) pile.add(rbox(0.5 + r() * 0.6, 0.3 + r() * 0.4, 0.5 + r() * 0.5, mixHex(0x9a9890, 0x6f6a60, r()), 0.06, (r() - 0.5) * 1.6, 0.2, (r() - 0.5) * 1.6));
+      scene.add(shadow(at(pile, x, 0, z, r() * 3)));
+      w.solids.push({ x, z, r: 0.9 });
+    }
+    placed++;
+  }
 }

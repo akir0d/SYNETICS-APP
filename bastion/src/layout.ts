@@ -101,6 +101,8 @@ function valley() {
       farmer: { x: 6.6, z: -1.6 },
       lumber: { x: 6.6, z: -6.0 },
       westRoad: { x: -34, z: 13.6 },
+    cashier: { x: 0.6, z: 7.0 },
+    porter: { x: 1.2, z: -5.4 },
       field1: { x: -24.8, z: -4.5 },
       field2: { x: -24.8, z: 1.5 },
       field3: { x: -24.8, z: 7.5 },
@@ -144,6 +146,10 @@ function valley() {
       warehouse: { x: 16, z: 7.9, pad: { x: 12.9, z: 7.9 } },
     },
     campPad: { x: -3.6, z: 6.2 },
+    /** Agrandissements du camp par niveau (bords ouest et est). */
+    campSizes: [{ minX: -13, maxX: 13 }, { minX: -13, maxX: 13 }, { minX: -13, maxX: 19 }, { minX: -19, maxX: 19 }, { minX: -19, maxX: 19 }, { minX: -19, maxX: 19 }],
+    /** Ville : le camp est le reflet de celui de la vallee (x -> -x), modeles compris. */
+    mirror: false,
     /** Ou se tenir pour reparer le premier potager (il n'a pas de chantier d'origine). */
     bed1Repair: { x: -7.8, z: -8.9 },
     farmWallPad: { x: -38.6, z: 13.8 },
@@ -177,9 +183,34 @@ function valley() {
   return { CAMP, CAMP_WEST_GATE, ROAD_Z, FARM, FARM_EAST_GATE, STATION, POND, L };
 }
 
-/** Le plan de la ville (chapitre 2) : meme organisation generale, autres lieux (en cours). */
+/**
+ * Le plan de la ville (chapitre 2). Meme organisation generale (le camp sur la place, les
+ * jardins a l'ouest, le supermarche a l'est, le canal au sud, l'immeuble effondre au
+ * nord-est) mais le camp est le reflet de celui de la vallee : potagers au nord-est,
+ * scierie au nord-ouest, armurerie et premier agrandissement a l'ouest...
+ */
 function city(): ReturnType<typeof valley> {
-  return valley();
+  const p = valley();
+  const L = p.L;
+  const m = (o: { x: number }) => { o.x = -o.x; };
+  for (const o of [L.spawn, L.campfire, L.stall, L.shelf, L.cash, L.kitchen, L.kitchenIn, L.kitchenOut, L.sawmill, L.sawIn, L.sawOut,
+    L.bench, L.benchZone, L.tower, L.shelter, L.chest, L.towerCorner, L.towerCornerPad, L.campPad, L.bed1Repair]) m(o);
+  for (const lane of L.lanes) lane.forEach(m);
+  L.beds.forEach(m);
+  for (const k of ['bed2', 'bed3', 'bed4', 'gate', 'bench', 'sawmill', 'tower', 'kitchen', 'shelter', 'farmer', 'lumber', 'cashier', 'porter'] as const) m(L.pads[k]);
+  for (const c of L.corners) m(c);
+  for (const k of Object.keys(L.towerPads)) m(L.towerPads[k]!);
+  for (const e of Object.values(L.ext)) { m(e); m(e.pad); }
+  L.huntRest.forEach(m);
+  for (const o of Object.values(L.upPads)) m(o);
+  L.campSizes = L.campSizes.map((s) => ({ minX: -s.maxX, maxX: -s.minX }));
+  L.mirror = true;
+  // Le canal remplace l'etang : long et etroit, au sud du boulevard (le ponton y descend).
+  p.POND.x = 2;
+  p.POND.z = 33.6;
+  p.POND.rx = 34;
+  p.POND.rz = 3.6;
+  return p;
 }
 
 const PLAN = LEVEL === 'ville' ? city() : valley();
@@ -196,6 +227,26 @@ export const STATION = PLAN.STATION;
 /** L'etang au sud de la route ; on y accede par le ponton. */
 export const POND = PLAN.POND;
 export const L = PLAN.L;
+
+/** Ville : les lieux changent de nom (et le camp est en miroir, est et ouest s'echangent). */
+const CITY_WORDS: [RegExp, string][] = [
+  [/l’entrée de la ferme, à l’ouest/g, 'l’entrée des jardins, à l’ouest'],
+  [/La ferme revit/g, 'Les jardins revivent'],
+  [/la vieille ferme/gi, 'les vieux jardins'], [/de la ferme/g, 'des jardins'], [/la ferme/g, 'les jardins'], [/La ferme/g, 'Les jardins'],
+  [/le ponton de l’étang/g, 'le ponton du canal'], [/L’étang est à vous/g, 'Le canal est à vous'], [/l’étang/g, 'le canal'],
+  [/la station-service/g, 'le supermarché'], [/de la station/g, 'du supermarché'], [/à la station/g, 'au supermarché'],
+  [/La station est rouverte/g, 'Le supermarché est rouvert'], [/la station/g, 'le supermarché'],
+  [/la carrière, au nord-est/g, 'l’immeuble effondré, au nord-est'], [/la carrière/g, 'l’immeuble effondré'],
+  [/dans la forêt/g, 'dans le square'], [/la forêt/g, 'le square'], [/quitte la vallée/g, 'quitte la ville'], [/la vallée/g, 'la ville'],
+  [/vers l’est \(niv\. 2/g, 'vers l’ouest (niv. 2'], [/vers l’ouest \(niv\. 3/g, 'vers l’est (niv. 3'],
+  [/extension est/g, 'extension ouest§'], [/extension ouest(?!§)/g, 'extension est'], [/§/g, ''],
+];
+/** Le texte tel qu'il se lit sur cette carte. */
+export function placeText(s: string): string {
+  if (!L.mirror) return s;
+  for (const [re, to] of CITY_WORDS) s = s.replace(re, to);
+  return s;
+}
 
 export function insideCamp(x: number, z: number): boolean {
   return x > CAMP.minX && x < CAMP.maxX && z > CAMP.minZ && z < CAMP.maxZ;

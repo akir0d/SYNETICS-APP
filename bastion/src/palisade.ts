@@ -893,11 +893,16 @@ export class Palisade {
       { x1: minX, z1: minZ, x2: -gate, z2: minZ, h: HIGH },
       { x1: gate, z1: minZ, x2: maxX, z2: minZ, h: HIGH },
       { x1: maxX, z1: minZ, x2: maxX, z2: maxZ, h: HIGH },
-      { x1: maxX, z1: maxZ, x2: s1, z2: maxZ, h: LOW },
-      { x1: s0, z1: maxZ, x2: gate, z2: maxZ, h: LOW },
-      { x1: -gate, z1: maxZ, x2: minX, z2: maxZ, h: LOW },
-      { x1: minX, z1: maxZ, x2: minX, z2: minZ, h: HIGH },
     ];
+    // Mur sud, d'est en ouest, en sautant la porte et l'etal (l'etal est a l'est de la porte
+    // dans la vallee, a l'ouest en ville). Meme ordre de troncons qu'avant dans la vallee.
+    let x = maxX;
+    for (const [c0, c1] of [[-gate, gate], [s0, s1]].sort((a, b) => b[1]! - a[1]!)) {
+      if (x > c1! + 0.01) runs.push({ x1: x, z1: maxZ, x2: c1!, z2: maxZ, h: LOW });
+      x = Math.min(x, c0!);
+    }
+    if (x > minX) runs.push({ x1: x, z1: maxZ, x2: minX, z2: maxZ, h: LOW });
+    runs.push({ x1: minX, z1: maxZ, x2: minX, z2: minZ, h: HIGH });
     this.addRuns(runs, 2.6);
     this.north = this.addGate(-gate, minZ, gate, minZ, HIGH, 1);
     this.north.enabled = false;

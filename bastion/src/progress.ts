@@ -33,8 +33,8 @@ export const PADS: PadDef[] = [
   { id: 'farmer', name: 'Fermière', icon: '👩‍🌾', ...L.pads.farmer, cost: { coins: 800, soup: 6 }, after: 16 },
   { id: 'lumber', name: 'Bûcheron', icon: '🧔', ...L.pads.lumber, cost: { coins: 1100, soup: 8 }, after: 18 },
   // Automatisation : facultatifs, ils apparaissent quand la reserve se remplit.
-  { id: 'cashier', name: 'Caissière', icon: '👩‍💼', x: 0.6, z: 7.0, cost: { coins: 1500, soup: 10 }, after: 17 },
-  { id: 'porter', name: 'Porteur', icon: '🧑‍🌾', x: 1.2, z: -5.4, cost: { coins: 2400, soup: 12 }, after: 19 },
+  { id: 'cashier', name: 'Caissière', icon: '👩‍💼', ...L.pads.cashier, cost: { coins: 1500, soup: 10 }, after: 17 },
+  { id: 'porter', name: 'Porteur', icon: '🧑‍🌾', ...L.pads.porter, cost: { coins: 2400, soup: 12 }, after: 19 },
   // ---- la ferme
   { id: 'westRoad', name: 'Dégager l’entrée de la ferme', icon: '🚜', ...L.pads.westRoad, site: L.farmGate, cost: { coins: 2000, plank: 16, scrap: 8 }, after: 19 },
   { id: 'field1', name: 'Remettre un champ en culture', icon: '🌾', ...L.pads.field1, site: L.fields[0]!, cost: { coins: 2000, plank: 10 }, after: 20 },

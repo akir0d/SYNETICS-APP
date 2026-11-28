@@ -180,3 +180,40 @@ export function campDirt(color: number): THREE.MeshLambertMaterial {
   if (!dirtMat) dirtMat = new THREE.MeshLambertMaterial({ color, map: dirtTexture(1) });
   return dirtMat;
 }
+
+/** Beton de la ville : grandes dalles aux joints sombres, taches, fissures. Se repete sans couture. */
+export function concreteTexture(repeat: number): THREE.CanvasTexture {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const ctx = c.getContext('2d')!;
+  const r = rng(31);
+  ctx.fillStyle = '#e6e4de';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 20; i++) blotch(ctx, S, r() * S, r() * S, 20 + r() * 50, r() < 0.5 ? 'rgba(120,115,100,0.18)' : 'rgba(255,255,250,0.25)');
+  // Joints des dalles (4 x 4), legerement sombres.
+  ctx.strokeStyle = 'rgba(70,68,60,0.35)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 4; i++) {
+    const p = (i * S) / 4;
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, S); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(S, p); ctx.stroke();
+  }
+  // Fissures : quelques traits brises.
+  ctx.strokeStyle = 'rgba(60,58,52,0.35)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 10; i++) {
+    let x = r() * S;
+    let y = r() * S;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let k = 0; k < 5; k++) {
+      x += (r() - 0.5) * 30;
+      y += (r() - 0.5) * 30;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  grain(ctx, S, r, 0.08);
+  return finish(c, repeat);
+}

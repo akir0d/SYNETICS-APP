@@ -20,7 +20,7 @@ import { Helper, type HelperCtx, type Job } from './helpers';
 import { HUNTERS, HUNTER_COST, HUNTER_LV, HUNT_RANGE, Hunter, MERC, type HuntZone, type HunterCtx } from './hunters';
 import { ITEMS, coinMesh, itemMesh, type ItemType } from './items';
 import { LOOK, box, damp, easeOutBack, glow, guardShaders, rbox } from './kit';
-import { CAMP, FARM, L, ROAD_Z, insideFarm, insideStation } from './layout';
+import { CAMP, FARM, L, ROAD_Z, insideFarm, insideStation, placeText } from './layout';
 import { regions, type NavState } from './nav';
 import { Palisade, TIERS, logsNeeded, stateOf, unitHp, type Section } from './palisade';
 import type { Segment } from './physics';
@@ -158,6 +158,11 @@ const B: Record<string, Building> = {
 for (const b of Object.values(B)) scene.add(b.group);
 B.tower = tower;
 const bus = new Bus(scene);
+/** Reflet x -> -x d'un objet (ville) : rotation inversee, echelle negative en x. */
+function mirrorObj(o: THREE.Object3D): void {
+  o.rotation.y = -o.rotation.y;
+  o.scale.x = -o.scale.x;
+}
 /** Le bus : ses collisions disparaissent quand il est parti en convoi (plus de mur invisible). */
 const busSolids = [{ x: L.bus.x - 2, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x + 2, z: L.bus.z, r: 1.4, off: false }];
 world.solids.push(...busSolids);
@@ -466,7 +471,7 @@ function totalCost(c: Cost): number {
 
 function renderPad(p: Pad): void {
   const rem = remaining(p);
-  p.label.innerHTML = `<span class="pl-icon">${p.def.icon}</span><span class="pl-name">${p.def.name}</span><span class="pl-cost">${costIcons(rem)}</span>`;
+  p.label.innerHTML = `<span class="pl-icon">${p.def.icon}</span><span class="pl-name">${placeText(p.def.name)}</span><span class="pl-cost">${costIcons(rem)}</span>`;
   const done = 1 - totalCost(rem) / Math.max(1, totalCost(p.def.cost));
   p.fill.scale.setScalar(Math.max(0.001, done));
 }
@@ -570,7 +575,7 @@ function build(p: Pad): void {
   shake = 0.25;
   const site = p.def.site ?? p.def;
   particles.burst(new THREE.Vector3(site.x, 1.5, site.z), [0xffd84a, 0xffffff, 0xe0b077], 40, { speed: 6, up: 6, size: 0.16, life: 1.0 });
-  toast(`${p.def.icon} ${DONE[p.def.id] ?? p.def.name} !`);
+  toast(`${p.def.icon} ${placeText(DONE[p.def.id] ?? p.def.name)} !`);
   revealAt(site.x, site.z);
   persist();
 }
@@ -605,6 +610,11 @@ const DONE: Record<string, string> = {
 
 /** Le premier potager n'a pas de chantier : il lui faut sa ruine pour le jour ou on le demolit. */
 RUINS.bed1 = bedRuin(scene, beds[0]!.x, beds[0]!.z);
+if (L.mirror) {
+  for (const id of ['bench', 'sawmill', 'kitchen', 'shelter', 'stall']) mirrorObj(B[id]!.group);
+  mirrorObj(tower.group);
+  for (const id of ['bench', 'sawmill', 'kitchen', 'shelter', 'tower']) if (RUINS[id]) mirrorObj(RUINS[id]!);
+}
 // L'immeuble effondre sous la carriere s'affaisse quand on y bâtit la fonderie de pierre.
 RUINS.brickworks = world.ruinBlock;
 // Le vieux pylone s'efface quand on monte l'antenne radio a sa place.
@@ -839,7 +849,7 @@ function placeEdgeArrows(): void {
 // ---- agrandissement du camp : chaque niveau pousse la palissade et ajoute des batiments
 
 /** Largeur du camp a chaque niveau : il s'etend a l'est (niv. 2), puis a l'ouest (niv. 3). */
-const CAMP_SIZES = [{ minX: -13, maxX: 13 }, { minX: -13, maxX: 13 }, { minX: -13, maxX: 19 }, { minX: -19, maxX: 19 }, { minX: -19, maxX: 19 }, { minX: -19, maxX: 19 }];
+const CAMP_SIZES = L.campSizes;
 
 /**
  * Tours d'angle : au niveau 2 du camp, la tour de guet part au coin sud-est ; les trois autres
@@ -882,6 +892,8 @@ const EXT_DEFS = [
 ];
 // L'entrepot, un peu plus compact : il tient entre l'armurerie et la tour d'angle.
 EXT_DEFS.find((e) => e.id === 'warehouse')!.b.group.scale.setScalar(0.85);
+// Ville : le camp est le reflet de celui de la vallee, modeles compris (orientation, details).
+if (L.mirror) for (const id of ['armory', 'infirmary', 'warehouse']) mirrorObj(EXT_DEFS.find((e) => e.id === id)!.b.group);
 for (const e of EXT_DEFS) scene.add(e.b.group);
 const TOWER_PADS: Record<string, { x: number; z: number }> = {
   // Dans le camp, hors des maisons (au pied des tours, il n'y a pas la place).
@@ -1261,10 +1273,10 @@ function syncDynPads(): void {
   const want = save.obj >= 11 && next < CAMP_LEVELS.length && (next < 5 || save.farmLv >= 1);
   if (want && !dynPads.has(key)) {
     const lvl = CAMP_LEVELS[next]!;
-    dynPads.set(key, makeDyn(key, CAMP_PAD.x, CAMP_PAD.z, lvl.cost, '🏰', lvl.title, () => {
+    dynPads.set(key, makeDyn(key, CAMP_PAD.x, CAMP_PAD.z, lvl.cost, '🏰', placeText(lvl.title), () => {
       save.campLv = next;
       applyCampLevel(false);
-      toast(`🏰 ${lvl.done} !`);
+      toast(`🏰 ${placeText(lvl.done)} !`);
       sfx.sfxVictory();
     }));
   }
@@ -1816,7 +1828,7 @@ function renderObjective(): void {
   if (!o) return;
   const b = objectiveBlock();
   ui.objIcon.textContent = b ? b.icon : o.icon;
-  ui.objText.textContent = b ? b.text : o.text;
+  ui.objText.textContent = placeText(b ? b.text : o.text);
   objBlocked = b ? b.text : '';
   bump(ui.objective);
 }
@@ -1879,7 +1891,7 @@ function playRadio(): void {
   if (!msg || ui.modal.classList.contains('show')) return;
   for (const r of heard) save.radio.push(r.at);
   sfx.sfxToggle(true);
-  showModal(`<div class="modal-big">📻</div><h2>${msg.from}</h2><p class="radio">« ${msg.text} »</p>`);
+  showModal(`<div class="modal-big">📻</div><h2>${placeText(msg.from)}</h2><p class="radio">« ${placeText(msg.text)} »</p>`);
 }
 
 // Guidage : chevron qui rebondit au-dessus de la cible, et fleche au sol pres du joueur.
@@ -2430,7 +2442,7 @@ function checkMilestones(): void {
     if (save.obj < m.at || save.seen.includes(key)) continue;
     save.seen.push(key);
     gainGems(10);
-    toast(`🏅 ${m.text} : +10 💎`);
+    toast(`🏅 ${placeText(m.text)} : +10 💎`);
   }
 }
 

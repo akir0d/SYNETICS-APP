@@ -1682,9 +1682,9 @@ function placeHunters(dt: number): void {
   if (merc) placeHunter(merc, dt);
   const open = isBuilt('armory');
   huntRing.visible = open;
-  if (!open || !near(HUNT_PAD.x, HUNT_PAD.z, 12)) { huntLabel.classList.add('off'); return; }
+  if (!open || !near(HUNT_PAD.x, HUNT_PAD.z, 3)) { huntLabel.classList.add('off'); return; }
   const alv = blvOf('armory');
-  const html = `<span class="pl-icon">🛡️</span><span class="pl-name">Armurerie · niv. ${alv}</span><span class="pl-cost">${alv < BMAX ? '⬆️ armes · ' : ''}🤠 ${save.hunters.length}/${huntSlots()}</span>`;
+  const html = `<span class="pl-icon">🛡️</span><span class="pl-cost">niv. ${alv} · 🤠 ${save.hunters.length}/${huntSlots()}</span>`;
   if (huntLabel.innerHTML !== html) huntLabel.innerHTML = html;
   placeLabel(huntLabel, HUNT_PAD.x, 0.3, HUNT_PAD.z - 1.4);
 }
@@ -3271,12 +3271,11 @@ ui.sheetBody.addEventListener('click', (e) => {
   else if (panel === 'reserve') renderReserve();
 });
 
-// ---- les badges ⬆️ au-dessus des batiments qu'on peut ameliorer
+// ---- ce qu'on peut ameliorer tout de suite (les fleches au sol passent au vert)
 
-const bldBadges = new Map<string, HTMLElement>();
 let bldReady: string[] = [];
 let bldClock = 0;
-function placeBldBadges(): void {
+function refreshBldReady(): void {
   bldClock -= 1;
   if (bldClock <= 0) {
     bldClock = 30;
@@ -3289,30 +3288,9 @@ function placeBldBadges(): void {
       toast('⬆️ Un bâtiment peut monter de niveau : arrête-toi sur sa flèche au sol');
     }
   }
-  for (const [id, el] of bldBadges) if (!bldReady.includes(id)) el.classList.add('off');
-  for (const id of bldReady) {
-    let el = bldBadges.get(id);
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'up-badge bld-badge off';
-      el.textContent = '⬆️';
-      el.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
-        openBld(id);
-      });
-      labels.appendChild(el);
-      bldBadges.set(id, el);
-    }
-    const open = (panel === 'bld' && bldId === id) || (panel === 'hunters' && id === 'armory') || (panel === 'reserve' && id === 'reserve');
-    if (open) {
-      el.classList.add('off');
-      continue;
-    }
-    const p = bPos(id);
-    const s = bState(id);
-    el.classList.toggle('look', !s.max && stageOf(s.next) !== stageOf(s.lv));
-    placeLabel(el, p.x, id.startsWith('bed') || id.startsWith('field') || id === 'dock' ? 1.3 : id === 'mill' || id.startsWith('tower') || id.startsWith('farmTower') ? 7.0 : id === 'reserve' || id === 'stall' ? 2.4 : id === 'armory' || id.startsWith('house') ? 3.6 : 3.2, p.z);
-  }
+  // Plus de badge flottant : la fleche verte au sol suffit (voir updateUpPads).
+  // L'armurerie (sa zone a elle) passe au vert de la meme facon.
+  huntRingMat.color.setHex(bldReady.includes('armory') ? 0x8cf06a : 0xffc46a);
 }
 
 // ---- les zones d'amelioration : on s'arrete sur la fleche ⬆️ devant le batiment
@@ -3346,6 +3324,8 @@ const UP_ARROW = (() => {
 })();
 const upMat = new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.8, depthWrite: false });
 const upReadyMat = new THREE.MeshBasicMaterial({ color: 0x8cf06a, transparent: true, opacity: 0.95, depthWrite: false });
+/** Zone lointaine et pas encore payable : a peine visible (elle ne charge pas l'ecran). */
+const upPaleMat = new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.22, depthWrite: false });
 interface UpPad { id: string; x: number; z: number; ring: THREE.Mesh; arrow: THREE.Mesh; label: HTMLElement; html: string }
 const upPads: UpPad[] = Object.entries(UP_AT).map(([id, at]) => {
   const ring = new THREE.Mesh(UP_RING, upMat);
@@ -3367,6 +3347,8 @@ let upStill = 0;
 
 function updateUpPads(time: number): void {
   const p = player.position;
+  let best: UpPad | null = null;
+  let bestD = 3;
   for (const u of upPads) {
     if (u.id === 'tower') {
       const at = towerMoved ? TOWER_CORNER_PAD : L.pads.tower;
@@ -3377,29 +3359,35 @@ function updateUpPads(time: number): void {
         u.arrow.position.set(at.x, 0.055, at.z);
       }
     }
-    const on = upShown(u);
+    // Au niveau max, la zone disparait : il n'y a plus rien a faire la.
+    const on = upShown(u) && blvOf(u.id) < BMAX;
     u.ring.visible = u.arrow.visible = on;
-    if (!on) {
-      u.label.classList.add('off');
-      continue;
-    }
+    u.label.classList.add('off');
+    if (!on) continue;
     const ready = bldReady.includes(u.id);
-    u.ring.material = u.arrow.material = ready ? upReadyMat : upMat;
+    const dist = Math.hypot(p.x - u.x, p.z - u.z);
+    // Lisible : verte et vive si on peut payer, normale tout pres, tres pale sinon.
+    const m = ready ? upReadyMat : dist < 5 ? upMat : upPaleMat;
+    u.ring.material = u.arrow.material = m;
     // La fleche respire quand on peut monter de niveau.
     u.arrow.scale.setScalar(ready ? 1 + Math.sin(time * 5) * 0.1 : 1);
-    if (Math.hypot(p.x - u.x, p.z - u.z) > 7 || (panel === 'bld' && bldId === u.id)) {
-      u.label.classList.add('off');
-      continue;
+    if (dist < bestD && !(panel === 'bld' && bldId === u.id)) {
+      bestD = dist;
+      best = u;
     }
-    const d = bdef(u.id)!;
-    const lv = blvOf(u.id);
-    const html = `<span class="pl-icon">${d.icon}</span><span class="pl-name">${bName(u.id)}</span><span class="pl-cost">${lv >= BMAX ? 'niv. MAX' : `niv. ${lv} ${ready ? '⬆️' : '→ ' + (lv + 1)}`}</span>`;
-    if (u.html !== html) {
-      u.html = html;
-      u.label.innerHTML = html;
+  }
+  // Une seule etiquette, compacte : celle de la zone la plus proche (a moins de 3 m).
+  if (best) {
+    const d = bdef(best.id)!;
+    const lv = blvOf(best.id);
+    const ready = bldReady.includes(best.id);
+    const html = `<span class="pl-icon">${d.icon}</span><span class="pl-cost">niv. ${lv} → ${lv + 1}${ready ? ' ⬆️' : ''}</span>`;
+    if (best.html !== html) {
+      best.html = html;
+      best.label.innerHTML = html;
     }
-    u.label.classList.toggle('ready', ready);
-    placeLabel(u.label, u.x, 0.3, u.z - 1.1);
+    best.label.classList.toggle('ready', ready);
+    placeLabel(best.label, best.x, 0.3, best.z - 1.1);
   }
 }
 
@@ -5102,7 +5090,7 @@ function drawFrame(): void {
   camTarget.x = damp(camTarget.x, look ? camFocus.x : player.position.x, look ? 3.2 : 5, dt);
   camTarget.z = damp(camTarget.z, look ? camFocus.z : player.position.z, look ? 3.2 : 5, dt);
   placeHudBadges();
-  placeBldBadges();
+  refreshBldReady();
   updateUpPads(time);
   shake = Math.max(0, shake - dt);
   camera.position.copy(camTarget).addScaledVector(CAM_DIR, camDist);

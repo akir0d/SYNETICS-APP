@@ -38,7 +38,7 @@ export const PADS: PadDef[] = [
   { id: 'westRoad', name: 'Dégager l’entrée de la ferme', icon: '🚜', ...L.pads.westRoad, site: L.farmGate, cost: { coins: 2000, plank: 16, scrap: 8 }, after: 19 },
   { id: 'field1', name: 'Remettre un champ en culture', icon: '🌾', ...L.pads.field1, site: L.fields[0]!, cost: { coins: 2000, plank: 10 }, after: 20 },
   { id: 'mill', name: 'Restaurer le moulin', icon: '🍞', ...L.pads.mill, site: L.mill, cost: { coins: 3200, plank: 30, scrap: 15 }, after: 22 },
-  { id: 'radio', name: 'Réparer l’antenne', icon: '📡', ...L.pads.radio, site: L.radio, cost: { coins: 2500, scrap: 20, plank: 15 }, after: 22 },
+  { id: 'radio', name: 'Réparer l’antenne radio', icon: '📡', ...L.pads.radio, site: L.radio, cost: { coins: 120, log: 10 }, after: 4 },
   { id: 'field2', name: 'Remettre un champ en culture', icon: '🌾', ...L.pads.field2, site: L.fields[1]!, cost: { coins: 2800, plank: 14 }, after: 24 },
   // ---- l'etang
   { id: 'dock', name: 'Réparer le ponton', icon: '🎣', ...L.pads.dock, site: L.dock, cost: { coins: 4000, plank: 24 }, after: 25 },
@@ -136,9 +136,6 @@ export interface Save {
   wlv: Record<string, number>;
   /** Pieces et gemmes d'avant le mode test (rendues quand on le quitte). */
   testBackup?: { coins: number; gems: number };
-  /** Commandes radio en cours (antenne reparee) et heure de la prochaine. */
-  orders?: { from: string; want: string; need: number; got: number; coins: number; gems: number }[];
-  orderAt?: number;
   bt: Record<string, number>;
   /** Ce qui traine dans le camp : sac, reserve, bacs de l'etal, caisse, machines. */
   stock?: Stock;

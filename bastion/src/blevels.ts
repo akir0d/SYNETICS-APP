@@ -6,8 +6,8 @@ import type { Cost } from './progress';
 
 export type BId = 'bed1' | 'bed2' | 'bed3' | 'bed4' | 'field1' | 'field2' | 'field3' | 'sawmill' | 'kitchen' | 'armory'
   | 'mill' | 'stall' | 'reserve' | 'shelter' | 'quarry' | 'foundry' | 'dock' | 'house1' | 'house2' | 'house3' | 'house4' | 'brickworks'
-  | 'tower' | 'towerNE' | 'towerNW' | 'towerSW' | 'farmTowerSE' | 'farmTowerNW' | 'radio';
-type Kind = 'bed' | 'field' | 'saw' | 'cook' | 'arm' | 'mill' | 'stall' | 'res' | 'shel' | 'quarry' | 'forge' | 'dock' | 'house' | 'brick' | 'tower' | 'radio';
+  | 'tower' | 'towerNE' | 'towerNW' | 'towerSW' | 'farmTowerSE' | 'farmTowerNW';
+type Kind = 'bed' | 'field' | 'saw' | 'cook' | 'arm' | 'mill' | 'stall' | 'res' | 'shel' | 'quarry' | 'forge' | 'dock' | 'house' | 'brick' | 'tower';
 
 export const BMAX = 10;
 
@@ -49,7 +49,6 @@ export const BDEFS: BDef[] = [
   { id: 'towerSW', kind: 'tower', name: 'Tour sud-ouest', icon: '🗼', base: 600 },
   { id: 'farmTowerSE', kind: 'tower', name: 'Tour de la ferme (sud-ouest)', icon: '🗼', base: 500 },
   { id: 'farmTowerNW', kind: 'tower', name: 'Tour de la ferme (nord-ouest)', icon: '🗼', base: 500 },
-  { id: 'radio', kind: 'radio', name: 'Antenne radio', icon: '📡', base: 500 },
 ];
 export const bdef = (id: string): BDef | undefined => BDEFS.find((d) => d.id === id);
 
@@ -68,7 +67,6 @@ const STAGES: Record<Kind, string[]> = {
   forge: ['Bas fourneau', 'Four de briques', 'Halle d’acier', 'Creuset au palan', 'Usine'],
   dock: ['Planches de fortune', 'Ponton', 'Ponton et barque', 'Ponton à garde-corps', 'Port de pêche'],
   brick: ['Fosse et moules', 'Four de briques', 'Briqueterie', 'Fours jumeaux', 'Fonderie industrielle'],
-  radio: ['Pylône rafistolé', 'Antenne bricolée', 'Poste radio', 'Relais à parabole', 'Station d’émission'],
   tower: ['Tour de bois', 'Tour renforcée', 'Tour de pierre', 'Tour de briques', 'Tour blindée'],
   house: ['Cabane sous bâche', 'Cabane de rondins', 'Maison de rondins', 'Maison à véranda', 'Maison à étage'],
 };
@@ -132,10 +130,6 @@ export const fishOf = (lv: number): number => 1 + 0.15 * (lv - 1);
 /** Maison : son habitant travaille 8 % plus vite par niveau et porte un objet de plus. */
 export const workOf = (lv: number): number => 1 + 0.08 * (lv - 1);
 export const carryOf = (lv: number): number => lv - 1;
-/** Antenne radio : commandes a la fois, recompense (x le prix a l'etal), delai avant la suivante (s). */
-export const orderSlotsOf = (lv: number): number => 1 + Math.floor((lv - 1) / 3);
-export const orderMulOf = (lv: number): number => 2 + 0.15 * (lv - 1);
-export const orderCooldownOf = (lv: number): number => Math.max(60, 300 - 25 * (lv - 1));
 /** Tours : degats +1, tirs 8 % plus frequents et portee +0,5 m par niveau. */
 export const towerDmgOf = (lv: number): number => lv - 1;
 export const towerRateOf = (lv: number): number => 1 + 0.08 * (lv - 1);
@@ -178,8 +172,6 @@ export function bonusText(d: BDef, lv: number): string {
       return `Cadence +${Math.round(100 * (speedOf(lv) - 1))} % · lingot en plus ${Math.round(100 * extraOf(lv))} %`;
     case 'brick':
       return `Cadence +${Math.round(100 * (speedOf(lv) - 1))} % · brique en plus ${Math.round(100 * extraOf(lv))} %`;
-    case 'radio':
-      return `${orderSlotsOf(lv)} commande${orderSlotsOf(lv) > 1 ? 's' : ''} à la fois · payées ×${orderMulOf(lv).toFixed(2).replace(/0$/, '')} · une nouvelle en ${Math.round(orderCooldownOf(lv) / 60 * 10) / 10} min`;
     case 'tower':
       return `Dégâts +${towerDmgOf(lv)} · tirs +${Math.round(100 * (towerRateOf(lv) - 1))} % · portée +${towerRangeOf(lv)} m`;
     case 'dock':

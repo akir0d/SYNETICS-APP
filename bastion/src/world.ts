@@ -137,19 +137,21 @@ function groundVMat(): THREE.MeshLambertMaterial {
  * plus grand que la palissade, bord legerement irregulier. Coordonnees de texture tirees du
  * monde : le motif ne saute pas quand le camp s'agrandit.
  */
-export function campGroundGeo(minX: number, maxX: number, minZ: number, maxZ: number): THREE.ShapeGeometry {
+export function campGroundGeo(minX: number, maxX: number, minZ: number, maxZ: number, wavyWest = 0): THREE.ShapeGeometry {
   const cx = (minX + maxX) / 2;
   const cz = (minZ + maxZ) / 2;
   const hx = (maxX - minX) / 2 + 0.7;
   const hz = (maxZ - minZ) / 2 + 0.7;
   const shape = new THREE.Shape();
-  const M = 96;
+  const M = wavyWest > 0 ? 240 : 96;
   for (let j = 0; j < M; j++) {
     const a = (j / M) * Math.PI * 2;
     const c = Math.cos(a);
     const s = Math.sin(a);
     const k = 1 + Math.sin(a * 7 + 1.3) * 0.012 + Math.sin(a * 13) * 0.008;
-    const px = cx + Math.sign(c) * Math.pow(Math.abs(c), 0.25) * hx * k;
+    let px = cx + Math.sign(c) * Math.pow(Math.abs(c), 0.25) * hx * k;
+    // Bord ouest a nu (grand bastion, plus de mur) : festonne, pas une ligne droite.
+    if (wavyWest > 0 && c < -0.15) px += wavyWest * (Math.sin(a * 19) * 0.6 + Math.sin(a * 37 + 0.7) * 0.4) * Math.min(1, (-c - 0.15) * 4);
     const pz = -(cz + Math.sign(s) * Math.pow(Math.abs(s), 0.25) * hz * k);
     if (j === 0) shape.moveTo(px, pz); else shape.lineTo(px, pz);
   }

@@ -1470,6 +1470,114 @@ export function brickworks(stage = 1): Building {
   };
 }
 
+// ---------------------------------------------------------------- l'antenne radio (le pylone repare)
+
+/**
+ * L'antenne radio : le vieux pylone du passage entre la ferme et le camp, nettoye et equipe.
+ * Cinq aspects : pylone rafistole (poste sur une caisse), antenne bricolee (fouets, bache),
+ * poste radio (cabane eclairee), relais a parabole (groupe electrogene, panneau solaire),
+ * station d'emission (cabine de tole, deux paraboles, balises rouges au sommet).
+ */
+export function radioMast(stage = 1): Building {
+  const st = Math.max(1, Math.min(5, Math.round(stage)));
+  const g = new THREE.Group();
+  const H = 9;
+  const steel = st >= 4 ? 0xb8bec4 : 0x9aa0a6;
+  const mast = new THREE.Group();
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const leg = box(0.14, H, 0.14, steel, sx * 0.9, H / 2, sz * 0.9);
+    leg.rotation.z = sx * 0.07;
+    leg.rotation.x = -sz * 0.07;
+    mast.add(leg, rcyl(0.24, 0.28, 0.3, C.concrete, 0.3, sx * 0.95, 0.12, sz * 0.95));
+  }
+  for (let y = 1; y < H; y += 1.6) {
+    const s = 1 - (y / H) * 0.6;
+    for (const sz of [-1, 1]) mast.add(rot(box(2 * s, 0.07, 0.07, steel, 0, y, sz * s * 0.95), 0, 0, 0.6));
+    for (const sx of [-1, 1]) mast.add(rot(box(0.07, 0.07, 2 * s, steel, sx * s * 0.95, y, 0), 0.6, 0, 0));
+  }
+  mast.add(box(3.4, 0.15, 0.15, steel, 0, H - 1, 0), box(2.4, 0.15, 0.15, steel, 0, H - 2.4, 0));
+  // Isolateurs blancs au bout des bras, cable qui descend le long d'un pied.
+  for (const [ix, iy] of [[-1.6, H - 1], [1.6, H - 1], [-1.1, H - 2.4], [1.1, H - 2.4]] as const) mast.add(cyl(0.07, 0.07, 0.3, 0xeeeee6, 8, ix, iy - 0.2, 0));
+  mast.add(cyl(0.02, 0.02, H - 1.2, 0x2b2b2b, 4, 0.75, (H - 1.2) / 2, -0.82));
+  g.add(mast);
+  const wm = winMat();
+  const live: THREE.Object3D[] = [];
+  // Au pied, cote nord : le poste (caisse, batterie) puis la cabane radio.
+  if (st <= 2) {
+    g.add(group(
+      at(crate(0.6, C.woodLight), 0, 0, -1.7), rbox(0.42, 0.26, 0.3, 0x4a5a3a, 0.04, 0, 0.73, -1.7),
+      cyl(0.05, 0.05, 0.04, 0xd9b44a, 8, 0.12, 0.8, -1.54), box(0.06, 0.6, 0.02, 0x2b2b2b, -0.12, 1.15, -1.7),
+      rbox(0.3, 0.22, 0.2, 0x2b2b2b, 0.03, 0.55, 0.11, -1.5), rcyl(0.18, 0.2, 0.4, LOG, 0.2, -0.6, 0.2, -1.6),
+    ));
+    if (st === 2) {
+      const t = tarp(1.8, 1.4, 0x4f7a8f, 0);
+      t.position.set(0, 1.55, -1.8);
+      t.rotation.x = -0.25;
+      g.add(t, group(postPiece(1.5, 0.04, LOG3, -0.8, -2.4), postPiece(1.5, 0.04, LOG3, 0.8, -2.4)));
+    }
+  } else {
+    const tin = st === 5;
+    const shack = new THREE.Group();
+    if (tin) {
+      shack.add(box(1.8, 1.7, 1.4, 0x6a737b, 0, 0.85, -2.0), corrugated(1.7, 1.6, 0x77808a, 0, 0.85, -1.29, 8));
+    } else {
+      for (let i = 0; i < 5; i++) shack.add(plank(1.8, 0.33, 1.4, [BOARD, BOARD2, BOARD3][i % 3]!, 0, 0.17 + i * 0.34, -2.0));
+    }
+    shack.add(plankDoor(0.6, 1.35, -0.5, 0.02, -1.28, 0x5a4636));
+    g.add(shack);
+    const roof = tinRoof(2.1, 1.7, tin ? 0x8a949c : C.rust, 0x8a8f91);
+    roof.position.set(0, 1.78, -2.0);
+    roof.rotation.x = -0.1;
+    g.add(roof);
+    const win = box(0.5, 0.36, 0.04, wm, 0.42, 1.1, -1.28);
+    g.add(win);
+    live.push(win);
+    g.add(part(2.0, cyl(0.025, 0.025, 1.4, C.metal, 6, 0.75, 2.6, -2.5), plank(0.5, 0.3, 0.03, 0xc9412f, 1.0, 3.1, -2.5)));
+  }
+  // Antennes fouets au sommet, de plus en plus nombreuses.
+  if (st >= 2) {
+    const n = st >= 4 ? 3 : 2;
+    g.add(part(H, ...Array.from({ length: n }, (_, i) => cyl(0.025, 0.012, 2.2, 0x3a3d40, 5, -0.3 + i * 0.3, H + 1.1, 0))));
+  }
+  if (st >= 4) {
+    // Parabole sur le mat, groupe electrogene au pied, panneau solaire sur la cabane.
+    const dish = (y: number, s: number, ry: number) => {
+      const d = group(
+        rot(cyl(0.7 * s, 0.12 * s, 0.32 * s, 0xe8e8e0, 14, 0, 0, 0), Math.PI / 2, 0, 0),
+        rot(cyl(0.02, 0.02, 0.7 * s, IRON, 4, 0, 0, 0.35 * s), Math.PI / 2, 0, 0), sphere(0.06, 0x3a3d40, 0, 0, 0.7 * s, 6),
+      );
+      d.position.set(0, y, 0.75);
+      d.rotation.y = ry;
+      return d;
+    };
+    g.add(dish(6.0, 1, 0.3));
+    if (st === 5) g.add(dish(4.4, 0.75, -0.6));
+    g.add(group(rbox(0.8, 0.55, 0.5, 0x6f8a3a, 0.06, -1.35, 0.3, -1.3), cyl(0.04, 0.04, 0.5, IRON, 6, -1.6, 0.8, -1.4)));
+    const solar = group(box(1.0, 0.05, 0.7, IRON, 0, 0, 0), plank(0.92, 0.04, 0.62, 0x2d4a6e, 0, 0.03, 0));
+    solar.position.set(0, 2.05, -2.0);
+    solar.rotation.x = -0.4;
+    g.add(solar);
+  }
+  let beacon: THREE.MeshLambertMaterial | null = null;
+  if (st === 5) {
+    // Balises rouges au sommet (elles clignotent la nuit), guirlande d'ampoules sur la cabane.
+    beacon = uniqueMat(0xff3a2a, 0xff2010);
+    const b1 = sphere(0.12, beacon, 0, H + 2.25, 0, 8);
+    const b2 = sphere(0.09, beacon, 1.6, H - 0.85, 0, 8);
+    g.add(b1, b2);
+    live.push(b1, b2);
+    g.add(part(1.6, ...Array.from({ length: 5 }, (_, i) => sphere(0.05, 0xfff0c0, -0.8 + i * 0.4, 1.68, -1.25, 6))));
+  }
+  return {
+    group: hidden(g, L.radio.x, L.radio.z),
+    glowMats: beacon ? [wm, beacon] : [wm],
+    live,
+    anim: (_dt, t) => {
+      if (beacon) beacon.emissiveIntensity = Math.sin(t * 3) > 0.2 ? 2.2 : 0.15;
+    },
+  };
+}
+
 // ---------------------------------------------------------------- batiments des extensions du camp
 
 /**

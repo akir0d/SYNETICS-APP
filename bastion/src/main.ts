@@ -7,11 +7,11 @@ import { bakeStatic, consolidate } from './bake';
 import {
   BDEFS, BMAX, WEAPON_NEED, awayOf, bCost, bdef, bonusText, capOf, carryOf, cashCapOf, crewOf, doubleOf, extraOf, fishOf, growOf, huntBonusOf, needOf, regenOf,
   resCapOf, sellOf, workOf,
-  speedOf, stageName, stageOf, towerDmgOf, towerRangeOf, towerRateOf, wCost,
+  orderCooldownOf, orderMulOf, orderSlotsOf, speedOf, stageName, stageOf, towerDmgOf, towerRangeOf, towerRateOf, wCost,
   type BDef,
 } from './blevels';
 import {
-  Bus, armory, brickworks, cabin, dock, foundry, infirmary, kitchen, quarryShed, reserveDeco, sawmill, shelter, stallStand, towerSkin, warehouse, watchTower, windmill,
+  Bus, armory, brickworks, cabin, dock, foundry, radioMast, infirmary, kitchen, quarryShed, reserveDeco, sawmill, shelter, stallStand, towerSkin, warehouse, watchTower, windmill,
   workbench,
   type Building,
 } from './buildings';
@@ -151,6 +151,8 @@ const B: Record<string, Building> = {
   // L'etal (toujours la, encastre dans la palissade sud) : son aspect suit son niveau.
   stall: stallStand(),
   brickworks: brickworks(),
+  // L'antenne radio : le pylone du passage, une fois repare.
+  radio: radioMast(),
 };
 for (const b of Object.values(B)) scene.add(b.group);
 B.tower = tower;
@@ -537,6 +539,11 @@ function applyBuild(id: string, instant: boolean): void {
     case 'quarry': restoreBuilding(id, B.quarry!, instant); break;
     case 'foundry': restoreBuilding(id, B.foundry!, instant, () => { forge.built = true; forge.setVisible(true); }); break;
     case 'brickworks': restoreBuilding(id, B.brickworks!, instant, () => { brick.built = true; brick.setVisible(true); }); break;
+    case 'radio':
+      // La premiere commande arrive tout de suite.
+      if (!instant) save.orderAt = 0;
+      restoreBuilding(id, B.radio!, instant);
+      break;
     case 'dock':
       world.locks.dock.off = true;
       for (const w of dockWalls) w.off = false;
@@ -580,7 +587,7 @@ function revealAt(x: number, z: number, secs = 1.8): void {
 
 const DONE: Record<string, string> = {
   bed2: 'Potager remis en état', bed3: 'Potager remis en état', bed4: 'Potager remis en état',
-  gate: 'Porte nord dégagée', bench: 'Établi réparé', sawmill: 'La scierie tourne', brickworks: 'La fonderie de pierre cuit ses briques',
+  gate: 'Porte nord dégagée', bench: 'Établi réparé', sawmill: 'La scierie tourne', radio: 'L’antenne capte à nouveau', brickworks: 'La fonderie de pierre cuit ses briques',
   tower: 'Tour de guet relevée', kitchen: 'La cuisine fume', shelter: 'Abri retapé',
   farmer: 'La fermière rejoint le camp', lumber: 'Le bûcheron rejoint le camp',
   scav: 'Le ferrailleur rejoint le camp', fisher: 'Le pêcheur rejoint le camp',
@@ -597,6 +604,8 @@ const DONE: Record<string, string> = {
 RUINS.bed1 = bedRuin(scene, beds[0]!.x, beds[0]!.z);
 // L'immeuble effondre sous la carriere s'affaisse quand on y bâtit la fonderie de pierre.
 RUINS.brickworks = world.ruinBlock;
+// Le vieux pylone s'efface quand on monte l'antenne radio a sa place.
+RUINS.radio = world.radioRuin;
 RUINS.bed1.visible = false;
 
 /** Ce que coute la remise en etat d'un batiment demoli. Les potagers se reparent au bois. */
@@ -612,7 +621,7 @@ const STRUCT_HP: Record<string, number> = {
 };
 const NAMES: Record<string, string> = {
   bed1: 'Le potager', bed2: 'Le potager', bed3: 'Le potager', bed4: 'Le potager',
-  field1: 'Un champ', field2: 'Un champ', field3: 'Un champ', bench: 'L’établi', sawmill: 'La scierie', brickworks: 'La fonderie de pierre',
+  field1: 'Un champ', field2: 'Un champ', field3: 'Un champ', bench: 'L’établi', sawmill: 'La scierie', radio: 'L’antenne', brickworks: 'La fonderie de pierre',
   kitchen: 'La cuisine', tower: 'La tour de guet', shelter: 'L’abri', mill: 'Le moulin',
 };
 
@@ -2145,7 +2154,7 @@ wearOutfit(save.outfit);
 });
 
 /** Le panneau du bas : ameliorations a l'etabli, ou choix des objets a la reserve. */
-type Panel = 'bench' | 'reserve' | 'hunters' | 'bld' | null;
+type Panel = 'bench' | 'reserve' | 'hunters' | 'bld' | 'radio' | null;
 let panel: Panel = null;
 function setPanel(p: Panel): void {
   if (p === panel) {
@@ -2153,6 +2162,7 @@ function setPanel(p: Panel): void {
     else if (p === 'reserve') renderReserve();
     else if (p === 'hunters') renderHunters();
     else if (p === 'bld') renderBld();
+    else if (p === 'radio') renderRadio();
     return;
   }
   panel = p;
@@ -2161,13 +2171,16 @@ function setPanel(p: Panel): void {
   sheetRest();
   ui.sheet.classList.remove('min');
   const bd = p === 'bld' ? bdef(bldId) : undefined;
-  setText(ui.sheetTitle, p === 'bench' ? '🔨 Établi' : p === 'reserve' ? '📦 Réserve' : p === 'hunters' ? '🛡️ Armurerie' : bd ? `${bd.icon} ${bName(bldId)}` : '');
+  setText(ui.sheetTitle, p === 'bench' ? '🔨 Établi' : p === 'reserve' ? '📦 Réserve' : p === 'hunters' ? '🛡️ Armurerie' : p === 'radio' ? '📡 Antenne radio' : bd ? `${bd.icon} ${bName(bldId)}` : '');
   document.body.classList.toggle('sheet-open', sheetOpen);
   ui.sheetBody.scrollTop = 0;
   if (p === 'bench') renderSheet();
   else if (p === 'bld') {
     bldKey = '';
     renderBld();
+  } else if (p === 'radio') {
+    radioKey = '';
+    renderRadio();
   } else if (p === 'hunters') {
     huntKey = '';
     renderHunters();
@@ -2932,6 +2945,7 @@ const HOUSE_TONE: Record<string, number> = { house1: 0x5f8a85, house2: 0x9c4a3c,
 /** Obstacles poses quand la reserve ou le moulin grandissent (une seule fois). */
 let resSolid: { x: number; z: number; r: number } | null = null;
 let siloSolid: { x: number; z: number; r: number } | null = null;
+let radioSolid: { x: number; z: number; r: number } | null = null;
 /** Les potagers et champs, dans l'ordre du tableau `beds`. */
 const bedOfId = (id: string): Bed | undefined => {
   const i = (BED_IDS as readonly string[]).indexOf(id);
@@ -3012,6 +3026,11 @@ function applyLook(id: string, animate: boolean): void {
     refreshTowerSkins();
     return;
   }
+  // La cabane radio (aspect 3 et plus) : un obstacle au pied du pylone, cote nord.
+  if (id === 'radio' && st >= 3 && !radioSolid) {
+    radioSolid = { x: L.radio.x, z: L.radio.z - 2.0, r: 0.9 };
+    world.solids.push(radioSolid);
+  }
   if (id === 'mill' && st === 5 && !siloSolid) {
     siloSolid = { x: L.mill.x - 2.9, z: L.mill.z - 1.6, r: 0.8 };
     world.solids.push(siloSolid);
@@ -3019,7 +3038,7 @@ function applyLook(id: string, animate: boolean): void {
   const make: Record<string, () => Building> = {
     sawmill: () => sawmill(st), kitchen: () => kitchen(st), armory: () => armory(0, 0, st, save.weapons),
     mill: () => windmill(st), shelter: () => shelter(st), stall: () => stallStand(st),
-    quarry: () => quarryShed(st), foundry: () => foundry(st), dock: () => dock(st), brickworks: () => brickworks(st),
+    quarry: () => quarryShed(st), foundry: () => foundry(st), dock: () => dock(st), brickworks: () => brickworks(st), radio: () => radioMast(st),
     house1: () => cabin(0, 0, 0, HOUSE_TONE.house1!, st), house2: () => cabin(0, 0, 0, HOUSE_TONE.house2!, st),
     house3: () => cabin(0, 0, 0, HOUSE_TONE.house3!, st), house4: () => cabin(0, 0, 0, HOUSE_TONE.house4!, st),
   };
@@ -3061,6 +3080,7 @@ function bLevelUp(id: string): void {
   bldKey = '';
   huntKey = '';
   resBldKey = '';
+  radioKey = '';
   persist();
 }
 
@@ -3169,8 +3189,8 @@ function weaponsHtml(): string {
 /** Ouvre le panneau d'un batiment (toucher, ou badge ⬆️). */
 function openBld(id: string): void {
   tapFrom.copy(player.position);
-  if (id === 'armory' || id === 'reserve') {
-    tapPanel = id === 'armory' ? 'hunters' : 'reserve';
+  if (id === 'armory' || id === 'reserve' || id === 'radio') {
+    tapPanel = id === 'armory' ? 'hunters' : id === 'radio' ? 'radio' : 'reserve';
     setPanel(tapPanel);
     return;
   }
@@ -3257,7 +3277,9 @@ ui.sheetBody.addEventListener('click', (e) => {
     persist();
   }
   resBldKey = '';
+  radioKey = '';
   if (panel === 'hunters') renderHunters();
+  else if (panel === 'radio') renderRadio();
   else if (panel === 'bld') renderBld();
   else if (panel === 'reserve') renderReserve();
 });
@@ -3423,6 +3445,157 @@ ui.menuTitle.addEventListener('click', () => {
     toggleTestMode();
   }
 });
+
+// ---------------------------------------------------------------- l'antenne radio : les commandes des autres camps
+
+const RADIO_PAD = L.pads.radio;
+const radioRingMat = new THREE.MeshBasicMaterial({ color: 0x7fd3e0, transparent: true, opacity: 0.85, depthWrite: false });
+const radioRing = new THREE.Mesh(PAD_RING, radioRingMat);
+radioRing.rotation.x = -Math.PI / 2;
+radioRing.position.set(RADIO_PAD.x, 0.05, RADIO_PAD.z);
+radioRing.visible = false;
+scene.add(radioRing);
+const radioLabel = document.createElement('div');
+radioLabel.className = 'pad-label up-label off';
+labels.appendChild(radioLabel);
+
+/** Qui appelle a la radio (des camps de la region, aucun nom reel). */
+const CALLERS = ['les Fermiers du Nord', 'le Port Fluvial', 'la Ville', 'le Monastère', 'les Nomades de la route', 'la Mine du Col', 'l’Hôpital de campagne', 'le Phare'];
+type Order = NonNullable<typeof save.orders>[number];
+/** Valeur d'un objet pour une commande (les briques ne se vendent pas, mais elles valent leur pierre cuite). */
+const orderValue = (t: ItemType) => (ITEMS[t].price > 0 ? ITEMS[t].price : 10);
+
+function newOrder(): Order {
+  const goods = productsList();
+  if (isBuilt('brickworks')) goods.push('brick');
+  const want = goods[Math.floor(Math.random() * goods.length)] ?? 'carrot';
+  const lvl = blvOf('radio');
+  const v = orderValue(want);
+  const need = Math.max(5, Math.min(60, Math.round(((50 + 12 * lvl) / v) * (0.8 + Math.random() * 0.4))));
+  return {
+    from: CALLERS[Math.floor(Math.random() * CALLERS.length)]!, want, need, got: 0,
+    coins: Math.round((need * v * orderMulOf(lvl)) / 5) * 5,
+    gems: Math.random() < 0.25 ? 2 + Math.floor(lvl / 3) : 0,
+  };
+}
+
+/** De nouvelles commandes arrivent tant qu'il reste de la place (une a la fois, avec un delai). */
+function tickOrders(): void {
+  if (!isBuilt('radio') || isBroken('radio')) return;
+  const list = (save.orders ??= []);
+  const lvl = blvOf('radio');
+  if (list.length >= orderSlotsOf(lvl) || nowT() < (save.orderAt ?? 0)) return;
+  list.push(newOrder());
+  save.orderAt = nowT() + orderCooldownOf(lvl) * 1000;
+  radioKey = '';
+  if (!save.seen.includes('hint:radio')) {
+    save.seen.push('hint:radio');
+    toast('📡 L’antenne capte une commande ! Livre-la depuis le poste radio pour une belle récompense');
+  } else if (panel !== 'radio') toast('📡 Nouvelle commande radio');
+}
+
+let radioKey = '';
+function renderRadio(): void {
+  const list = save.orders ?? [];
+  const key = `${bldKeyOf('radio')}|${JSON.stringify(list)}|${Math.ceil(Math.max(0, (save.orderAt ?? 0) - nowT()) / 10000)}`;
+  if (key !== radioKey) {
+    radioKey = key;
+    let h = bldCard('radio') + `<h2>📡 Commandes radio <span class="lv">${list.length}/${orderSlotsOf(blvOf('radio'))}</span></h2>`;
+    if (!list.length) h += `<p class="note">Personne n’appelle pour l’instant… La prochaine commande arrive bientôt.</p>`;
+    list.forEach((o, i) => {
+      const t = o.want as ItemType;
+      const k = o.got / o.need;
+      h += card(ITEMS[t].icon, `${o.need} ${ITEMS[t].name.toLowerCase()} pour ${o.from}`,
+        `Livré ${o.got}/${o.need} · récompense <span class="coin"></span>${fmt(o.coins)}${o.gems ? ` + ${o.gems} 💎` : ''}`
+        + `<div class="bar"><i style="width:${Math.round(k * 100)}%"></i></div>`,
+        `<button class="btn" data-odeliver="${i}">Livrer</button><button class="btn wood" data-oskip="${i}">Passer</button>`);
+    });
+    const left = Math.max(0, (save.orderAt ?? 0) - nowT());
+    if (list.length < orderSlotsOf(blvOf('radio')) && left > 0) h += `<p class="note">Prochaine commande dans ${fmtWait(left)}.</p>`;
+    h += `<p class="note">Les objets partent de ton sac, puis de la réserve. Une commande se livre en plusieurs fois.</p>`;
+    const scroll = ui.sheetBody.scrollTop;
+    ui.sheetBody.innerHTML = h;
+    ui.sheetBody.scrollTop = scroll;
+  }
+  ui.sheetBody.querySelectorAll<HTMLElement>('[data-odeliver]').forEach((b) => {
+    const o = list[Number(b.dataset.odeliver)];
+    b.classList.toggle('poor', !o || have(o.want as ItemType) <= 0);
+  });
+  refreshBldButtons();
+}
+
+function deliverOrder(i: number): boolean {
+  const list = save.orders ?? [];
+  const o = list[i];
+  if (!o) return false;
+  const t = o.want as ItemType;
+  let moved = 0;
+  while (o.got < o.need) {
+    if (testMode() || player.stack.take((x) => x === t) || reserve.take((x) => x === t)) {
+      o.got++;
+      moved++;
+    } else break;
+  }
+  if (moved === 0) return false;
+  sfx.sfxDrop(6);
+  if (o.got >= o.need) {
+    list.splice(i, 1);
+    earn(o.coins);
+    hudCoins(new THREE.Vector3(L.radio.x, 3, L.radio.z), Math.min(12, 3 + Math.floor(o.coins / 200)));
+    if (o.gems) save.gems += o.gems;
+    sfx.sfxVictory();
+    buzz(40);
+    particles.burst(new THREE.Vector3(L.radio.x, 2.5, L.radio.z), [0xffd84a, 0xffffff, 0x7fd3e0], 40, { speed: 5, up: 6, size: 0.16 });
+    toast(`📡 Commande livrée à ${o.from} : +${fmt(o.coins)} pièces${o.gems ? ` et ${o.gems} 💎` : ''}`);
+    // La place libre se remplit apres le delai habituel.
+    save.orderAt = Math.max(save.orderAt ?? 0, nowT() + orderCooldownOf(blvOf('radio')) * 1000);
+  } else toast(`${ITEMS[t].icon} ${o.got}/${o.need} livrés à ${o.from}`);
+  radioKey = '';
+  persist();
+  return true;
+}
+
+ui.sheetBody.addEventListener('click', (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-odeliver],[data-oskip]');
+  if (!el || el.disabled || ko > 0) return;
+  const d = el.dataset;
+  if (d.odeliver !== undefined) {
+    if (!deliverOrder(Number(d.odeliver))) {
+      sfx.sfxNope();
+      el.classList.remove('shake');
+      void el.offsetWidth;
+      el.classList.add('shake');
+      const o = (save.orders ?? [])[Number(d.odeliver)];
+      if (o) toast(`Il te faut ${ITEMS[o.want as ItemType].icon} ${ITEMS[o.want as ItemType].name.toLowerCase()} (sac ou réserve)`);
+    }
+  } else if (d.oskip !== undefined) {
+    (save.orders ?? []).splice(Number(d.oskip), 1);
+    save.orderAt = Math.max(save.orderAt ?? 0, nowT() + orderCooldownOf(blvOf('radio')) * 1000);
+    sfx.sfxDrop(2);
+    radioKey = '';
+    persist();
+  }
+  if (panel === 'radio') renderRadio();
+});
+
+/** Le rond du poste radio : vert si une commande peut etre livree ou l'antenne amelioree. */
+function updateRadioPad(): void {
+  const open = isBuilt('radio') && !isBroken('radio');
+  radioRing.visible = open;
+  if (!open) {
+    radioLabel.classList.add('off');
+    return;
+  }
+  const canDeliver = (save.orders ?? []).some((o) => have(o.want as ItemType) > 0);
+  radioRingMat.color.setHex(canDeliver || bldReady.includes('radio') ? 0x8cf06a : 0x7fd3e0);
+  if (!near(RADIO_PAD.x, RADIO_PAD.z, 3) || panel === 'radio') {
+    radioLabel.classList.add('off');
+    return;
+  }
+  const html = `<span class="pl-icon">📡</span><span class="pl-cost">niv. ${blvOf('radio')} · ${(save.orders ?? []).length} commande${(save.orders ?? []).length > 1 ? 's' : ''}</span>`;
+  if (radioLabel.innerHTML !== html) radioLabel.innerHTML = html;
+  placeLabel(radioLabel, RADIO_PAD.x, 0.3, RADIO_PAD.z - 1.4);
+}
 
 // ---------------------------------------------------------------- menu
 
@@ -3898,7 +4071,9 @@ function interact(dt: number): void {
     const d = bdef(up)!;
     if (panel === 'bld') setText(ui.sheetTitle, `${d.icon} ${bName(up)}`);
   }
-  const zone: Panel = atBench ? 'bench' : atReserve ? 'reserve' : atHunt ? 'hunters' : atUp ? 'bld' : null;
+  // Antenne radio : le poste s'ouvre quand on se tient devant (commandes et ameliorations).
+  const atRadio = isBuilt('radio') && !isBroken('radio') && near(RADIO_PAD.x, RADIO_PAD.z, 1.3);
+  const zone: Panel = atBench ? 'bench' : atReserve ? 'reserve' : atHunt ? 'hunters' : atRadio ? 'radio' : atUp ? 'bld' : null;
   // Un panneau ouvert d'un toucher reste ouvert tant qu'on ne s'eloigne pas de plus de 7 m.
   if (zone) tapPanel = null;
   else if (tapPanel && Math.hypot(p.x - tapFrom.x, p.z - tapFrom.z) > 7) tapPanel = null;
@@ -5083,6 +5258,9 @@ function drawFrame(): void {
   placeHudBadges();
   refreshBldReady();
   updateUpPads(time);
+  tickOrders();
+  updateRadioPad();
+  B.radio!.anim?.(dt, time, false);
   shake = Math.max(0, shake - dt);
   camera.position.copy(camTarget).addScaledVector(CAM_DIR, camDist);
   camera.position.x += (Math.random() - 0.5) * shake * 0.8;
@@ -5228,5 +5406,5 @@ requestAnimationFrame(frame);
   world, ext: EXT, bld: B, watch: tower, bus, ruins: RUINS, pal: () => palisade, navAll, navState: nav, joy: joyVec,
   gateBarrier, dockWalls, huntCtx, ui,
   // Batiments a niveaux.
-  bState, bLevelUp, depositInto, openBld, residents, bName, bBonus, upPadAt, upPads, testMode, toggleTestMode, applyLook, blvOf, wlvOf, renderBld, panel: () => panel, tapPanel: () => tapPanel,
+  bState, bLevelUp, depositInto, openBld, deliverOrder, tickOrders, renderRadio, residents, bName, bBonus, upPadAt, upPads, testMode, toggleTestMode, applyLook, blvOf, wlvOf, renderBld, panel: () => panel, tapPanel: () => tapPanel,
 };

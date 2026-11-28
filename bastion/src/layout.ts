@@ -66,6 +66,8 @@ export const L = {
   foundry: { x: 36.5, z: 27 },
   // La fonderie de pierre, dans l'angle de l'immeuble effondre sous la carriere.
   brickworks: { x: 25.2, z: -5.0 },
+  // L'antenne radio : le vieux pylone du passage entre la ferme et le camp.
+  radio: { x: -21, z: -4 },
   brickIn: { x: 24.0, z: -1.8 },
   brickOut: { x: 27.6, z: -1.8 },
   foundryIn: { x: 33.2, z: 24.6 },
@@ -103,6 +105,7 @@ export const L = {
     quarry: { x: 23, z: -14.6 },
     foundry: { x: 36.5, z: 22.4 },
     brickworks: { x: 29.8, z: -3.4 },
+    radio: { x: -21, z: -8.6 },
   },
   bus: { x: -14, z: 19.4 },
   busPad: { x: -14, z: 15.7 },

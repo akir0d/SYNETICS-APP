@@ -31,6 +31,8 @@ export interface World {
   keep: Set<THREE.Object3D>;
   /** La terre battue du camp (redessinee quand le camp s'agrandit). */
   campGround: THREE.Mesh;
+  /** Le vieux pylone (la ruine de l'antenne radio). */
+  radioRuin: THREE.Object3D;
   /** L'immeuble effondre sous la carriere (la ruine de la fonderie de pierre). */
   ruinBlock: THREE.Object3D;
   bounds: number;
@@ -69,6 +71,7 @@ export function buildWorld(scene: THREE.Scene): World {
     walls: [], solids: [], swayers: [], flames: [], nightLights: [], glows: [], bulbMats: [],
     keep: new Set(),
     ruinBlock: new THREE.Group(),
+    radioRuin: new THREE.Group(),
     campGround: new THREE.Mesh(),
     bounds: 54,
     locks: { west: { x1: 0, z1: 0, x2: 0, z2: 0 }, east: { x1: 0, z1: 0, x2: 0, z2: 0 }, dock: { x1: 0, z1: 0, x2: 0, z2: 0 } },
@@ -902,7 +905,8 @@ function surroundings(scene: THREE.Scene, w: World, r: () => number): void {
   w.solids.push({ x: 19.6, z: -16.2, r: 1.8 });
   // L'immeuble effondre : il garde son maillage (il s'affaisse quand on bâtit la fonderie de pierre).
   w.ruinBlock = ruinsBlock(scene, w, r, 26.5, -3);
-  pylon(scene, w, -21, -4);
+  // Le vieux pylone : on le repare en antenne radio (il s'efface alors, voir buildings.ts).
+  w.radioRuin = pylon(scene, w, -21, -4);
 }
 
 /** Un angle d'immeuble effondre : murs en escalier casses, mousse, lierre, gravats, distributeur couche. */
@@ -961,7 +965,7 @@ function ruinsBlock(scene: THREE.Scene, w: World, r: () => number, x: number, z:
 }
 
 /** Pylone electrique abandonne : treillis, isolateurs, envahi de plantes grimpantes. */
-function pylon(scene: THREE.Scene, w: World, x: number, z: number): void {
+function pylon(scene: THREE.Scene, w: World, x: number, z: number): THREE.Group {
   const g = new THREE.Group();
   const H = 9;
   const steel = 0x8f969c;
@@ -993,7 +997,9 @@ function pylon(scene: THREE.Scene, w: World, x: number, z: number): void {
     g.add(puff(0.25 + rr() * 0.3, rr() < 0.5 ? C.leaf : C.leafDark, (rr() - 0.5) * 1.8 * (1 - y / H), y, (rr() - 0.5) * 1.8 * (1 - y / H), i % 3, 0.3));
   }
   scene.add(shadow(at(g, x, 0, z, 0.4)));
+  w.keep.add(g);
   w.solids.push({ x, z, r: 1.3 });
+  return g;
 }
 
 // ---------------------------------------------------------------- zones de la vallee

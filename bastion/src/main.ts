@@ -395,6 +395,11 @@ if (!save.seen.includes('blv-towers')) {
   for (const id of ['towerNE', 'towerNW', 'towerSW']) up(id, Math.max(base, stoneLook));
   for (const id of ['farmTowerSE', 'farmTowerNW']) up(id, Math.max(base, save.farmLv >= 2 ? 5 : 1));
 }
+// Ferme alignee sur le camp (murs refaits) : ses troncons repartent intacts.
+if (!save.seen.includes('farm-align')) {
+  save.seen.push('farm-align');
+  save.farmWalls = undefined;
+}
 // Lot 3 : la fonderie en dur (palier) devient un niveau ; carriere, ponton et maisons partent du 1.
 if (!save.seen.includes('blv-v3')) {
   save.seen.push('blv-v3');
@@ -868,7 +873,7 @@ EXT_DEFS.find((e) => e.id === 'warehouse')!.b.group.scale.setScalar(0.85);
 for (const e of EXT_DEFS) scene.add(e.b.group);
 const TOWER_PADS: Record<string, { x: number; z: number }> = {
   // Dans le camp, hors des maisons (au pied des tours, il n'y a pas la place).
-  towerNE: { x: 12.6, z: -10.0 }, towerNW: { x: -12.6, z: -10.0 }, towerSW: { x: -16.2, z: 9.4 },
+  towerNE: { x: 12.6, z: -10.0 }, towerNW: { x: -12.8, z: -10.2 }, towerSW: { x: -16.2, z: 9.4 },
 };
 const EXT: ExtSite[] = [
   ...EXT_DEFS.map((e, i) => ({
@@ -985,15 +990,6 @@ function applyMerge(instant: boolean): void {
   farmWall.setTier(save.wallTier);
   farmWall.setLevel(save.up.wall + 1);
   syncZombieWalls();
-  // Terre battue dans le passage entre le camp et la ferme.
-  const w = CAMP.minX - FARM.maxX;
-  const sg = new THREE.PlaneGeometry(w + 0.6, 22.6);
-  planarUV(sg, 1 / 6);
-  const strip = new THREE.Mesh(sg, campDirt(0xc9a57a));
-  strip.rotation.x = -Math.PI / 2;
-  strip.position.set((CAMP.minX + FARM.maxX) / 2, 0.014, 1);
-  strip.receiveShadow = true;
-  scene.add(strip);
   if (!instant) {
     restorer.run(null, farmRoot);
     particles.burst(new THREE.Vector3((CAMP.minX + FARM.maxX) / 2, 1, 0), [0xb9a58a, 0x9a8a72, 0xffd84a], 40, { speed: 5, up: 5, size: 0.24, life: 1 });
@@ -1279,7 +1275,7 @@ const FARM_WALL: { tier: number; cost: Cost; icon: string; title: string; done: 
   },
 ];
 /** Chantier de la palissade : devant l'entree de la ferme, a gauche de la porte, hors du passage. */
-const FARM_WALL_PAD = { x: -38.6, z: 15.8 };
+const FARM_WALL_PAD = { x: -38.6, z: 13.8 };
 const FARM_TOWER_COST: Cost = { coins: 3000, plank: 15, scrap: 10 };
 const FARM_TOWER_RANGE = 18;
 /** Les tours de la ferme ne visent que le cote ferme (entre son mur est et le mur ouest du camp). */
@@ -1291,8 +1287,9 @@ const FARM_TOWER_MAXX = FARM.maxX + 2;
  * tours d'angle du camp.
  */
 const farmTowers = [
-  { id: 'farmTowerSE', x: -22.6, z: 2.0, pad: { x: -24.8, z: 4.5 } },
-  { id: 'farmTowerNW', x: -48.4, z: 2.0, pad: { x: -45.8, z: 3.4 } },
+  // Aux coins ouest de la ferme (cote camp, ce sont les tours d'angle du camp qui couvrent).
+  { id: 'farmTowerSE', x: -48.4, z: 11.4, pad: { x: -46.0, z: 9.2 } },
+  { id: 'farmTowerNW', x: -48.4, z: -11.4, pad: { x: -45.6, z: -9.0 } },
 ].map((t, i) => {
   const tw = watchTower(scene, t.x, t.z, false);
   const site: ExtSite = {

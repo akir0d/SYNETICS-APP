@@ -1003,18 +1003,17 @@ export class Palisade {
     const g1 = gateX + gate;
     const runs: RunDef[] = [
       { x1: minX, z1: minZ, x2: maxX, z2: minZ, h: HIGH },
-      { x1: maxX, z1: minZ, x2: maxX, z2: maxZ, h: HIGH },
+      // Mur est en deux, autour de la porte (en face de la porte ouest du camp).
+      { x1: maxX, z1: minZ, x2: maxX, z2: FARM_EAST_GATE.z0, h: HIGH },
+      { x1: maxX, z1: FARM_EAST_GATE.z1, x2: maxX, z2: maxZ, h: HIGH },
       { x1: maxX, z1: maxZ, x2: g1, z2: maxZ, h: LOW },
       { x1: g0, z1: maxZ, x2: minX, z2: maxZ, h: LOW },
       { x1: minX, z1: maxZ, x2: minX, z2: minZ, h: HIGH },
     ];
     this.addRuns(runs, 3.2);
     const gs = this.addGate(g1, maxZ, g0, maxZ, LOW, -1);
-    // Porte est (cote camp) : deux troncons du mur est cedent la place a une porte.
+    // Porte est (cote camp), entre les deux moities du mur est.
     const eg = FARM_EAST_GATE;
-    for (const s of this.sections) {
-      if (s.kind === 'wall' && Math.abs(s.x - maxX) < 0.01 && s.z > eg.z0 && s.z < eg.z1) this.cut(s);
-    }
     this.west = this.addGate(maxX, eg.z0, maxX, eg.z1, HIGH, 1);
     const pg = new THREE.Group();
     for (const [x, z] of [[minX, minZ], [maxX, minZ], [minX, maxZ], [maxX, maxZ]] as const) {

@@ -47,8 +47,8 @@ export const BDEFS: BDef[] = [
   { id: 'towerNE', kind: 'tower', name: 'Tour nord-est', icon: '🗼', base: 600 },
   { id: 'towerNW', kind: 'tower', name: 'Tour nord-ouest', icon: '🗼', base: 600 },
   { id: 'towerSW', kind: 'tower', name: 'Tour sud-ouest', icon: '🗼', base: 600 },
-  { id: 'farmTowerSE', kind: 'tower', name: 'Tour de la ferme (est)', icon: '🗼', base: 500 },
-  { id: 'farmTowerNW', kind: 'tower', name: 'Tour de la ferme (ouest)', icon: '🗼', base: 500 },
+  { id: 'farmTowerSE', kind: 'tower', name: 'Tour de la ferme (sud-ouest)', icon: '🗼', base: 500 },
+  { id: 'farmTowerNW', kind: 'tower', name: 'Tour de la ferme (nord-ouest)', icon: '🗼', base: 500 },
 ];
 export const bdef = (id: string): BDef | undefined => BDEFS.find((d) => d.id === id);
 

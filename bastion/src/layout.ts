@@ -7,9 +7,10 @@ export const CAMP_WEST_GATE = { z: 0, half: 2.75 };
 export const ROAD_Z = 19;
 
 /** Enclos de la ferme (ouest) : entree cote route, bouchee tant qu'on ne l'a pas degagee. */
-export const FARM = { minX: -48, maxX: -23, minZ: -9, maxZ: 13, gateX: -34, gate: 2.4 };
+// Alignee sur le camp (memes murs nord et sud) : le grand bastion les relie en ligne droite.
+export const FARM = { minX: -48, maxX: -23, minZ: -11, maxZ: 11, gateX: -34, gate: 2.4 };
 /** Porte est de la ferme (cote camp) : deux troncons de la palissade de ferme. */
-export const FARM_EAST_GATE = { z0: 3.571, z1: 9.857 };
+export const FARM_EAST_GATE = { z0: -2.75, z1: 2.75 };
 /** Enclos de la station-service (est) : la route le traverse, entree a l'ouest. */
 export const STATION = { minX: 24, maxX: 50, minZ: 5, maxZ: 31, gateZ: 19, gate: 3.2 };
 /** L'etang au sud de la route ; on y accede par le ponton. */
@@ -90,7 +91,7 @@ export const L = {
     shelter: { x: 7.3, z: -3.9 },
     farmer: { x: 6.6, z: -1.6 },
     lumber: { x: 6.6, z: -6.0 },
-    westRoad: { x: -34, z: 15.6 },
+    westRoad: { x: -34, z: 13.6 },
     field1: { x: -24.8, z: -4.5 },
     field2: { x: -24.8, z: 1.5 },
     field3: { x: -24.8, z: 7.5 },

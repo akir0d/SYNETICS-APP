@@ -798,7 +798,8 @@ function solarRig(scene: THREE.Scene, w: World, x: number, z: number): void {
   beam.rotation.z = Math.PI / 2;
   g.add(beam, at(crate(0.5, C.olive), 0.2, 0, 0.9));
   scene.add(shadow(at(g, x, 0, z, 0.4)));
-  w.solids.push({ x, z, r: 1.4 });
+  // Panneaux sureleves : seuls les pieds gênent (le couloir de recolte au nord du potager reste libre).
+  w.solids.push({ x, z: z - 0.5, r: 0.9 });
 }
 
 /** Citerne sur pilotis : pieds et croisillons de bois, plancher de planches, cuve bombee rouillee. */
@@ -1055,6 +1056,8 @@ function farmZone(scene: THREE.Scene, w: World, r: () => number): void {
   w.locks.west = { x1: F.gateX - F.gate, z1: F.maxZ, x2: F.gateX + F.gate, z2: F.maxZ };
   w.walls.push(w.locks.west);
   patch(scene, -35, 2, 12, 10, C.dirt, 0.012, r, 0.15);
+  // Chemin de terre entre la porte est de la ferme et la porte ouest du camp (bords doux).
+  patch(scene, -21, 0, 2.0, 3.6, C.dirt, 0.012, r, 0.2);
   // Maison de ferme effondree : murs chaules un peu salis, poteaux d'angle, cheminee de brique.
   const hx = L.farmhouse.x;
   const hz = L.farmhouse.z;
@@ -1102,7 +1105,7 @@ function farmZone(scene: THREE.Scene, w: World, r: () => number): void {
     rbox(0.5, 0.6, 0.3, 0x6f7a4a, 0.1, 0, 1.4, 0), plank(0.14, 0.14, 0.03, C.brick, 0.1, 1.32, 0.15),
     puff(0.09, 0xd9b24a, 0.56, 1.5, 0, 1), puff(0.09, 0xd9b24a, -0.56, 1.5, 0, 2), puff(0.1, 0xd9b24a, 0, 1.08, 0, 0),
     blob(0.22, 0xcdb88c, 0, 1.9, 0), lathe(HAT, 0x8a6a3a, 0, 2.02, 0));
-  scene.add(shadow(at(crow, -33.5, 0, 10.5, 0.4)));
+  scene.add(shadow(at(crow, -30.0, 0, 10.2, 0.4)));
   const red = 0xa5603a;
   const tractor = group(vgrad(rbox(2.2, 1.0, 1.3, red, 0.14, 0, 0.9, 0), mixHex(red, C.rustDark, 0.5), mixHex(red, 0xffffff, 0.05)),
     rbox(1.0, 1.0, 1.1, 0x8a4526, 0.12, -0.5, 1.8, 0),
@@ -1116,8 +1119,9 @@ function farmZone(scene: THREE.Scene, w: World, r: () => number): void {
     cyl(0.05, 0.05, 0.9, 0x3a3a3a, 8, 0.6, 1.75, 0.35),
     plank(1.4, 0.08, 0.32, red, -0.6, 1.56, 0.78), plank(1.4, 0.08, 0.32, red, -0.6, 1.56, -0.78),
   );
-  scene.add(shadow(at(tractor, -25.2, 0, 11.2, 0.3)));
-  w.solids.push({ x: -25.2, z: 11.2, r: 1.4 });
+  // Le tracteur rouille au bord de la route, devant la ferme.
+  scene.add(shadow(at(tractor, -44.0, 0, 14.6, 0.3)));
+  w.solids.push({ x: -44.0, z: 14.6, r: 1.4 });
   scene.add(shadow(at(group(rbox(1.6, 0.5, 0.6, 0x7d8790, 0.06, 0, 0.25, 0), box(1.42, 0.05, 0.42, 0x4f8fa0, 0, 0.48, 0)), -38.5, 0, 9.5, 0.2)));
   w.solids.push({ x: -38.5, z: 9.5, r: 0.8 });
 }

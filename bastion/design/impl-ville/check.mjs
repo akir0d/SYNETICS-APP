@@ -1,0 +1,176 @@
+// Controle du plan de la ville : chevauchements, couloirs, noeuds de navigation, roles de la vallee.
+import { VALLEY, O } from './plan.mjs';
+
+const problems = [];
+const warn = [];
+const P = (m) => problems.push(m);
+const W = (m) => warn.push(m);
+
+// ---- geometrie du moteur
+const CAMP_SIZES = [[-13, 13], [-13, 19], [-19, 19]];
+const CAMP_Z = [-11, 11];
+const GATE = 2.6;
+const FARM = { minX: -48, maxX: -23, minZ: -11, maxZ: 11 };
+const STATION = { minX: 24, maxX: 50, minZ: 5, maxZ: 31 };
+const BLOCKS = (await import('./blocks.mjs')).BLOCKS;
+const M = 1.6;
+const nodes = [];
+const boxes = [];
+for (const [x0, x1] of CAMP_SIZES) boxes.push({ x0, x1, z0: CAMP_Z[0], z1: CAMP_Z[1], kind: 'camp' });
+boxes.push({ x0: FARM.minX, x1: FARM.maxX, z0: FARM.minZ, z1: FARM.maxZ, kind: 'farm' });
+boxes.push({ x0: STATION.minX, x1: STATION.maxX, z0: STATION.minZ, z1: STATION.maxZ, kind: 'station' });
+for (const b of BLOCKS) boxes.push({ ...b, kind: 'block' });
+for (const b of boxes) nodes.push([b.x0 - M, b.z0 - M], [b.x1 + M, b.z0 - M], [b.x0 - M, b.z1 + M], [b.x1 + M, b.z1 + M]);
+// Couloirs a garder libres (rectangles)
+const corridors = [
+  { n: 'porte nord', x0: -GATE, x1: GATE, z0: -12.9, z1: -9.1, ok: ['jam:north'] },
+  { n: 'porte sud', x0: -GATE, x1: GATE, z0: 9.1, z1: 12.9 },
+  { n: 'allee nord-sud', x0: -1.6, x1: 1.6, z0: -11, z1: 11 },
+  { n: 'porte ouest niv1', x0: -14.9, x1: -11.1, z0: -2.25, z1: 2.25 },
+  { n: 'porte ouest niv3', x0: -20.9, x1: -17.1, z0: -2.25, z1: 2.25 },
+  { n: 'allee ouest', x0: -19, x1: -1.6, z0: -1.4, z1: 1.4 },
+  { n: 'porte est hopital', x0: -24.9, x1: -21.1, z0: -2.25, z1: 2.25 },
+  { n: 'porte sud hopital', x0: -46.4, x1: -41.6, z0: 9.1, z1: 12.9, ok: ['jam:hospital'] },
+  { n: 'porte ouest supermarche', x0: 22.1, x1: 25.9, z0: 16.3, z1: 21.7, ok: ['jam:market'] },
+  { n: 'trouee du quai', x0: -3.6, x1: 7.6, z0: 20.8, z1: 26.6 },
+];
+
+const solidsOf = (o) => (o.solids ?? []).map(([dx, dz, r]) => ({ x: o.x + dx, z: o.z + dz, r, o }));
+const boxOf = (o) => (o.box ? { x0: o.x - o.box[0] / 2, x1: o.x + o.box[0] / 2, z0: o.z - o.box[1] / 2, z1: o.z + o.box[1] / 2, o } : null);
+const circBoxDist = (c, b) => {
+  const dx = Math.max(b.x0 - c.x, 0, c.x - b.x1);
+  const dz = Math.max(b.z0 - c.z, 0, c.z - b.z1);
+  return Math.hypot(dx, dz) - c.r;
+};
+const boxBoxGap = (a, b) => {
+  const dx = Math.max(a.x0 - b.x1, b.x0 - a.x1, 0);
+  const dz = Math.max(a.z0 - b.z1, b.z0 - a.z1, 0);
+  return dx > 0 || dz > 0 ? Math.hypot(dx, dz) : -Math.min(a.x1 - b.x0, b.x1 - a.x0, a.z1 - b.z0, b.z1 - a.z0);
+};
+const live = O.filter((o) => !o.skip);
+const solids = live.flatMap(solidsOf);
+const bxs = live.map(boxOf).filter(Boolean);
+const obstacles = [...solids.map((c) => ({ c })), ...bxs.map((b) => ({ b }))];
+const ok = (a, b) => (a.okWith ?? []).includes(b.id) || (b.okWith ?? []).includes(a.id) || (a.same ?? []).includes(b.id);
+const late = (a, b) => (a.late && b.pad) || (b.late && a.pad);
+
+// 1. obstacles entre eux (ecart >= 0.9 dans le camp, >= 0.2 ailleurs, sauf poches declarees)
+const GAP = (a, b) => (a.reg === 'camp' && b.reg === 'camp' && !a.pocket && !b.pocket ? 0.9 : 0.15);
+for (let i = 0; i < obstacles.length; i++) {
+  for (let j = i + 1; j < obstacles.length; j++) {
+    const A = obstacles[i];
+    const B = obstacles[j];
+    const oa = (A.c ?? A.b).o;
+    const ob = (B.c ?? B.b).o;
+    if (oa === ob || ok(oa, ob) || late(oa, ob) || (oa.id.startsWith('decor:') && ob.id.startsWith('decor:'))) continue;
+    let gap;
+    if (A.c && B.c) gap = Math.hypot(A.c.x - B.c.x, A.c.z - B.c.z) - A.c.r - B.c.r;
+    else if (A.c) gap = circBoxDist(A.c, B.b);
+    else if (B.c) gap = circBoxDist(B.c, A.b);
+    else gap = boxBoxGap(A.b, B.b);
+    const need = GAP(oa, ob);
+    if (gap < need) P(`obstacles trop proches : ${oa.id} / ${ob.id} (ecart ${gap.toFixed(2)} < ${need})`);
+  }
+}
+// 2. zones (piles, zones de paiement, cercles de fouille, places debout) : pas sur un obstacle
+const zoneR = (o) => (o.pad ? 1.45 : o.up ? 1.0 : o.zone ?? o.stand ?? 0);
+const zones = live.filter((o) => zoneR(o) > 0);
+for (const z of zones) {
+  for (const s of solids) {
+    if (s.o === z || ok(z, s.o) || late(z, s.o)) continue;
+    const d = Math.hypot(z.x - s.x, z.z - s.z) - s.r;
+    // On doit pouvoir se tenir au centre (rayon du joueur 0.4) ; un anneau peut lecher un obstacle.
+    const minD = z.stand ? 0.45 : 0.6;
+    if (d < minD) P(`zone sur un obstacle : ${z.id} dans ${s.o.id} (${d.toFixed(2)})`);
+  }
+  for (const b of bxs) {
+    if (b.o === z || ok(z, b.o)) continue;
+    const d = circBoxDist({ x: z.x, z: z.z, r: 0 }, b);
+    if (d < (z.stand ? 0.45 : 0.6)) P(`zone sur un bac : ${z.id} dans ${b.o.id} (${d.toFixed(2)})`);
+    else if (z.pad && d < 1.45 - (z.soft ?? 0)) W(`anneau de ${z.id} sous ${b.o.id} (${d.toFixed(2)})`);
+  }
+}
+// 3. zones entre elles : deux zones actives ne se recouvrent pas
+for (let i = 0; i < zones.length; i++) {
+  for (let j = i + 1; j < zones.length; j++) {
+    const a = zones[i];
+    const b = zones[j];
+    if (ok(a, b) || (a.stand && b.stand) || (a.stand && !b.pad) || (b.stand && !a.pad)) continue;
+    if ((a.stand && b.pad) || (b.stand && a.pad)) continue; // une place de repos sur une zone : la nuit, sans effet
+    if ((a.never ?? []).includes(b.id) || (b.never ?? []).includes(a.id)) continue;
+    const d = Math.hypot(a.x - b.x, a.z - b.z);
+    const need = zoneR(a) + zoneR(b) - 0.05;
+    if (d < need) P(`zones qui se recouvrent : ${a.id} / ${b.id} (${d.toFixed(2)} < ${need.toFixed(2)})`);
+  }
+}
+// 4. couloirs libres
+for (const c of corridors) {
+  const cb = { x0: c.x0, x1: c.x1, z0: c.z0, z1: c.z1 };
+  for (const s of solids) {
+    if ((c.ok ?? []).some((k) => s.o.id.startsWith(k))) continue;
+    if (circBoxDist(s, cb) < 0.05) P(`obstacle dans le couloir ${c.n} : ${s.o.id}`);
+  }
+  for (const b of bxs) if (boxBoxGap(b, cb) < 0.05) P(`bac dans le couloir ${c.n} : ${b.o.id}`);
+}
+// 5. noeuds de navigation : aucun obstacle a moins de 0.6 m
+for (const [nx, nz] of nodes) {
+  for (const s of solids) {
+    if (Math.hypot(nx - s.x, nz - s.z) < s.r + 0.6) P(`obstacle sur un noeud de navigation (${nx.toFixed(1)}, ${nz.toFixed(1)}) : ${s.o.id}`);
+  }
+}
+// 6. dans un ilot (bloc de navigation) : interdit, sauf epaves declarees
+for (const o of live) {
+  if (o.inBlock) continue;
+  for (const b of BLOCKS) {
+    if (o.x > b.x0 - 0.2 && o.x < b.x1 + 0.2 && o.z > b.z0 - 0.2 && o.z < b.z1 + 0.2) P(`dans un bloc de navigation : ${o.id}`);
+  }
+}
+// 7. regions
+const inside = (o, b) => o.x > b.x0 && o.x < b.x1 && o.z > b.z0 && o.z < b.z1;
+for (const o of live) {
+  const camp1 = { x0: -13, x1: 13, z0: -11, z1: 11 };
+  const camp = { x0: -19, x1: 19, z0: -11, z1: 11 };
+  const farm = { x0: FARM.minX, x1: FARM.maxX, z0: FARM.minZ, z1: FARM.maxZ };
+  const st = { x0: STATION.minX, x1: STATION.maxX, z0: STATION.minZ, z1: STATION.maxZ };
+  if (o.reg === 'camp' && !inside(o, camp1)) P(`hors du camp niv. 1 : ${o.id}`);
+  if (o.reg === 'campE' && !(inside(o, camp) && o.x > 13)) P(`hors de la bande est : ${o.id}`);
+  if (o.reg === 'campW' && !(inside(o, camp) && o.x < -13)) P(`hors de la bande ouest : ${o.id}`);
+  if (o.reg === 'farm' && !inside(o, farm)) P(`hors de la cour de l'hopital : ${o.id}`);
+  if (o.reg === 'station' && !inside(o, st)) P(`hors du supermarche : ${o.id}`);
+  if (o.reg === 'out' && (inside(o, camp) || inside(o, farm) || inside(o, st))) P(`dans un enclos (doit etre dehors) : ${o.id}`);
+  // Distance aux murs du camp pour les obstacles interieurs (allee de reparation)
+  if ((o.reg === 'camp' || o.reg === 'campE' || o.reg === 'campW') && !o.pocket) {
+    for (const s of solidsOf(o)) {
+      const dz = Math.min(s.z - -11, 11 - s.z) - s.r;
+      if (dz < 0.9) P(`trop pres du mur nord/sud : ${o.id} (${dz.toFixed(2)})`);
+    }
+    const b = boxOf(o);
+    if (b && (b.z0 - -11 < 0.9 || 11 - b.z1 < 0.9)) P(`bac trop pres du mur nord/sud : ${o.id}`);
+  }
+  if (o.reg === 'camp' && !o.pocket) {
+    for (const s of solidsOf(o)) {
+      const dx = Math.min(s.x - -13, 13 - s.x) - s.r;
+      if (dx < 0.9) P(`trop pres du mur est/ouest (niv. 1) : ${o.id} (${dx.toFixed(2)})`);
+    }
+    const b = boxOf(o);
+    if (b && (b.x0 - -13 < 0.9 || 13 - b.x1 < 0.9)) P(`bac trop pres du mur est/ouest : ${o.id}`);
+  }
+}
+// 8. roles de la vallee : plus de 2 m
+for (const o of live) {
+  if (!o.role) continue;
+  const ref = VALLEY[o.role];
+  if (!ref) { P(`role inconnu ${o.role} (${o.id})`); continue; }
+  for (const [vx, vz] of ref) {
+    const d = Math.hypot(o.x - vx, o.z - vz);
+    if (d < 2.0) P(`trop pres de la vallee (${o.role}) : ${o.id} a ${d.toFixed(2)} m de (${vx}, ${vz})`);
+  }
+}
+// 9. hauteur au sud du camp (R3) : rien de haut entre z 11 et 14, x -19..19
+for (const o of live) if ((o.h ?? 0) > 1.6 && o.z > 11 && o.z < 14.5 && Math.abs(o.x) < 20) P(`trop haut au sud du camp : ${o.id}`);
+
+console.log(`${live.length} objets, ${solids.length} cercles, ${bxs.length} bacs, ${nodes.length} noeuds`);
+for (const w of warn) console.log('  (info)', w);
+for (const p of problems) console.log('  PROBLEME', p);
+console.log(problems.length ? `${problems.length} probleme(s)` : 'plan OK');
+process.exitCode = problems.length ? 1 : 0;

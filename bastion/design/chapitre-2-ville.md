@@ -6,7 +6,7 @@ Document de conception final : design et ingénierie. Racine du code : `/home/us
 
 ## 1) Pitch
 
-Le bus de la vallée suit un camion de l'armée dans un couloir ouvert au bulldozer à travers la voie express bouchée. Il arrive au Refuge, un camp de réfugiés militaire monté sur le parking d'une galerie commerciale : grillages barbelés, gabions, miradors, projecteurs, hélico posé dans la cour de l'hôpital voisin. La horde descend de l'échangeur effondré et le Refuge tombe sous tes yeux. Au matin, tu rebâtis, mais à la manière de la ville. On ne plante plus de forêt et on ne coupe plus de bois : on **récupère**. On démonte les voitures, on arrache le fil de fer des poteaux tombés pour tresser du grillage, on fouille les immeubles étage par étage, on pompe l'eau du canal, on fait tourner un groupe électrogène et on reprend les rues une à une. Au bout, un pick-up militaire réparé te ramène à la vallée.
+Dans la vallée, une fois le bus prêt (il garde ses convois de provisions), la radio capte l'appel d'urgence du Refuge, le camp militaire de la ville : « ça devient l'enfer ». On déblaie la maison effondrée de la ferme, qui devient un garage. On y retape un pick-up et on le blinde au métal : grilles sur les vitres, plaques sur les portières, pare-buffle. On part. Le pick-up force le passage dans la voie express bouchée et arrive au Refuge, un camp de réfugiés militaire monté sur le parking d'une galerie commerciale : barrières, grillages barbelés, rangées de tentes, sacs de sable, miradors, projecteurs, hélico posé dans la cour de l'hôpital voisin. Une marée de zombies est déjà en train d'attaquer. On en abat autant qu'on peut et on fait monter des survivants dans l'hélico (ils reviendront plus tard pour aider, comme les survivants du camp 1). Le Refuge tombe sous tes yeux et le pick-up est démoli. Au matin, tu rebâtis tout, mais à la manière de la ville. On ne plante plus de forêt et on ne coupe plus de bois : on **récupère**. On démonte les voitures, on arrache le fil de fer des poteaux tombés pour tresser du grillage, on fouille les immeubles étage par étage, on pompe l'eau du canal, on fait tourner un groupe électrogène et on reprend les rues une à une. Au bout, ton pick-up réparé te ramène à la vallée.
 
 ---
 
@@ -73,8 +73,8 @@ z 37+  ░ rive sud : entrepôts bas (≤ 6 m), hors limites ░
 - Lampadaires à crosse tous les 16 m, murs antibruit à z 27.
 - Épaves 🔩 (avec repousse) : (13.5, 21.2), (−6, 21.2), (−24, 21.2), (−38, 21.4), (40, 23.5) et (30, 24), ces deux dernières dans la station.
 - Réservoirs ⛽ : (−16, 21.2), (18, 21.2), (−44, 21.2), (32, 23.6).
-- Bus de la vallée calciné : (−30, 22.5), en décor.
-- **Pick-up militaire** : `L.bus` (−14, 19.4), zone de paiement `L.busPad` (−14, 15.7), comme le bus de la vallée.
+- Bus militaire calciné : (−30, 22.5), en décor.
+- **Ton pick-up démoli pendant la bataille** : `L.bus` (−14, 19.4), zone de paiement `L.busPad` (−14, 15.7), comme le bus de la vallée.
 - Plaques d'égout : (−9, 16.8), (11, 17.2), (−30, 16).
 
 **Le Refuge** : voir la partie 3. Poste de contrôle à la porte sud (0, 11).
@@ -417,7 +417,8 @@ Les niveaux 9 et 10 coûtent de l'acier ⚙️ et des médicaments 💊.
 
 ### 4.9 Le poste de contrôle : recrues et familles
 - **Le joueur.**
-  - Les survivants de la vallée, dispersés pendant la chute, reviennent un à un au poste de contrôle : Rose, Gaston, Vic, Lino, Momo et Nadia. La personne attend sur une place, avec une bulle « Rose — jardinière · 🍲 6 ». On paie en restant dans son cercle.
+  - Les survivants de la vallée restent garder le camp 1. L'équipe de la ville, ce sont **les réfugiés que tu as fait monter dans l'hélico** pendant la chute : Faucon les redépose un à un près du poste de contrôle, et ils t'aident comme les survivants du camp 1. Ce sont de nouveaux personnages : Aïcha (jardinière), Hugo (démolisseur), Sam (ferrailleur), Léa (pompeuse), Karim (porteur) et Odile (caissière). La personne attend sur une place, avec une bulle « Aïcha — jardinière · 🍲 6 ». On paie en restant dans son cercle.
+  - Ceux qu'on n'a pas eu le temps d'évacuer ne sont pas perdus : ils s'en sont sortis à pied et arrivent plus tard, au même endroit.
   - Dès qu'une tente est libre, une **famille** se présente une fois par jour (« Famille · 🍲 3 💧 3 ») et repart au crépuscule sans pénalité.
   - Une famille accueillie ajoute 4 résidents, dont 6 au plus sont visibles. Les résidents versent à l'aube 3 🪙 × (1 + jour/10) chacun et ajoutent 1 % de clients (30 % au plus).
   - **Pas de moral, pas de distribution, aucune pénalité.**
@@ -432,7 +433,7 @@ Les niveaux 9 et 10 coûtent de l'acier ⚙️ et des médicaments 💊.
   - Chaque coup donne 🪨 (60 %), ➰ (20 %) ou 🪚 (20 %).
   - La ruine s'affaisse en 4 étapes : façade, pans, tas, dalle propre.
   - Une fois la dalle dégagée, la zone 🏰 du niveau suivant apparaît. Au niveau 5, on retrouve l'emprise d'avant la chute.
-- **Pourquoi c'est satisfaisant.** C'est la suite émotionnelle de la bataille, et Gaston vient aider.
+- **Pourquoi c'est satisfaisant.** C'est la suite émotionnelle de la bataille, et Hugo vient aider.
 - **Code.**
   - `SalvageNode` avec `stages: Object3D[]` et `regen = 0`.
   - `save.city.lots`. `syncDynPads()` n'affiche les niveaux 2 et 3 que si le terrain correspondant est vidé.
@@ -465,12 +466,23 @@ Les niveaux 9 et 10 coûtent de l'acier ⚙️ et des médicaments 💊.
   - Effet : réduction en y, puis `visible = false`. **Pas de transparence**, donc pas de changement de programme ni de tri.
   - Les étages sont exclus de bakeStatic et fusionnés par îlot : environ 6 appels de dessin. Environ 15 tests par image.
 
-### 4.14 Le pick-up et le retour à la vallée
-- **Le joueur.** Le pick-up militaire de la voie express se répare en 3 chantiers : moteur ; roues et blindage ; plein et provisions. Ensuite, on peut aller et venir entre les deux cartes, chacune avec sa sauvegarde.
+### 4.14 Fin du chapitre 1 : l'appel du Refuge, le garage et le pick-up blindé
+- **Le bus ne change pas.** Ses 3 chantiers et ses convois de provisions restent comme aujourd'hui. Seul le texte de sa victoire change : le bus ne part plus pour la ville, il part chercher des provisions.
+- **L'appel d'urgence.** Une fois le bus prêt, et si l'antenne est réparée, la radio capte le Refuge : « Ici le Refuge, camp militaire de la ville. Ils sont des milliers. Toute aide est bienvenue. » Une deuxième voix, plus tard : « La route est bouchée. Il vous faudra un véhicule blindé. »
+- **Le garage.** La maison effondrée de la ferme (−42, 8.5) se restaure comme les autres ruines et devient un garage : porte basculante, établi, pneus, bidons, lampe baladeuse. À l'intérieur, l'épave d'un pick-up.
+- **Le pick-up, 4 chantiers visibles sur le modèle :**
+  1. Moteur : capot refermé, fumée au démarrage.
+  2. Roues et carrosserie : 4 roues neuves, portières remontées.
+  3. **Blindage au métal ⚙️** : grilles soudées sur le pare-brise et les vitres, plaques d'acier sur les portières, pare-buffle, bélier à l'avant, barbelé sur la ridelle.
+  4. Plein et provisions.
+- **Le départ.** Le pick-up sort du garage, traverse la ferme et part par la route de l'ouest. Écran « Chapitre 1 terminé », puis `travelTo('ville')` et la bataille.
+- **Ensuite** : la vallée continue (sa sauvegarde est à part). Le garage reste vide tant que le pick-up est en ville.
+- **Retour, plus tard.** En ville, ton pick-up est démoli pendant la bataille. On le répare en 3 chantiers (acte 6) pour pouvoir aller et venir entre les deux cartes. Il fait alors la navette : le garage de la vallée et la voie express de la ville.
 - **Code.**
-  - Modèle `Pickup` sur le modèle de `Bus` (étapes, roues, conduite ; kaki, arceau, roue de secours, sans logo). Pads `pickup1..3` sur `L.bus` et `L.busPad`.
-  - `startVictory` en version ville.
-  - `profile.chapters` : la victoire de la vallée et l'arrêt du bus proposent « 🌆 Partir pour la ville ». En ville, le pick-up propose « Retour à la vallée ». `travelTo()` est inchangé.
+  - Modèle `Pickup` sur le modèle de `Bus` : étapes, roues, conduite, blindage par étapes ; kaki délavé, sans logo.
+  - Vallée : ruine `garage` sur `L.farmhouse`, pads `truck1..4`, après l'objectif du bus. `playRadio` gagne les deux messages du Refuge.
+  - Ville : pads `pickup1..3` sur `L.bus` et `L.busPad`. Le pick-up s'affiche démoli (pneus crevés, vitres arrachées, plaques tordues) jusqu'à sa réparation.
+  - `profile.chapters` retient la fin du chapitre 1. Au garage de la vallée, le pick-up propose « 🌆 Partir pour la ville » ; en ville, il propose « Retour à la vallée ». `travelTo()` est inchangé.
 
 ### Écarté volontairement
 - Moral et distribution du matin.
@@ -495,19 +507,19 @@ La ville utilise 14 types d'objets, dont 5 nouveaux. Les noms et modèles de pie
 
 | id | Nom en ville | Icône | Source | Usages | Vente |
 |---|---|---|---|---|---|
-| `wire` (nouveau) | Fil de fer | ➰ | 6 poteaux tombés (pince), ruines démolies, quincaillerie, Vic | réparer la clôture 1, atelier de grillage, établi, camion-radio, groupe | non |
+| `wire` (nouveau) | Fil de fer | ➰ | 6 poteaux tombés (pince), ruines démolies, quincaillerie, Sam | réparer la clôture 1, atelier de grillage, établi, camion-radio, groupe | non |
 | `mesh` (nouveau) | Grillage | ⛓️ | atelier de grillage (2 ➰ → 1, 1,8 s), largages | clôture 2 (pose et réparation), clôture 4, miradors, checkpoints, camp niv. 2, condamnations, pick-up | non |
 | `cans` (nouveau) | Conserves | 🥫 | rayons du supermarché, fouilles, tente du tutoriel, largages | vivre de la cantine, vente (premier revenu du chapitre) | 6 |
-| `water` (nouveau) | Eau potable | 💧 | station de pompage du canal (immobile), Lino | 2e ingrédient de la cantine, familles, pick-up | 6 |
-| `meds` (nouveau) | Médicaments | 💊 | pharmacies (fouille), largages, soldats morts | soigner les soldats, recrues (Vic, Lino), tente de quarantaine, niveaux 9-10, pick-up | non |
+| `water` (nouveau) | Eau potable | 💧 | station de pompage du canal (immobile), Léa | 2e ingrédient de la cantine, familles, pick-up | 6 |
+| `meds` (nouveau) | Médicaments | 💊 | pharmacies (fouille), largages, soldats morts | soigner les soldats, recrues (Sam, Léa), tente de quarantaine, niveaux 9-10, pick-up | non |
 | `soup` | Ration chaude | 🍲 | cantine (1 vivre + 1 💧, 2,4 s) | recrues, familles, camp niv. 3, pick-up | 16 |
-| `scrap` | Ferraille | 🔩 | épaves de la voie express, bouchons, quincaillerie, Vic | fonderie, chantiers, miradors, condamnation des égouts, pick-up | 5 |
+| `scrap` | Ferraille | 🔩 | épaves de la voie express, bouchons, quincaillerie, Sam | fonderie, chantiers, miradors, condamnation des égouts, pick-up | 5 |
 | `fuel` | Carburant | ⛽ | réservoirs (siphon), pompes de la station, largages | groupe électrogène, hélistation, pick-up | 10 |
-| `plank` | Planches | 🪚 | piles de palettes (marteau), fouilles, Gaston | chantiers, bâtiments niv. 2 à 4, tentes, checkpoints | 7 |
-| `stone` | Gravats | 🪨 | tas de l'immeuble effondré (masse), ruines démolies, Gaston | clôture 3 et 4, centrale à béton, niveaux 5 à 8, base avancée | 3 |
+| `plank` | Planches | 🪚 | piles de palettes (marteau), fouilles, Hugo | chantiers, bâtiments niv. 2 à 4, tentes, checkpoints | 7 |
+| `stone` | Gravats | 🪨 | tas de l'immeuble effondré (masse), ruines démolies, Hugo | clôture 3 et 4, centrale à béton, niveaux 5 à 8, base avancée | 3 |
 | `brick` | Parpaings | 🧱 | centrale à béton (1 🪨 → 1, 2,6 s) | clôture 5, métro, hélistation, zone verte, pick-up | non |
 | `metal` | Acier | ⚙️ | fonderie du centre auto (2 🔩 → 1, 3,2 s) | clôture 6, niveaux 9-10, armes, base avancée, pick-up | 18 |
-| `carrot` / `tomato` | Carottes, tomates | 🥕 🍅 | bacs du parking, serres de l'hôpital, Rose | vivres de la cantine, vente | 2 / 4 |
+| `carrot` / `tomato` | Carottes, tomates | 🥕 🍅 | bacs du parking, serres de l'hôpital, Aïcha | vivres de la cantine, vente | 2 / 4 |
 | — | Courant (jauge, pas un objet) | ⚡ | groupe électrogène | projecteurs, électrification, motopompe | — |
 
 Les types de la vallée `log`, `wheat`, `bread` et `fish` n'existent pas en ville. Les émojis du jeu (🪵 🪨 🪚) sont déjà en Unicode 13. ➰ et ⛓️ sont plus anciens. Un test de rendu au démarrage prévoit un repli (voir les risques).
@@ -546,9 +558,9 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
 - 16 🍲 Rouvre la cantine [700 🪙, 12 🪚, 8 🔩].
 - 17 🍲 Prépare des rations (vivres et eau).
 - 18 ⛺ Retends le dortoir [900 🪙, 18 🪚, 6 ⛓️]. Le poste de contrôle accueille.
-- 19 👩‍🌾 Accueille Rose au poste de contrôle [800 🪙, 6 🍲].
-- 20 📦 Récupère sa récolte au dépôt. Facultatif : Nadia [1 500 🪙, 10 🍲].
-- 21 🧱 Accueille Gaston, le démolisseur (palettes, puis gravats) [1 100 🪙, 8 🍲]. Facultatif dès 22 : Momo [2 400 🪙, 12 🍲].
+- 19 👩‍🌾 Accueille Aïcha au poste de contrôle [800 🪙, 6 🍲].
+- 20 📦 Récupère sa récolte au dépôt. Facultatif : Odile [1 500 🪙, 10 🍲].
+- 21 🧱 Accueille Hugo, le démolisseur (palettes, puis gravats) [1 100 🪙, 8 🍲]. Facultatif dès 22 : Karim [2 400 🪙, 12 🍲].
 
 **ACTE 3 — La Rue Haute et le courant**
 - 22 🧟 Nettoie la Rue Haute (🧟 0/4).
@@ -561,7 +573,7 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
 - 29 ⛽ Siphonne un réservoir et fais le plein du groupe.
 - 30 🏚️ Démolis les ruines de l'est du Refuge.
 - 31 🏰 Agrandis le Refuge vers l'est (niv. 2) [5 000 🪙, 30 🪚, 30 ⛓️].
-- 32 🧑‍🔧 Accueille Vic, le ferrailleur, s'il y a une tente libre [3 000 🪙, 10 🍲, 2 💊]. Les familles commencent à arriver.
+- 32 🧑‍🔧 Accueille Sam, le ferrailleur, s'il y a une tente libre [3 000 🪙, 10 🍲, 2 💊]. Les familles commencent à arriver.
 
 **ACTE 4 — L'hôpital**
 - 33 🚑 Dégage les ambulances de l'entrée des urgences (3 épaves). La bouche des urgences s'ouvre.
@@ -570,7 +582,7 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
 - 36 🍅 Remets une deuxième serre en état [2 800 🪙, 14 🪚].
 - 37 🏚️ Démolis les ruines de l'ouest.
 - 38 🏰 Agrandis vers l'ouest (niv. 3) [9 000 🪙, 50 🪚, 30 🔩, 20 🍲].
-- 39 🧑‍🦰 Accueille Lino, le pompeur [5 000 🪙, 10 🍲, 4 💊].
+- 39 🧑‍🦰 Accueille Léa, la pompeuse [5 000 🪙, 10 🍲, 4 💊].
 
 **ACTE 5 — Sous l'échangeur**
 - 40 🧟 Reprends l'échangeur : rôdeurs 0/5, puis checkpoint [4 000 🪙, 20 ⛓️, 20 🪚].
@@ -584,9 +596,9 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
 - 48 🚁 Remets l'hélistation en service [9 000 🪙, 30 🧱, 10 ⛽, 6 ⚙️]. Premier largage tout de suite.
 - 49 🏰 Fais du Refuge une base avancée (niv. 4) [10 000 🪙, 80 🪨, 25 ⚙️].
 
-**ACTE 6 — Le pick-up**
+**ACTE 6 — Ton pick-up**
 - 50 🔧 Pick-up : moteur [13 500 🪙, 40 🔩, 10 ⚙️].
-- 51 🛞 Pick-up : roues et blindage [18 000 🪙, 30 ⛓️, 20 ⚙️, 20 🧱].
+- 51 🛞 Pick-up : roues et blindage refait [18 000 🪙, 30 ⛓️, 20 ⚙️, 20 🧱].
 - 52 ⛽ Pick-up : plein et provisions [20 000 🪙, 20 ⛽, 20 🍲, 20 💧, 10 💊]. Cinématique : le pick-up part par l'ouest au lever du jour, filmé de trois quarts en hauteur. Écran « Chapitre 2 terminé », puis `travelTo('vallee')`.
 
 **Facultatifs en route**
@@ -609,7 +621,7 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
 | 33 | Le lieutenant | « La pharmacie de l'hôpital n'a pas été vidée. Et la cour a une hélistation. » |
 | 40 | Une voix inconnue | « Sous l'échangeur, la tour s'est couchée. Ses gravats feront vos murs. » |
 | 48 | Faucon | « Faucon pour le Refuge : dalle en vue. On vous largue ce qu'on peut chaque matin. » |
-| 50 | Radio Bastion | « Un pick-up de l'armée est resté sur la voie express. La route de l'ouest est libre. » |
+| 50 | Radio Bastion | « Ton pick-up a encore son châssis. Répare-le : la route de l'ouest est libre. » |
 
 **Quêtes du jour** : fouille n étages · prépare n rations · pompe n litres · tresse n grillages · siphonne n bidons · abats n rôdeurs de jour.
 
@@ -620,14 +632,15 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
 ## 7) La bataille d'arrivée : « La Chute du Refuge » (environ 3 min 30, perdue d'avance)
 
 **Déclenchement**
-- Première entrée en ville (`save.city.intro` vide), depuis « 🌆 Partir pour la ville » ou depuis le mode test.
+- Première entrée en ville (`save.city.intro` vide), depuis le départ du pick-up de la vallée ou depuis le mode test.
 
 **Déroulé** (minuté, indépendant des images par seconde)
 1. **P0 Arrivée (0 à 15 s, cinématique).**
    - Crépuscule, `camOverride` en plan haut de trois quarts : jamais dans l'axe des voies.
-   - Un camion militaire ouvre la route et le bus de la vallée le suit dans le couloir déblayé, entre deux bouchons.
+   - Ton pick-up blindé arrive par l'ouest dans le couloir déblayé, entre deux bouchons. Les premiers zombies rebondissent sur le pare-buffle et griffent les grilles des vitres.
    - Les tours et 5 panaches de fumée au nord ; Faucon tourne au-dessus.
-   - Carton « Chapitre 2 — La Ville ». Radio : « Bus de la vallée, suivez le camion, entrée par le poste de contrôle. »
+   - Carton « Chapitre 2 — La Ville ». Radio : « Véhicule en approche, on vous ouvre ! Entrée par le poste de contrôle, vite ! »
+   - Le pick-up s'arrête sur la voie express devant le poste de contrôle ; c'est là qu'il sera démoli.
 2. **P1 Accueil (15 à 40 s, jouable).**
    - Le Refuge est intact, sur l'emprise du niveau 5 avec l'hôpital : tentes, PC, groupe, hélico sur sa dalle, soldats, réfugiés en file.
    - « Prends un fusil au poste de commandement ». L'arme est prêtée et non sauvegardée : dégâts ×2, cadence ×2, portée 13 m.
@@ -645,7 +658,8 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
    - Brèches scriptées : tronçons nord à 0 PV à 115 s, porte est à 125 s.
    - À 135 s, le mirador nord-est bascule : poussière, secousse, ralenti ×0,4 pendant 1 s.
 6. **P5 Évacuation (140 à 195 s, jouable).**
-   - « Repli ! Tous à l'hélistation ! » 4 réfugiés marqués : rester 1 s près d'eux les fait courir vers la dalle.
+   - « Repli ! Tous à l'hélistation ! » 6 réfugiés marqués (Aïcha, Hugo, Sam, Léa, Karim, Odile) : rester 1 s près de l'un d'eux le fait courir vers la dalle. Ce sont ta future équipe de la ville.
+   - Pendant ce temps, la horde écrase ton pick-up sur la voie express.
    - Les soldats se replient en marchant ; aucune mort n'est montrée.
    - Vers 185 s, Faucon décolle avec les réfugiés sauvés et les soldats : « Plus de place ! Cachez-vous, on reviendra ! ».
    - La caméra suit l'hélico vers les tours en feu : c'est le seul vrai plan de la ligne d'horizon.
@@ -656,7 +670,7 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
    - Bilan :
      - 1 💎 pour 8 abattus (30 au plus) ;
      - tenue **« Treillis du Refuge »** (veste kaki 0x5b6b3e, casquette sable) dans le profil ;
-     - `save.rescued += n` (bonus de vente existant). Les réfugiés sauvés reviendront comme première famille, gratuite.
+     - `save.rescued += n` (bonus de vente existant). Chaque réfugié évacué revient plus tôt au poste de contrôle (voir 4.9) ; les autres arrivent plus tard, à pied.
    - Les abattus comptent dans `stats.kills`. L'objectif 0 apparaît.
 
 **Équité**
@@ -791,13 +805,16 @@ Pour chaque APK :
   - chantier, centrale à béton, fonderie ;
   - `Chopper` et largages sur l'hélistation ;
   - niveau 4 ;
-  - pick-up et victoire ;
-  - `profile.chapters`, « Partir pour la ville » et « Retour à la vallée ».
+  - réparation de ton pick-up en ville et victoire ;
+  - `profile.chapters` et « Retour à la vallée ».
 - Fichiers : `src/events.ts`, `src/buildings.ts` (Pickup), `src/level.ts`, `src/progress.ts`, `src/meta.ts`, `src/content/{city,valley}.ts`, `src/main.ts`, `android/app/build.gradle`.
 
-**APK 6 — 0.27.0 (44) « La Chute du Refuge »**
+**APK 6 — 0.27.0 (44) « L'appel du Refuge et la Chute »**
 - Contenu :
-  - bataille jouable ;
+  - vallée : texte de victoire du bus (les convois de provisions restent), deux messages radio du Refuge ;
+  - vallée : la maison effondrée de la ferme devient un garage ; le pick-up en 4 chantiers, dont le blindage au métal ; « 🌆 Partir pour la ville » ;
+  - arrivée en pick-up blindé et bataille jouable ;
+  - évacuation des 6 futurs membres de l'équipe à l'hélico ;
   - foule instanciée ;
   - `camOverride` et `nightOverride` ;
   - récompenses et tenue ;

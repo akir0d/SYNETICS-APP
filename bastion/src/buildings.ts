@@ -12,6 +12,11 @@ import {
   torus, uniqueMat, type Profile,
 } from './kit';
 import { L } from './layout';
+import { LEVEL } from './level';
+import { cityTowerSkin } from './city/towers';
+
+/** Ville : les tours de guet sont des miradors d'acier (echafaudage, toles, sacs de sable). */
+const CITY = LEVEL === 'ville';
 import { concertina, crate, drum, gasBottle, paintedBoard, sandbags, sheet, tarp } from './props';
 
 export interface Building {
@@ -618,13 +623,30 @@ export function watchTower(scene: THREE.Scene, x: number = L.tower.x, z: number 
   const legH = 4.2;
   // Pieds de rondins legerement evases, croix de saint Andre sur les quatre faces.
   const legs = new THREE.Group();
+  if (CITY) {
+    // Echafaudage : quatre montants tubulaires, lisses et croisillons d'acier.
+    const ST = 0x7d8790;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) legs.add(cyl(0.06, 0.06, legH, ST, 6, sx * 0.95, legH / 2, sz * 0.95), box(0.3, 0.06, 0.3, 0x55595c, sx * 0.95, 0.03, sz * 0.95));
+    for (const y of [1.1, 2.3, 3.5]) {
+      for (const s of [-1, 1]) {
+        legs.add(rot(cyl(0.035, 0.035, 1.9, ST, 6, 0, y, s * 0.95), 0, 0, Math.PI / 2), rot(cyl(0.035, 0.035, 1.9, ST, 6, s * 0.95, y, 0), Math.PI / 2, 0, 0));
+      }
+    }
+    for (const [i, y] of [0.55, 1.7, 2.9].entries()) {
+      for (const s of [-1, 1]) {
+        const tilt = (Math.PI / 2 - 0.56) * (i % 2 ? -1 : 1) * s;
+        legs.add(rot(cyl(0.03, 0.03, 2.15, 0x6f7479, 6, 0, y, s * 0.97), 0, 0, tilt), rot(cyl(0.03, 0.03, 2.15, 0x6f7479, 6, s * 0.97, y, 0), tilt, 0, 0));
+      }
+    }
+  }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    if (CITY) break;
     const leg = postPiece(legH, 0.16, sx * sz > 0 ? LOG : LOG2, sx * 0.9, sz * 0.9);
     leg.rotation.z = sx * -0.05;
     leg.rotation.x = sz * 0.05;
     legs.add(leg);
   }
-  for (const [i, y] of [1.3, 2.7].entries()) {
+  for (const [i, y] of (CITY ? [] : [1.3, 2.7]).entries()) {
     for (const s of [-1, 1]) {
       const tilt = (Math.PI / 2 - 0.55) * (i % 2 ? -1 : 1) * s;
       legs.add(rot(plank(0.1, 2.15, 0.12, i % 2 ? BOARD2 : LOG3, 0, y, s * 1.02), 0, 0, tilt));
@@ -633,17 +655,28 @@ export function watchTower(scene: THREE.Scene, x: number = L.tower.x, z: number 
   }
   g.add(legs);
   // L'echelle : deux montants, huit barreaux.
-  const ladder = group(plank(0.07, legH + 0.2, 0.07, C.woodDark, -0.32, (legH + 0.2) / 2, 1.17), plank(0.07, legH + 0.2, 0.07, C.woodDark, 0.32, (legH + 0.2) / 2, 1.17));
-  for (let i = 0; i < 8; i++) ladder.add(plank(0.7, 0.06, 0.07, C.woodLight, 0, 0.4 + i * 0.5, 1.17));
+  const rail = CITY ? 0x6f7479 : C.woodDark;
+  const rung = CITY ? 0x8f969c : C.woodLight;
+  const ladder = group(plank(0.07, legH + 0.2, 0.07, rail, -0.32, (legH + 0.2) / 2, 1.17), plank(0.07, legH + 0.2, 0.07, rail, 0.32, (legH + 0.2) / 2, 1.17));
+  for (let i = 0; i < 8; i++) ladder.add(plank(0.7, 0.06, 0.07, rung, 0, 0.4 + i * 0.5, 1.17));
   g.add(ladder);
   // Plancher : plateau epais et lames de teintes voisines.
-  const deck = part(legH, plank(2.8, 0.18, 2.8, LOG3, 0, legH, 0));
-  for (let i = 0; i < 6; i++) deck.add(plank(2.6, 0.05, 0.42, [C.wood, BOARD, BOARD3][i % 3]!, 0, 0.115, -1.08 + i * 0.432));
+  const deck = part(legH, plank(2.8, 0.18, 2.8, CITY ? 0x55595c : LOG3, 0, legH, 0));
+  for (let i = 0; i < 6; i++) deck.add(plank(2.6, 0.05, 0.42, CITY ? [0xb89a70, 0xa88a62, 0xc4a678][i % 3]! : [C.wood, BOARD, BOARD3][i % 3]!, 0, 0.115, -1.08 + i * 0.432));
   g.add(deck);
   // Parapet en pieux, comme la palissade, et sacs de sable.
   const parapet = new THREE.Group();
   parapet.position.y = legH;
-  for (const s of [-1, 1]) {
+  if (CITY) {
+    // Garde-corps en toles ondulees (olive et grise) sur un cadre d'acier.
+    for (let f = 0; f < 4; f++) {
+      const a = (f * Math.PI) / 2;
+      const sh = corrugated(2.5, 1.0, f % 2 ? 0x6f7a4a : 0x8a8f91, 0, 0, 0, 12);
+      sh.position.set(Math.sin(a) * 1.28, 0.62, Math.cos(a) * 1.28);
+      sh.rotation.y = a;
+      parapet.add(sh, rot(cyl(0.035, 0.035, 2.6, 0x6f7479, 6, Math.sin(a) * 1.3, 1.14, Math.cos(a) * 1.3), 0, a, Math.PI / 2));
+    }
+  } else for (const s of [-1, 1]) {
     for (let i = 0; i < 7; i++) {
       const o = -1.2 + i * 0.4;
       parapet.add(pike(i % 2 ? LOG : LOG2, o, 0.1, s * 1.25), pike(i % 2 ? LOG2 : LOG, s * 1.25, 0.1, o));
@@ -656,7 +689,7 @@ export function watchTower(scene: THREE.Scene, x: number = L.tower.x, z: number 
   const posts = new THREE.Group();
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const h = 1.82 + sz * 1.2 * 0.149 - 0.035 - 0.1;
-    posts.add(plank(0.13, h, 0.13, C.woodDark, sx * 1.2, legH + 0.1 + h / 2, sz * 1.2));
+    posts.add(plank(0.13, h, 0.13, CITY ? 0x6f7479 : C.woodDark, sx * 1.2, legH + 0.1 + h / 2, sz * 1.2));
   }
   g.add(part(legH + 0.1, ...posts.children.slice()));
   const roof = tinRoof(3.2, 3.2, 0x6f7a4a, 0x8a8f91);
@@ -2078,6 +2111,15 @@ export function towerSkin(g: THREE.Object3D, stage: number): void {
   if (old) {
     g.remove(old);
     old.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
+  }
+  if (CITY) {
+    const m = cityTowerSkin(stage);
+    if (m) {
+      m.name = 'skin';
+      m.userData.keep = true;
+      g.add(m);
+    }
+    return;
   }
   if (stage <= 1) return;
   const legH = 4.2;

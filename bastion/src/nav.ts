@@ -6,7 +6,7 @@
 // la franchit jusqu'au bout (plus d'aller-retour sur la ligne du mur).
 
 import * as THREE from 'three';
-import { CAMP, CAMP_WEST_GATE, FARM, FARM_EAST_GATE, STATION, insideCamp, insideFarm, insideStation } from './layout';
+import { BLOCKS, CAMP, CAMP_WEST_GATE, FARM, FARM_EAST_GATE, STATION, insideCamp, insideFarm, insideStation } from './layout';
 
 interface Gate { x: number; z: number; nx: number; nz: number; half: number; open: () => boolean }
 export interface Region { inside: (x: number, z: number) => boolean; gates: Gate[]; box: () => Box }
@@ -92,12 +92,57 @@ function crosses(rs: Box[], ax: number, az: number, bx: number, bz: number): boo
   return false;
 }
 
+/**
+ * Graphe des coins (precalcule) : les coins des enclos et obstacles, et qui voit qui. Il ne
+ * change qu'avec les enclos (le camp qui s'agrandit) : on garde les derniers calcules.
+ */
+interface CornerGraph { key: number[]; nodes: [number, number][]; see: Uint8Array }
+const graphs: CornerGraph[] = [];
+function cornerGraph(rs: Box[]): CornerGraph {
+  const key: number[] = [];
+  for (const r of rs) key.push(r.x0, r.x1, r.z0, r.z1);
+  for (const g of graphs) {
+    if (g.key.length === key.length && g.key.every((v, i) => v === key[i])) return g;
+  }
+  const nodes: [number, number][] = [];
+  for (const r of rs) nodes.push([r.x0 - M, r.z0 - M], [r.x1 + M, r.z0 - M], [r.x0 - M, r.z1 + M], [r.x1 + M, r.z1 + M]);
+  const n = nodes.length;
+  const see = new Uint8Array(n * n);
+  for (let u = 0; u < n; u++) {
+    for (let v = u + 1; v < n; v++) {
+      const ok = crosses(rs, nodes[u]![0], nodes[u]![1], nodes[v]![0], nodes[v]![1]) ? 0 : 1;
+      see[u * n + v] = ok;
+      see[v * n + u] = ok;
+    }
+  }
+  const g = { key, nodes, see };
+  graphs.unshift(g);
+  if (graphs.length > 6) graphs.pop();
+  return g;
+}
+
 /** Plus court chemin dehors (par les coins des enclos) : premier point a viser, et longueur. */
 function outside(rs: Box[], ax: number, az: number, bx: number, bz: number): { x: number; z: number; len: number } {
   if (!crosses(rs, ax, az, bx, bz)) return { x: bx, z: bz, len: Math.hypot(bx - ax, bz - az) };
-  const nodes: [number, number][] = [[ax, az], [bx, bz]];
-  for (const r of rs) nodes.push([r.x0 - M, r.z0 - M], [r.x1 + M, r.z0 - M], [r.x0 - M, r.z1 + M], [r.x1 + M, r.z1 + M]);
-  const n = nodes.length;
+  // Meme graphe qu'avant (le depart, l'arrivee, puis les coins) ; seuls le depart et
+  // l'arrivee sont relies a chaque appel.
+  const g = cornerGraph(rs);
+  const c = g.nodes.length;
+  const n = c + 2;
+  const at = (i: number): [number, number] => (i === 0 ? [ax, az] : i === 1 ? [bx, bz] : g.nodes[i - 2]!);
+  const seeA = new Uint8Array(c);
+  const seeB = new Uint8Array(c);
+  for (let i = 0; i < c; i++) {
+    const [x, z] = g.nodes[i]!;
+    seeA[i] = crosses(rs, ax, az, x, z) ? 0 : 1;
+    seeB[i] = crosses(rs, x, z, bx, bz) ? 0 : 1;
+  }
+  const sees = (u: number, v: number): boolean => {
+    if (u > v) [u, v] = [v, u];
+    if (u === 0) return v === 1 ? false : seeA[v - 2] === 1;
+    if (u === 1) return seeB[v - 2] === 1;
+    return g.see[(u - 2) * c + (v - 2)] === 1;
+  };
   const d: number[] = new Array(n).fill(Infinity);
   const prev: number[] = new Array(n).fill(-1);
   const done: boolean[] = new Array(n).fill(false);
@@ -108,11 +153,10 @@ function outside(rs: Box[], ax: number, az: number, bx: number, bz: number): { x
     if (u < 0 || d[u] === Infinity) break;
     done[u] = true;
     if (u === 1) break;
-    const [ux, uz] = nodes[u]!;
+    const [ux, uz] = at(u);
     for (let v = 0; v < n; v++) {
-      if (done[v]) continue;
-      const [vx, vz] = nodes[v]!;
-      if (crosses(rs, ux, uz, vx, vz)) continue;
+      if (done[v] || !sees(u, v)) continue;
+      const [vx, vz] = at(v);
       const w = d[u]! + Math.hypot(ux - vx, uz - vz);
       if (w < d[v]!) {
         d[v] = w;
@@ -123,7 +167,8 @@ function outside(rs: Box[], ax: number, az: number, bx: number, bz: number): { x
   if (d[1] === Infinity) return { x: bx, z: bz, len: Math.hypot(bx - ax, bz - az) };
   let v = 1;
   while (prev[v]! > 0) v = prev[v]!;
-  return { x: nodes[v]![0], z: nodes[v]![1], len: d[1]! };
+  const [fx, fz] = at(v);
+  return { x: fx, z: fz, len: d[1]! };
 }
 
 /** Vrai si (x, z) est dans le couloir de la porte (on la franchit en ligne droite). */
@@ -150,7 +195,9 @@ export function route(p: THREE.Vector3, dest: THREE.Vector3, list: Region[]): TH
       }
     }
   }
+  // Les enclos, puis les obstacles fixes de la carte (ilots, bouchon : rien dans la vallee).
   const rs = list.map((r) => r.box());
+  for (const b of BLOCKS) rs.push(b);
   if (rp === rd) {
     // Dehors vers dehors : on contourne les enclos au lieu de buter contre leur palissade.
     if (!rp) {

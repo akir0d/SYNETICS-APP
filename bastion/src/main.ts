@@ -45,6 +45,8 @@ import {
 } from './ruins';
 import { BIN_CAP, CoinDrops, Converter, Market, Reserve } from './stations';
 import { buildWorld, campGroundGeo } from './world';
+import { buildCityWorld } from './city/world';
+import { updateCuts } from './city/cutaway';
 import { LEVEL, travelTo } from './level';
 import { Horde, type Structure, type Zombie } from './zombies';
 
@@ -128,7 +130,7 @@ scene.add(sun, sun.target);
 // ================================================================ monde
 
 boot('decor');
-const world = buildWorld(scene);
+const world = LEVEL === 'ville' ? buildCityWorld(scene) : buildWorld(scene);
 boot('fusion du decor');
 bakeStatic(scene, world.keep);
 
@@ -158,11 +160,6 @@ const B: Record<string, Building> = {
 for (const b of Object.values(B)) scene.add(b.group);
 B.tower = tower;
 const bus = new Bus(scene);
-/** Reflet x -> -x d'un objet (ville) : rotation inversee, echelle negative en x. */
-function mirrorObj(o: THREE.Object3D): void {
-  o.rotation.y = -o.rotation.y;
-  o.scale.x = -o.scale.x;
-}
 /** Le bus : ses collisions disparaissent quand il est parti en convoi (plus de mur invisible). */
 const busSolids = [{ x: L.bus.x - 2, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x + 2, z: L.bus.z, r: 1.4, off: false }];
 world.solids.push(...busSolids);
@@ -206,9 +203,9 @@ const RUINS: Record<string, THREE.Object3D> = {
 };
 /** Le ponton : une fois repare, on peut s'avancer sur l'eau (mais pas tomber dedans). */
 const dockWalls: Segment[] = [
-  { x1: L.dock.x - 0.75, z1: 28.6, x2: L.dock.x - 0.75, z2: 31.2, off: true },
-  { x1: L.dock.x + 0.75, z1: 28.6, x2: L.dock.x + 0.75, z2: 31.2, off: true },
-  { x1: L.dock.x - 0.75, z1: 31.2, x2: L.dock.x + 0.75, z2: 31.2, off: true },
+  { x1: L.dock.x - 0.75, z1: L.dock.z - 0.6, x2: L.dock.x - 0.75, z2: L.dock.z + 2.0, off: true },
+  { x1: L.dock.x + 0.75, z1: L.dock.z - 0.6, x2: L.dock.x + 0.75, z2: L.dock.z + 2.0, off: true },
+  { x1: L.dock.x - 0.75, z1: L.dock.z + 2.0, x2: L.dock.x + 0.75, z2: L.dock.z + 2.0, off: true },
 ];
 world.walls.push(...dockWalls);
 /** La porte nord est bouchee par un amas de ferraille tant qu'on ne l'a pas degagee. */
@@ -610,11 +607,6 @@ const DONE: Record<string, string> = {
 
 /** Le premier potager n'a pas de chantier : il lui faut sa ruine pour le jour ou on le demolit. */
 RUINS.bed1 = bedRuin(scene, beds[0]!.x, beds[0]!.z);
-if (L.mirror) {
-  for (const id of ['bench', 'sawmill', 'kitchen', 'shelter', 'stall']) mirrorObj(B[id]!.group);
-  mirrorObj(tower.group);
-  for (const id of ['bench', 'sawmill', 'kitchen', 'shelter', 'tower']) if (RUINS[id]) mirrorObj(RUINS[id]!);
-}
 // L'immeuble effondre sous la carriere s'affaisse quand on y bâtit la fonderie de pierre.
 RUINS.brickworks = world.ruinBlock;
 // Le vieux pylone s'efface quand on monte l'antenne radio a sa place.
@@ -893,7 +885,6 @@ const EXT_DEFS = [
 // L'entrepot, un peu plus compact : il tient entre l'armurerie et la tour d'angle.
 EXT_DEFS.find((e) => e.id === 'warehouse')!.b.group.scale.setScalar(0.85);
 // Ville : le camp est le reflet de celui de la vallee, modeles compris (orientation, details).
-if (L.mirror) for (const id of ['armory', 'infirmary', 'warehouse']) mirrorObj(EXT_DEFS.find((e) => e.id === id)!.b.group);
 for (const e of EXT_DEFS) scene.add(e.b.group);
 const TOWER_PADS: Record<string, { x: number; z: number }> = {
   // Dans le camp, hors des maisons (au pied des tours, il n'y a pas la place).
@@ -1039,6 +1030,7 @@ function applyCampLevel(instant: boolean): void {
     // La terre battue suit le camp : un seul sol, redessine a la nouvelle taille.
     reshapeGround();
   }
+  applyRefugeRuins();
   relocateTower(instant);
   applyMerge(instant);
   // Chaque niveau ouvre ses emplacements : chantier a payer, ou batiment deja bati.
@@ -1056,6 +1048,18 @@ function applyCampLevel(instant: boolean): void {
     }
   }
   applyUpgrades();
+}
+
+/** Ville : les ruines du Refuge d'avant la chute s'effacent la ou le camp s'agrandit. */
+function applyRefugeRuins(): void {
+  const rr = world.refugeRuins;
+  if (!rr) return;
+  const east = CAMP.maxX > 13.5;
+  const west = CAMP.minX < -13.5;
+  rr.east.visible = !east;
+  rr.west.visible = !west;
+  for (const c of rr.eastSolids) c.off = east;
+  for (const c of rr.westSolids) c.off = west;
 }
 
 /**
@@ -3430,6 +3434,33 @@ function upPadAt(x: number, z: number): string {
 
 // ---- mode test (secret) : pieces, gemmes et materiaux illimites
 
+/** Mode test : compteur d'appels de dessin et de triangles (moyenne sur 2 s). */
+const statEl = document.createElement('div');
+statEl.className = 'perf off';
+document.body.appendChild(statEl);
+let statT = 0;
+let statN = 0;
+let statCalls = 0;
+let statTris = 0;
+function statSample(): void {
+  if (!testMode()) {
+    if (!statEl.classList.contains('off')) statEl.classList.add('off');
+    return;
+  }
+  statCalls += renderer.info.render.calls;
+  statTris += renderer.info.render.triangles;
+  statN++;
+  const now = performance.now();
+  if (now - statT < 2000) return;
+  const fps = (statN * 1000) / Math.max(1, now - statT);
+  statEl.textContent = `${Math.round(statCalls / statN)} appels · ${Math.round(statTris / statN / 1000)}k tri · ${Math.round(fps)} i/s`;
+  statEl.classList.remove('off');
+  statT = now;
+  statN = 0;
+  statCalls = 0;
+  statTris = 0;
+}
+
 const testMode = () => save.seen.includes('mode-test');
 let titleTaps: number[] = [];
 function toggleTestMode(): void {
@@ -4876,6 +4907,8 @@ function step(dt: number, time: number): void {
   applyMeta(dt);
   readMove();
   player.update(dt, move, world.walls, world.solids, world.bounds, time);
+  // Ville : les etages (et le tablier) qui cacheraient le joueur se replient.
+  if (world.cuts.length) updateCuts(world.cuts, player.position.x, player.position.z, dt);
   interact(dt);
   updateCycle(dt);
   updateCombat(dt);
@@ -5193,6 +5226,7 @@ function drawFrame(): void {
 
   renderHud(dt);
   renderer.render(scene, camera);
+  statSample();
   if (firstFrame) {
     firstFrame = false;
     (window as unknown as { __bootDone?: () => void }).__bootDone?.();

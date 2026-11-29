@@ -2,10 +2,8 @@
 // dix niveaux chacun, un nouvel aspect tous les deux niveaux, un bonus a chaque niveau.
 // Le niveau du camp plafonne tout (comme un hotel de ville) : 4, 6, 8 puis 10.
 
-import { LEVEL } from './level';
 import type { Cost } from './progress';
 
-const CITY = LEVEL === 'ville';
 
 export type BId = 'bed1' | 'bed2' | 'bed3' | 'bed4' | 'field1' | 'field2' | 'field3' | 'sawmill' | 'kitchen' | 'armory'
   | 'mill' | 'stall' | 'reserve' | 'shelter' | 'quarry' | 'foundry' | 'dock' | 'house1' | 'house2' | 'house3' | 'house4' | 'brickworks'
@@ -48,9 +46,9 @@ export const BDEFS: BDef[] = [
   { id: 'brickworks', kind: 'brick', name: 'Fonderie de pierre', icon: '🧱', base: 700 },
   { id: 'tower', kind: 'tower', name: 'Tour de guet', icon: '🗼', base: 600 },
   // En ville, le camp est en miroir : les tours d'angle changent de cote.
-  { id: 'towerNE', kind: 'tower', name: CITY ? 'Tour nord-ouest' : 'Tour nord-est', icon: '🗼', base: 600 },
-  { id: 'towerNW', kind: 'tower', name: CITY ? 'Tour nord-est' : 'Tour nord-ouest', icon: '🗼', base: 600 },
-  { id: 'towerSW', kind: 'tower', name: CITY ? 'Tour sud-est' : 'Tour sud-ouest', icon: '🗼', base: 600 },
+  { id: 'towerNE', kind: 'tower', name: 'Tour nord-est', icon: '🗼', base: 600 },
+  { id: 'towerNW', kind: 'tower', name: 'Tour nord-ouest', icon: '🗼', base: 600 },
+  { id: 'towerSW', kind: 'tower', name: 'Tour sud-ouest', icon: '🗼', base: 600 },
   { id: 'farmTowerSE', kind: 'tower', name: 'Tour de la ferme (sud-ouest)', icon: '🗼', base: 500 },
   { id: 'farmTowerNW', kind: 'tower', name: 'Tour de la ferme (nord-ouest)', icon: '🗼', base: 500 },
 ];

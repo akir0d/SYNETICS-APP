@@ -9,14 +9,21 @@ import { C, blob, box, cone, corrugated, cyl, group, lathe, mat, mixHex, paint, 
 import { CAMP, CAMP_WEST_GATE, FARM, FARM_EAST_GATE, L } from './layout';
 import type { Segment } from './physics';
 import { SCRAP_TONES } from './props';
+import { LEVEL } from './level';
+import {
+  CITY_TIERS, chainMat, cityCornerPost, cityDoor, cityGateFrame, cityWallStates, coilMat, overlayGeometry, type PanelSpec,
+} from './city/fence';
+
+/** Ville : l'enceinte du Refuge (grillages, sacs, gabions, murs en T) remplace les palissades. */
+const CITY = LEVEL === 'ville';
 
 export const WALL_HP = 30;
 export const GATE_HP = 60;
 /** Points de vie rendus par chaque rondin. */
 export const LOG_HP = 10;
 
-/** Les cinq palissades, de la cloture de planches au fer fondu. */
-export const TIERS = [
+/** Les six palissades de la vallee, de la cloture de planches au fer fondu. */
+const VALLEY_TIERS = [
   { name: 'Bois simple', icon: '🪵', item: 'log', mul: 1 },
   { name: 'Pieux taillés', icon: '🪓', item: 'log', mul: 1.8 },
   { name: 'Pierre', icon: '🪨', item: 'stone', mul: 3 },
@@ -24,7 +31,9 @@ export const TIERS = [
   { name: 'Ferraille', icon: '🔩', item: 'scrap', mul: 4.2 },
   { name: 'Fer fondu', icon: '⚙️', item: 'metal', mul: 6 },
 ] as const;
-export type TierItem = (typeof TIERS)[number]['item'];
+export type TierItem = (typeof VALLEY_TIERS)[number]['item'];
+/** Les paliers de l'enceinte de cette carte (memes solidites et materiaux de reparation). */
+export const TIERS: readonly { name: string; icon: string; item: TierItem; mul: number }[] = CITY ? CITY_TIERS : VALLEY_TIERS;
 
 const HIGH = 2.9;
 const LOW = 1.6;
@@ -70,6 +79,8 @@ export interface Section {
   /** Troncon sans visuel propre (derriere le comptoir de l'etal) : il bloque et se repare. */
   hidden?: boolean;
   gate?: GateParts;
+  /** Ville : panneaux a texture (grillage, concertina) de chaque etat. */
+  overlay?: PanelSpec[][];
 }
 
 interface GateParts {
@@ -915,7 +926,7 @@ export class Palisade {
       [s0, maxZ, LOW + 0.5], [s1, maxZ, LOW + 0.5],
     ];
     const pg = new THREE.Group();
-    for (const [x, z, h] of posts) pg.add(put(pikeMesh(0.3, q(h + 0.4), BARK[0]!, h > 2 ? [0.65, h - 0.75] : [0.65], 16), x, 0, z));
+    for (const [x, z, h] of posts) pg.add(put(CITY ? cityCornerPost(q(h + 0.4)) : pikeMesh(0.3, q(h + 0.4), BARK[0]!, h > 2 ? [0.65, h - 0.75] : [0.65], 16), x, 0, z));
     const postMesh = mergeColored(pg);
     scene.add(postMesh);
     this.extras.push(postMesh);
@@ -946,6 +957,7 @@ export class Palisade {
 
   /** Un troncon remplace par une porte : il ne compte plus (ni collision, ni reparation). */
   private cut(s: Section): void {
+    if (s.overlay) this.overlayDirty = true;
     s.enabled = false;
     s.hidden = true;
     s.root.visible = false;
@@ -1022,7 +1034,7 @@ export class Palisade {
     this.west = this.addGate(maxX, eg.z0, maxX, eg.z1, HIGH, 1);
     const pg = new THREE.Group();
     for (const [x, z] of [[minX, minZ], [maxX, minZ], [minX, maxZ], [maxX, maxZ]] as const) {
-      pg.add(put(pikeMesh(0.3, q(HIGH + 0.4), BARK[0]!, [0.65, HIGH - 0.75], 16), x, 0, z));
+      pg.add(put(CITY ? cityCornerPost(q(HIGH + 0.4)) : pikeMesh(0.3, q(HIGH + 0.4), BARK[0]!, [0.65, HIGH - 0.75], 16), x, 0, z));
     }
     const postMesh = mergeColored(pg);
     this.scene.add(postMesh);
@@ -1088,11 +1100,49 @@ export class Palisade {
       o.traverse((c) => { if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).geometry.dispose(); });
     }
     s.states = [];
+    if (CITY) {
+      const cs = cityWallStates(s.len, s.h, 100 + s.id * 7, this.tier);
+      for (const st of cs) {
+        const m = mergeColored(st.g);
+        m.visible = false;
+        s.root.add(m);
+        s.states.push(m);
+      }
+      s.overlay = cs.map((st) => st.specs);
+      this.overlayDirty = true;
+      return;
+    }
     for (const st of wallStates(s.len, s.h, 100 + s.id * 7, this.tier)) {
       const m = mergeColored(st);
       m.visible = false;
       s.root.add(m);
       s.states.push(m);
+    }
+  }
+
+  /** Ville : le grillage et la concertina de toute l'enceinte, un maillage chacun. */
+  private overlayDirty = false;
+  private overlayMeshes: THREE.Mesh[] = [];
+  private rebuildOverlay(): void {
+    this.overlayDirty = false;
+    for (const m of this.overlayMeshes) {
+      this.scene.remove(m);
+      m.geometry.dispose();
+    }
+    this.overlayMeshes = [];
+    const items: { x: number; z: number; ry: number; specs: PanelSpec[] }[] = [];
+    for (const s of this.sections) {
+      if (s.kind !== 'wall' || s.hidden || !s.enabled || !s.overlay) continue;
+      items.push({ x: s.root.position.x, z: s.root.position.z, ry: s.root.rotation.y, specs: s.overlay[stateOf(s)] ?? [] });
+    }
+    for (const [kind, material] of [['chain', chainMat()], ['coil', coilMat()]] as const) {
+      const g = overlayGeometry(items, kind);
+      if (!g) continue;
+      const m = new THREE.Mesh(g, material);
+      m.castShadow = false;
+      m.receiveShadow = true;
+      this.scene.add(m);
+      this.overlayMeshes.push(m);
     }
   }
 
@@ -1138,7 +1188,8 @@ export class Palisade {
     const half = s.len / 2;
     const postH = Math.max(h, 2.4) + 0.6;
     const lintel = postH - 0.35;
-    const frame = mergeColored(gateFrame(t, s.len, postH, lintel));
+    const frame = mergeColored(CITY ? cityGateFrame(t, s.len, postH, lintel) : gateFrame(t, s.len, postH, lintel));
+    const leaf = CITY ? cityDoor : doorFor;
     const leftPivot = new THREE.Group();
     leftPivot.position.x = -half + 0.2;
     const rightPivot = new THREE.Group();
@@ -1146,8 +1197,8 @@ export class Palisade {
     const leftV: THREE.Object3D[] = [];
     const rightV: THREE.Object3D[] = [];
     for (let dmg = 0; dmg < 3; dmg++) {
-      const lv = mergeColored(doorFor(t, half - 0.2, h - 0.1, 1, s.id, dmg));
-      const rv = mergeColored(doorFor(t, half - 0.2, h - 0.1, -1, s.id + 1, dmg));
+      const lv = mergeColored(leaf(t, half - 0.2, h - 0.1, 1, s.id, dmg));
+      const rv = mergeColored(leaf(t, half - 0.2, h - 0.1, -1, s.id + 1, dmg));
       lv.visible = rv.visible = dmg === 0;
       leftPivot.add(lv);
       rightPivot.add(rv);
@@ -1156,7 +1207,7 @@ export class Palisade {
     }
     const brokenG = new THREE.Group();
     for (const sx of [-1, 1]) {
-      const d = doorFor(t, half - 0.3, h - 0.1, 1, s.id + 3);
+      const d = leaf(t, half - 0.3, h - 0.1, 1, s.id + 3);
       // Enfoncees par les zombies : les battants tombent vers l'interieur.
       d.rotation.set(Math.PI / 2, 0, 0);
       d.position.set(sx < 0 ? -half + 0.3 : 0.3, 0.12, sx * 0.4);
@@ -1174,6 +1225,7 @@ export class Palisade {
 
   /** Met a jour le visuel et la collision d'un troncon apres un changement de PV. */
   refresh(s: Section): void {
+    if (s.overlay) this.overlayDirty = true;
     const st = stateOf(s);
     if (s.kind === 'wall') {
       s.states.forEach((o, i) => { o.visible = i === st; });
@@ -1239,6 +1291,7 @@ export class Palisade {
   }
 
   update(dt: number, night: boolean, time: number): void {
+    if (this.overlayDirty) this.rebuildOverlay();
     for (const s of this.sections) {
       if (s.shake > 0) {
         s.shake = Math.max(0, s.shake - dt * 3);
@@ -1315,6 +1368,11 @@ export class Palisade {
       s.root.traverse((c) => { if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).geometry.dispose(); });
     }
     for (const e of this.extras) this.scene.remove(e);
+    for (const m of this.overlayMeshes) {
+      this.scene.remove(m);
+      m.geometry.dispose();
+    }
+    this.overlayMeshes = [];
   }
 
   hpList(): number[] {

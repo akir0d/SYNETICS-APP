@@ -11,7 +11,7 @@ import { isLook, lookMat } from './kit';
  * divise la memoire du decor fusionne. Avec `colors`, garde (ou cree en blanc) l'attribut
  * de couleur de sommet.
  */
-function strip(m: THREE.Mesh, colors: boolean): THREE.BufferGeometry {
+function strip(m: THREE.Mesh, colors: boolean, uv = false): THREE.BufferGeometry {
   const g = m.geometry.clone();
   if (!g.index) {
     const n = g.attributes.position!.count;
@@ -20,8 +20,10 @@ function strip(m: THREE.Mesh, colors: boolean): THREE.BufferGeometry {
     g.setIndex(idx);
   }
   for (const name of Object.keys(g.attributes)) {
-    if (name !== 'position' && name !== 'normal' && !(colors && name === 'color')) g.deleteAttribute(name);
+    if (name !== 'position' && name !== 'normal' && !(colors && name === 'color') && !(uv && name === 'uv')) g.deleteAttribute(name);
   }
+  // Un materiau texture garde ses coordonnees (sinon la texture se perd a la fusion).
+  if (uv && !g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position!.count * 2), 2));
   if (!g.getAttribute('normal')) g.computeVertexNormals();
   const col = g.getAttribute('color');
   if (colors && (!col || col.itemSize !== 3)) {
@@ -37,6 +39,11 @@ colorMat.userData.shared = true;
 // Pendant pour le sol (taches de terre, routes) : couleurs de sommets, sans ombrage d'ambiance.
 const groundColorMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 groundColorMat.userData.shared = true;
+// Comme le materiau des taches de sol (world.ts) : le sol fusionne passe toujours devant le
+// sol de base texture (pas de scintillement, meme avec une profondeur peu precise).
+groundColorMat.polygonOffset = true;
+groundColorMat.polygonOffsetFactor = -1;
+groundColorMat.polygonOffsetUnits = -2;
 
 /** Petit hachage reproductible d'une position : la meme piece a toujours la meme nuance. */
 function hash3(x: number, y: number, z: number): number {
@@ -120,7 +127,7 @@ export function bakeStatic(scene: THREE.Scene, keep: Set<THREE.Object3D>): numbe
         } else {
           // Un materiau a couleurs de sommets garde ses couleurs.
           target = material;
-          g = strip(m, !!(material as THREE.MeshLambertMaterial).vertexColors);
+          g = strip(m, !!(material as THREE.MeshLambertMaterial).vertexColors, !!(material as THREE.MeshLambertMaterial).map);
           g.applyMatrix4(m.matrixWorld);
           key = `${material.uuid}|${m.castShadow}|${m.receiveShadow}|${tile}`;
         }

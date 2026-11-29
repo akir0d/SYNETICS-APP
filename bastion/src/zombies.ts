@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { fusedMesh, onFront, oval } from './humans';
 import { C, blob, box, glow, group, lathe, lookMat, mixHex, plank, sphere, type Profile } from './kit';
-import { CAMP, insideCamp } from './layout';
+import { CAMP, SPAWNS, inBlock, insideCamp, offLimits } from './layout';
 import type { Palisade, Section } from './palisade';
 import { route, type Region } from './nav';
 import { collide, type Circle, type Segment } from './physics';
@@ -259,7 +259,7 @@ export class Horde {
    * marge, et ce que main.ts ajoute, comme la ferme fortifiee). Ils doivent passer la palissade.
    */
   noSpawn: (x: number, z: number) => boolean = (x, z) =>
-    x > CAMP.minX - 4 && x < CAMP.maxX + 4 && z > CAMP.minZ - 4 && z < CAMP.maxZ + 4;
+    (x > CAMP.minX - 4 && x < CAMP.maxX + 4 && z > CAMP.minZ - 4 && z < CAMP.maxZ + 4) || inBlock(x, z, 0.6) || offLimits(x, z);
 
   private spawn(z: Zombie, player: THREE.Vector3): void {
     const p = z.root.position;
@@ -268,7 +268,14 @@ export class Horde {
       p.z = Math.max(-52, Math.min(52, p.z));
     };
     const around = () => {
-      if (insideCamp(player.x, player.z)) {
+      if (SPAWNS.length && insideCamp(player.x, player.z)) {
+        // Ville : ils sortent de leurs bouches (rampe, autoroute, rues, egouts, metro).
+        let roll = Math.random() * SPAWNS.reduce((a, b) => a + b.w, 0);
+        const zone = SPAWNS.find((b) => (roll -= b.w) < 0) ?? SPAWNS[0]!;
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * zone.r;
+        p.set(zone.x + Math.cos(a) * d, 0, zone.z + Math.sin(a) * d);
+      } else if (insideCamp(player.x, player.z)) {
         // Ils sortent de terre tout autour du camp : surtout cote route, puis de la foret, puis des flancs.
         const roll = Math.random();
         if (roll < 0.45) p.set((Math.random() - 0.5) * 50, 0, 23 + Math.random() * 5);
@@ -286,7 +293,10 @@ export class Horde {
     let tries = 0;
     do around(); while (this.noSpawn(p.x, p.z) && ++tries < 12);
     if (this.noSpawn(p.x, p.z)) {
-      p.set((Math.random() - 0.5) * 50, 0, 24 + Math.random() * 4);
+      if (SPAWNS.length) {
+        const zone = SPAWNS[Math.floor(Math.random() * SPAWNS.length)]!;
+        p.set(zone.x, 0, zone.z);
+      } else p.set((Math.random() - 0.5) * 50, 0, 24 + Math.random() * 4);
       clamp();
     }
     z.brute = this.brutes > 0 && this.toSpawn <= this.brutes + Math.floor(Math.random() * 3);

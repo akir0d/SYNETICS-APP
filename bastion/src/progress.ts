@@ -208,7 +208,7 @@ export interface OfflineReport {
 
 /** Nouvelle cle : la vallee est un nouveau niveau, l'ancienne partie du camp n'est pas reprise. */
 /** Une sauvegarde par carte (la vallee garde sa cle d'origine). */
-const KEY = LEVEL === 'ville' ? 'dernier-bastion.ville.v1' : 'dernier-bastion.vallee.v1';
+const KEY = LEVEL === 'ville' ? 'dernier-bastion.ville.v2' : 'dernier-bastion.vallee.v1';
 /** Le profil partage entre les cartes : gemmes, tenues, armes et leurs niveaux, son. */
 const PROFILE = 'dernier-bastion.profil.v1';
 type Profile = Pick<Save, 'gems' | 'outfits' | 'outfit' | 'weapons' | 'weapon' | 'wlv' | 'muted'>;

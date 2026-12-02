@@ -35,7 +35,9 @@ const corridors = [
   { n: 'trouee du quai', x0: -3.6, x1: 7.6, z0: 20.8, z1: 26.6 },
 ];
 
-const solidsOf = (o) => (o.solids ?? []).map(([dx, dz, r]) => ({ x: o.x + dx, z: o.z + dz, r, o }));
+// Les emprises tournent avec l'objet (ry, convention three : x' = dx cos + dz sin, z' = -dx sin + dz cos).
+const rot = (o, dx, dz) => { const ry = o.ry ?? 0; return [dx * Math.cos(ry) + dz * Math.sin(ry), -dx * Math.sin(ry) + dz * Math.cos(ry)]; };
+const solidsOf = (o) => (o.solids ?? []).map(([dx, dz, r]) => { const [a, b] = rot(o, dx, dz); return { x: o.x + a, z: o.z + b, r, o }; });
 const boxOf = (o) => (o.box ? { x0: o.x - o.box[0] / 2, x1: o.x + o.box[0] / 2, z0: o.z - o.box[1] / 2, z1: o.z + o.box[1] / 2, o } : null);
 const circBoxDist = (c, b) => {
   const dx = Math.max(b.x0 - c.x, 0, c.x - b.x1);
@@ -125,6 +127,16 @@ for (const o of live) {
     if (o.x > b.x0 - 0.2 && o.x < b.x1 + 0.2 && o.z > b.z0 - 0.2 && o.z < b.z1 + 0.2) P(`dans un bloc de navigation : ${o.id}`);
   }
 }
+// 6b. le magasin du supermarche : boite fermee, hors navigation (rien d'interactif dedans)
+const store = live.find((o) => o.store);
+if (store) {
+  const sb = boxOf(store);
+  for (const o of live) {
+    if (o === store || o.id.startsWith('decor:')) continue;
+    const pts = [[o.x, o.z], ...(Array.isArray(o.stand) ? [o.stand] : []), ...(Array.isArray(o.jamStand) ? [o.jamStand] : [])];
+    for (const [x, z] of pts) if (circBoxDist({ x, z, r: 0 }, sb) < 0.6) P(`dans le magasin ferme : ${o.id}`);
+  }
+}
 // 7. regions
 const inside = (o, b) => o.x > b.x0 && o.x < b.x1 && o.z > b.z0 && o.z < b.z1;
 for (const o of live) {
@@ -168,6 +180,68 @@ for (const o of live) {
 }
 // 9. hauteur au sud du camp (R3) : rien de haut entre z 11 et 14, x -19..19
 for (const o of live) if ((o.h ?? 0) > 1.6 && o.z > 11 && o.z < 14.5 && Math.abs(o.x) < 20) P(`trop haut au sud du camp : ${o.id}`);
+
+// 10. places debout des noeuds et des bouchons : libres, hors des blocs (0,6 m), a portee
+const RAD = { wreck: 2.7, tank: 2.0, pole: 2.4, pallet: 2.2, shelf: 1.8, rubble: 2.4 };
+const inBlockPt = (x, z, m) => BLOCKS.some((b) => x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m);
+for (const o of live) {
+  for (const [key, reach] of [['stand', RAD[o.node]], ['jamStand', 3.2]]) {
+    const s = o[key];
+    if (!Array.isArray(s)) continue;
+    const [x, z] = s;
+    if (inBlockPt(x, z, 0.6)) P(`place debout dans/au bord d'un bloc : ${o.id} (${x}, ${z})`);
+    for (const c of solids) if (Math.hypot(x - c.x, z - c.z) - c.r < 0.45) P(`place debout sur un obstacle : ${o.id} dans ${c.o.id}`);
+    if (Math.hypot(x - o.x, z - o.z) > reach - 0.2) P(`place debout hors de portee : ${o.id} (${Math.hypot(x - o.x, z - o.z).toFixed(2)} > ${reach} - 0.2)`);
+  }
+  // Toute cible (zone, chantier, fleche, place) hors des blocs de 0,6 m
+  if (!o.inBlock && zoneR(o) > 0 && !o.id.startsWith('mouth:') && inBlockPt(o.x, o.z, 0.6)) P(`cible au bord d'un bloc : ${o.id}`);
+}
+// 11. bouches de la horde : a 0,6 m au moins des murs (enclos, blocs, magasin) et des obstacles
+const wallsOf = (b) => [[b.x0, b.z0, b.x1, b.z0], [b.x0, b.z1, b.x1, b.z1], [b.x0, b.z0, b.x0, b.z1], [b.x1, b.z0, b.x1, b.z1]];
+const segD = (x, z, [x1, z1, x2, z2]) => { const dx = x2 - x1, dz = z2 - z1; const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - x1 - t * dx, z - z1 - t * dz); };
+const wallBoxes = [...CAMP_SIZES.map(([x0, x1]) => ({ x0, x1, z0: CAMP_Z[0], z1: CAMP_Z[1] })), { x0: FARM.minX, x1: FARM.maxX, z0: FARM.minZ, z1: FARM.maxZ }, { x0: STATION.minX, x1: STATION.maxX, z0: STATION.minZ, z1: STATION.maxZ }, ...BLOCKS, ...(store ? [boxOf(store)] : [])];
+for (const m of live.filter((o) => o.id.startsWith('mouth:'))) {
+  const r = m.zone ?? 0.5;
+  for (const b of wallBoxes) for (const w of wallsOf(b)) if (segD(m.x, m.z, w) < 0.6) P(`bouche contre un mur : ${m.id} (${segD(m.x, m.z, w).toFixed(2)})`);
+  if (inBlockPt(m.x, m.z, 0)) P(`bouche dans un bloc : ${m.id}`);
+  for (const c of solids) if (Math.hypot(m.x - c.x, m.z - c.z) - c.r < 0.6) P(`bouche sur un obstacle : ${m.id} / ${c.o.id}`);
+}
+// 12. reparation de la cloture : chaque troncon garde une place libre (0,9 a 1,7 m du mur vers
+// l'interieur, en glissant de +-1 m le long du mur), a chaque taille du camp.
+const LV_OF = (id) => (/^(armory|house1|house2|pad:armory|pad:house1|pad:house2|huntRest)/.test(id) ? 2 : /^(infirmary|house3|house4|tower[NS][EW]|pad:infirmary|pad:house3|pad:house4|pad:tower[NS])/.test(id) ? 3 : /^(house5|house6|pad:house5|pad:house6)/.test(id) ? 4 : 1);
+for (const [lv, [minX, maxX]] of [[1, CAMP_SIZES[0]], [2, CAMP_SIZES[1]], [3, CAMP_SIZES[2]], [4, CAMP_SIZES[2]]]) {
+  const minZ = CAMP_Z[0], maxZ = CAMP_Z[1], s0 = -12.3, s1 = -4.9;
+  const runs = [[minX, minZ, -GATE, minZ], [GATE, minZ, maxX, minZ], [maxX, minZ, maxX, maxZ]];
+  let x = maxX;
+  for (const [c0, c1] of [[-GATE, GATE], [s0, s1]].sort((a, b) => b[1] - a[1])) { if (x > c1 + 0.01) runs.push([x, maxZ, c1, maxZ]); x = Math.min(x, c0); }
+  if (x > minX) runs.push([x, maxZ, minX, maxZ]);
+  runs.push([minX, maxZ, minX, minZ]);
+  const sol = solids.filter((c) => LV_OF(c.o.id) <= lv && !c.o.late);
+  const bx = bxs.filter((b) => LV_OF(b.o.id) <= lv);
+  for (const [x1, z1, x2, z2] of runs) {
+    const len = Math.hypot(x2 - x1, z2 - z1); const k = Math.max(1, Math.round(len / 2.6));
+    for (let i = 0; i < k; i++) {
+      const ax = x1 + (x2 - x1) * i / k, az = z1 + (z2 - z1) * i / k, bx2 = x1 + (x2 - x1) * (i + 1) / k, bz2 = z1 + (z2 - z1) * (i + 1) / k;
+      const fx = (ax + bx2) / 2, fz = (az + bz2) / 2, ang = Math.atan2(bz2 - az, bx2 - ax);
+      if (Math.abs(fx - minX) < 0.01 && Math.abs(fz) < 2.75) continue; // porte ouest
+      // Regle du jeu : on repare a moins de 1,7 m du troncon, d'un cote ou de l'autre. La place
+      // de la ville (repairStand) : cote interieur, de 0,9 a 1,5 m du troncon, le long du troncon
+      // et jusqu'a 0,8 m au-dela de ses bouts ; libre = 0,45 m des obstacles.
+      const nx = -Math.sin(ang), nz = Math.cos(ang), tx = Math.cos(ang), tz = Math.sin(ang);
+      const half = Math.hypot(bx2 - ax, bz2 - az) / 2;
+      let ok = false;
+      for (const d of [1.2, 0.9, 1.5]) for (let t = 0; t <= half + 0.8 && !ok; t += 0.2) for (const sg of [1, -1]) {
+        const px = fx + nx * d + tx * t * sg, pz = fz + nz * d + tz * t * sg;
+        const along = Math.max(0, Math.abs(t) - half);
+        if (Math.hypot(along, d) > 1.5) continue;
+        if (sol.some((c) => Math.hypot(px - c.x, pz - c.z) - c.r < 0.45)) continue;
+        if (bx.some((b) => circBoxDist({ x: px, z: pz, r: 0 }, b) < 0.45)) continue;
+        ok = true;
+      }
+      if (!ok) P(`troncon sans place de reparation (niv. ${lv}) : (${fx.toFixed(1)}, ${fz.toFixed(1)})`);
+    }
+  }
+}
 
 console.log(`${live.length} objets, ${solids.length} cercles, ${bxs.length} bacs, ${nodes.length} noeuds`);
 for (const w of warn) console.log('  (info)', w);

@@ -48,8 +48,10 @@ add('crewHome', null, -11.8, -5.8, { stand: 0.45, reg: 'camp' });
 // Centre-ouest : l'atelier de grillage (conteneur), fil a l'ouest, grillage a l'est (= sa zone de chantier).
 add('sawmill', 'sawmill', -8.0, -3.3, { solids: [[-0.9, 0, 1.0], [0.9, 0, 1.0]], reg: 'camp' });
 add('sawIn', 'sawIn', -11.4, -3.0, { zone: 1.35, reg: 'camp' });
-add('sawOut', 'sawOut', -4.6, -3.0, { zone: 1.35, reg: 'camp', okWith: ['pad:sawmill'] });
-add('pad:sawmill', 'padSawmill', -4.6, -3.0, { pad: true, reg: 'camp', okWith: ['sawOut'] });
+add('sawOut', 'sawOut', -4.6, -3.0, { zone: 1.35, reg: 'camp' });
+// Zone de service (chantier, fleche d'amelioration, reparation) : a 2,4 m au moins de toute pile.
+add('pad:sawmill', 'padSawmill', -8.0, -0.9, { pad: true, reg: 'camp', same: ['up:sawmill'] });
+add('up:sawmill', null, -8.0, -0.9, { up: true, reg: 'camp', same: ['pad:sawmill'] });
 // Nord-est : le mirador de la porte nord, le mess (PC sous filet, brasero), le groupe electrogene.
 add('tower', 'tower', 4.2, -9.7, { solids: [[0, 0, 1.3]], reg: 'camp', pocket: true });
 add('pad:tower', 'padTower', 4.4, -6.4, { pad: true, reg: 'camp' });
@@ -57,15 +59,18 @@ add('campfire', 'campfire', 8.6, -7.4, { solids: [[0, 0, 1.1]], reg: 'camp' });
 for (const [k, ox, oz] of [['farmer', -1.6, -1.4], ['lumber', 1.6, -1.4], ['scav', -1.7, 1.9], ['fisher', 1.8, 2.0], ['porter', 0, -2.1], ['cashier', 0, 2.4]]) {
   add(`rest:${k}`, null, 8.6 + ox, -7.4 + oz, { stand: 0.45, reg: 'camp' });
 }
+add('merc:rest', null, 6.0, -7.6, { stand: 0.45, reg: 'camp' });
 add('power', null, 11.9, -9.5, { solids: [[0, 0, 0.9]], reg: 'camp', pocket: true });
 add('tank', null, 11.6, -6.6, { zone: 1.35, reg: 'camp', okWith: ['pad:power'] });
 add('pad:power', null, 11.6, -6.6, { pad: true, reg: 'camp', okWith: ['tank'] });
+add('up:power', null, 10.3, -9.8, { up: true, reg: 'camp' });
 // Centre-est : la cantine (conteneur cuisine) : vivres a l'ouest, eau a l'est, rations devant (= sa zone de chantier).
 add('kitchen', 'kitchen', 8.4, -3.2, { solids: [[-0.7, 0, 0.9], [0.7, 0, 0.9]], reg: 'camp' });
 add('kitchenIn', 'kitchenIn', 5.6, -3.2, { zone: 1.35, reg: 'camp' });
 add('waterIn', 'kitchenIn', 11.2, -3.2, { zone: 1.35, reg: 'camp' });
-add('kitchenOut', 'kitchenOut', 8.4, -0.6, { zone: 1.35, reg: 'camp', okWith: ['pad:kitchen'] });
-add('pad:kitchen', 'padKitchen', 8.4, -0.6, { pad: true, reg: 'camp', okWith: ['kitchenOut'] });
+add('kitchenOut', 'kitchenOut', 8.4, -0.6, { zone: 1.35, reg: 'camp' });
+add('pad:kitchen', 'padKitchen', 6.2, 1.1, { pad: true, reg: 'camp', same: ['up:kitchen'] });
+add('up:kitchen', null, 6.2, 1.1, { up: true, reg: 'camp', same: ['pad:kitchen'] });
 // Le potager : 2 x 2 bacs au sud-est
 const BW = 2.8, BD = 2.0;
 add('bed1', 'bed', 4.2, 8.8, { box: [BW, BD], reg: 'camp' });
@@ -77,7 +82,7 @@ add('pad:bed3', 'padBed', 7.1, 8.8, { pad: true, reg: 'camp' });
 add('pad:bed4', 'padBed', 10.0, 1.9, { pad: true, reg: 'camp' });
 add('up:bed1', 'padBed', 4.2, 6.4, { up: true, reg: 'camp' });
 // Sud-ouest : le comptoir du troc dans le mur sud, la caisse, l'etabli, le depot
-add('stall', 'stall', -8.6, 11, { reg: 'wall' });
+add('stall', 'stall', -8.6, 11, { reg: 'wall', vol: [-12.3, -4.9, 10.2] });
 add('shelf', 'shelf', -8.6, 9.0, { zone: 1.6, reg: 'camp' });
 add('cash', 'cash', -4.4, 7.9, { solids: [[0, 0, 0.6]], zone: 1.4, reg: 'camp', okWith: ['cashSpot'] });
 add('cashSpot', null, -5.6, 7.5, { stand: 0.45, reg: 'camp', okWith: ['cash'] });
@@ -140,40 +145,49 @@ add('pad:family', null, -0.8, 15.0, { pad: true, reg: 'out' });
 add('caravan', 'caravan', -20.6, 16.8, { solids: [[0, 0, 1.0]], reg: 'out', h: 2 });
 add('caravanZone', 'caravan', -18.2, 16.0, { zone: 1.5, reg: 'out' });
 // Poteaux tombes (fil de fer) : le centre est le touret / la traverse
-add('pole1', null, -14.8, 14.8, { zone: 0.5, reg: 'out' });
-add('pole2', null, 21.0, 12.2, { zone: 0.5, reg: 'out' });
-add('pole3', null, -17.6, -15.6, { zone: 0.5, reg: 'out' });
-add('pole4', null, 13.8, -16.2, { zone: 0.5, reg: 'out' });
-add('pole5', null, -1.8, -26.6, { zone: 0.5, reg: 'out' });
-add('pole6', null, 2.2, -40.0, { zone: 0.5, reg: 'out' });
+add('pole1', null, -14.8, 14.8, { zone: 0.5, reg: 'out', node: 'pole', stand: [-14.8, 14.8] });
+add('pole2', null, 21.0, 12.2, { zone: 0.5, reg: 'out', node: 'pole', stand: [21.0, 12.2] });
+add('pole3', null, -17.6, -15.6, { zone: 0.5, reg: 'out', node: 'pole', stand: [-17.6, -15.6] });
+add('pole4', null, 13.8, -16.2, { zone: 0.5, reg: 'out', node: 'pole', stand: [13.8, -16.2] });
+add('pole5', null, -1.8, -26.6, { zone: 0.5, reg: 'out', node: 'pole', stand: [-1.8, -26.6] });
+add('pole6', null, 2.2, -40.0, { zone: 0.5, reg: 'out', node: 'pole', stand: [2.2, -40.0] });
+// Poteaux ajoutes (revue) : le fil de fer ne doit pas manquer avant la Rue Haute.
+add('pole7', null, -3.4, 16.4, { zone: 0.5, reg: 'out', node: 'pole', stand: [-3.4, 16.4] });
+add('pole8', null, -3.0, 27.6, { zone: 0.5, reg: 'quay', node: 'pole', stand: [-3.0, 27.6] });
+add('pole9', null, -21.0, 10.0, { zone: 0.5, reg: 'out', node: 'pole', stand: [-21.0, 10.0] });
 // Epaves contre la glissiere (dans le bloc du bouchon : on les demonte depuis le couloir)
 const car = [[-1.1, 0, 0.95], [1.1, 0, 0.95]];
-add('wreck1', 'scrap', -6.8, 21.4, { solids: car, reg: 'out', inBlock: true });
-add('wreck2', 'scrap', -23.4, 21.4, { solids: car, reg: 'out', inBlock: true });
-add('wreck3', 'scrap', -37.6, 21.6, { solids: car, reg: 'out', inBlock: true });
-add('wreck4', 'scrap', 15.2, 21.4, { solids: car, reg: 'out', inBlock: true });
-add('wreck5', 'scrap', 40.6, 22.6, { solids: car, reg: 'station' });
-add('wreck6', 'scrap', 44.8, 17.6, { solids: car, reg: 'station' });
+add('wreck1', 'scrap', -6.8, 21.4, { solids: car, ry: Math.PI, reg: 'out', inBlock: true, node: 'wreck', stand: [-6.8, 19.9] });
+add('wreck2', 'scrap', -22.2, 21.4, { solids: car, ry: Math.PI, reg: 'out', inBlock: true, node: 'wreck', stand: [-22.2, 19.9] });
+add('wreck3', 'scrap', -37.6, 21.6, { solids: car, ry: Math.PI, reg: 'out', inBlock: true, node: 'wreck', stand: [-37.6, 19.9] });
+add('wreck4', 'scrap', 15.2, 21.4, { solids: car, ry: Math.PI, reg: 'out', inBlock: true, node: 'wreck', stand: [15.2, 19.9] });
+add('wreck5', 'scrap', 40.6, 22.6, { solids: car, ry: 0.4, reg: 'station', node: 'wreck', stand: [39.9, 21.4] });
+add('wreck6', 'scrap', 44.8, 17.6, { solids: car, ry: 1.2, reg: 'station', node: 'wreck', stand: [43.6, 17.1] });
 // Reservoirs (siphon)
-add('tank1', 'pump', -16.6, 21.4, { solids: [[0, 0, 0.8]], reg: 'out', inBlock: true });
-add('tank2', 'pump', 10.6, 21.4, { solids: [[0, 0, 0.8]], reg: 'out', inBlock: true });
-add('tank3', 'pump', -44.4, 21.4, { solids: [[0, 0, 0.8]], reg: 'out', inBlock: true });
-add('tank4', 'pump', 35.6, 21.6, { solids: [[0, 0, 0.8]], reg: 'station' });
+add('tank1', 'pump', -16.6, 21.4, { solids: [[0, 0, 0.8]], reg: 'out', inBlock: true, node: 'tank', stand: [-16.6, 19.9] });
+add('tank2', 'pump', 10.6, 21.4, { solids: [[0, 0, 0.8]], reg: 'out', inBlock: true, node: 'tank', stand: [10.6, 19.9] });
+add('tank3', 'pump', -44.4, 21.4, { solids: [[0, 0, 0.8]], reg: 'out', inBlock: true, node: 'tank', stand: [-44.4, 19.9] });
+add('tank4', 'pump', 35.6, 21.6, { solids: [[0, 0, 0.8]], reg: 'station', node: 'tank', stand: [34.2, 21.2] });
 // Palettes (planches)
-add('pallet1', null, -17.6, 12.8, { solids: [[0, 0, 0.9]], reg: 'out' });
-add('pallet2', null, 31.0, 2.4, { solids: [[0, 0, 0.9]], reg: 'out' });
-add('pallet3', null, 47.4, 28.6, { solids: [[0, 0, 0.9]], reg: 'station' });
-add('pallet4', null, 12.6, -33.0, { solids: [[0, 0, 0.9]], reg: 'out' });
+add('pallet1', null, -17.6, 12.8, { solids: [[0, 0, 0.9]], reg: 'out', node: 'pallet', stand: [-16, 13] });
+add('pallet2', null, 31.0, 2.4, { solids: [[0, 0, 0.9]], reg: 'out', node: 'pallet', stand: [29.5, 3] });
+add('pallet3', null, 47.4, 28.6, { solids: [[0, 0, 0.9]], reg: 'station', node: 'pallet', stand: [45.9, 28] });
+add('pallet4', null, 12.6, -33.0, { solids: [[0, 0, 0.9]], reg: 'out', node: 'pallet', stand: [12.2, -31.5] });
+add('pallet5', null, -26.0, 14.0, { solids: [[0, 0, 0.9]], reg: 'out', node: 'pallet', stand: [-24.4, 14] });
 // Bouchons (epaves uniques a degager)
-add('jam:north', null, 0, -12.6, { solids: [[-1.4, 0, 1.15], [1.4, 0, 1.15]], reg: 'out' });
+add('jam:north', null, 0, -12.6, { solids: [[-1.4, 0, 1.15], [1.4, 0, 1.15]], reg: 'out', jamStand: [0, -9.6] });
 add('jam:north:towed', null, 9.6, -13.6, { solids: [[-1.4, 0, 1.15], [1.4, 0, 1.15]], reg: 'out' });
-add('jam:hospital1', null, -46.4, 13.0, { solids: car, reg: 'out' });
-add('jam:hospital2', null, -41.8, 13.2, { solids: car, reg: 'out' });
-add('jam:hospital3', null, -44.0, 15.8, { solids: car, reg: 'out' });
-add('jam:market1', null, 21.0, 16.2, { solids: [[0, 0, 1.0]], reg: 'out' });
-add('jam:market2', null, 22.6, 17.8, { solids: [[0, 0, 1.0]], reg: 'out' });
-add('jam:market3', null, 21.2, 19.6, { solids: [[0, 0, 1.0]], reg: 'out' });
-add('jam:market4', null, 22.8, 21.6, { solids: [[0, 0, 1.0]], reg: 'out', inBlock: true });
+add('jam:hospital1', null, -46.4, 13.0, { solids: car, ry: 0.25, reg: 'out', jamStand: [-45.9, 14.3] });
+add('jam:hospital2', null, -41.8, 13.2, { solids: car, ry: -0.2, reg: 'out', jamStand: [-41.8, 14.7] });
+add('jam:hospital3', null, -44.0, 15.8, { solids: car, ry: 1.4, reg: 'out', okWith: ['jam:hospital2'], jamStand: [-42.7, 16] });
+add('jam:market1', null, 21.0, 16.2, { solids: [[0, 0, 1.0]], reg: 'out', jamStand: [19.6, 15.1] });
+add('jam:market2', null, 22.6, 17.8, { solids: [[0, 0, 1.0]], reg: 'out', jamStand: [20.4, 17.8] });
+add('jam:market3', null, 21.2, 19.6, { solids: [[0, 0, 1.0]], reg: 'out', jamStand: [19.6, 19.2] });
+add('jam:market4', null, 22.8, 21.6, { solids: [[0, 0, 1.0]], reg: 'out', inBlock: true, jamStand: [22.8, 20.0] });
+// Places de remorquage (dans les blocs du bouchon) et le bus brule de 0.22 (decor garde)
+for (const [i, x, z, ry] of [[1, -48.6, 24.0, 0.1], [2, -43.2, 24.2, -0.1], [3, -38.2, 25.4, 0.05]]) add(`tow:hospital${i}`, null, x, z, { solids: car, ry, reg: 'out', inBlock: true, late: true });
+for (const [i, x, z] of [[1, 18.0, 23.8], [2, 14.0, 24.0], [3, 20.4, 25.4], [4, 11.0, 23.6]]) add(`tow:market${i}`, null, x, z, { solids: [[0, 0, 1.0]], reg: 'out', inBlock: true, late: true });
+add('decor:burntBus', null, -30, 22.8, { solids: [[-4, 0, 1.25], [-2, 0, 1.25], [0, 0, 1.25], [2, 0, 1.25], [4, 0, 1.25]], ry: 0.04, reg: 'out', inBlock: true });
 
 // ---- la Rue Haute : camion-radio, checkpoint, portes a rideau
 add('radio', 'radio', -11.4, -16.4, { solids: [[-1.2, 0, 1.1], [1.2, 0, 1.1]], reg: 'out', h: 3 });
@@ -194,7 +208,7 @@ add('loot:hosp', 'cache', -39.6, -7.2, { zone: 1.3, reg: 'farm' });
 add('helipad', null, -30.6, -6.0, { reg: 'farm' });
 add('windsock', null, -26.2, -9.6, { solids: [[0, 0, 0.25]], reg: 'farm' });
 add('pad:helipad', null, -30.6, -1.4, { pad: true, reg: 'farm' });
-add('pad:seal:er', null, -35.4, -9.2, { pad: true, reg: 'farm' });
+add('pad:seal:er', null, -35.4, -7.6, { pad: true, reg: 'farm' });
 const GW = 4.4, GD = 3.0;
 add('field1', 'field', -37.8, 4.0, { box: [GW, GD], reg: 'farm' });
 add('field2', 'field', -32.4, 4.0, { box: [GW, GD], reg: 'farm' });
@@ -212,7 +226,7 @@ add('farmWallPad', 'farmWallPad', -35.6, 13.6, { pad: true, reg: 'out' });
 add('farmPost', null, -34.0, -1.2, { stand: 0.45, reg: 'farm' });
 
 // ---- le canal (quai z 26.6..29.2)
-add('dock', 'dock', -9.4, 29.2, { reg: 'quay' });
+add('dock', 'dock', -9.4, 29.2, { reg: 'quay', vol: [-10.6, -8.2, 28.4] });
 add('fishSpot', 'fishSpot', -9.4, 30.5, { stand: 0.45, reg: 'quay' });
 add('pad:dock', 'padDock', -9.4, 27.4, { pad: true, reg: 'quay' });
 add('pad:seal:quay', null, -14.8, 27.6, { pad: true, reg: 'quay' });
@@ -220,11 +234,11 @@ add('pad:seal:quay', null, -14.8, 27.6, { pad: true, reg: 'quay' });
 // ---- l'echangeur, le depot, l'immeuble effondre
 add('quarryShed', 'quarryShed', 34.0, -15.8, { solids: [[0, 0, 1.3]], reg: 'out', h: 3 });
 add('pad:quarry', 'padQuarry', 31.6, -12.6, { pad: true, reg: 'out' });
-add('rubble1', 'rock', 38.4, -20.2, { solids: [[0, 0, 1.3]], reg: 'out' });
-add('rubble2', 'rock', 44.4, -21.6, { solids: [[0, 0, 1.3]], reg: 'out' });
-add('rubble3', 'rock', 40.0, -27.4, { solids: [[0, 0, 1.3]], reg: 'out' });
-add('rubble4', 'rock', 46.4, -30.6, { solids: [[0, 0, 1.3]], reg: 'out' });
-add('rubble5', 'rock', 37.0, -33.6, { solids: [[0, 0, 1.3]], reg: 'out' });
+add('rubble1', 'rock', 38.4, -20.2, { solids: [[0, 0, 1.3]], reg: 'out', node: 'rubble', stand: [36.8, -19] });
+add('rubble2', 'rock', 44.4, -21.6, { solids: [[0, 0, 1.3]], reg: 'out', node: 'rubble', stand: [42.8, -20.4] });
+add('rubble3', 'rock', 40.0, -27.4, { solids: [[0, 0, 1.3]], reg: 'out', node: 'rubble', stand: [38.4, -26.2] });
+add('rubble4', 'rock', 46.4, -30.6, { solids: [[0, 0, 1.3]], reg: 'out', node: 'rubble', stand: [44.8, -29.4] });
+add('rubble5', 'rock', 37.0, -33.6, { solids: [[0, 0, 1.3]], reg: 'out', node: 'rubble', stand: [35.8, -32] });
 add('brickworks', 'brickworks', 37.6, -4.6, { solids: [[-1.0, 0, 1.1], [1.0, 0, 1.1], [0, -2.2, 0.9]], reg: 'out', h: 5 });
 add('brickIn', 'brickIn', 34.8, -1.4, { zone: 1.35, reg: 'out' });
 add('brickOut', 'brickOut', 40.4, -1.4, { zone: 1.35, reg: 'out' });
@@ -236,9 +250,12 @@ add('pump1', 'pump', 31.0, 8.4, { solids: [[0, 0, 0.55]], reg: 'station' });
 add('pump2', 'pump', 34.4, 8.4, { solids: [[0, 0, 0.55]], reg: 'station' });
 add('canopyPostW', 'canopy', 29.7, 8.4, { solids: [[0, 0, 0.35]], reg: 'station' });
 add('canopyPostE', 'canopy', 35.7, 8.4, { solids: [[0, 0, 0.35]], reg: 'station' });
-add('shelf1', null, 41.4, 9.0, { solids: [[-0.6, 0, 0.45], [0.6, 0, 0.45]], reg: 'station' });
-add('shelf2', null, 47.0, 9.0, { solids: [[-0.6, 0, 0.45], [0.6, 0, 0.45]], reg: 'station' });
-add('shelf3', null, 44.0, 7.0, { solids: [[-0.6, 0, 0.45], [0.6, 0, 0.45]], reg: 'station' });
+// Rayons renverses, traines sur le parvis (le magasin est une boite fermee, hors navigation).
+add('shelf1', null, 39.6, 14.4, { solids: [[-0.6, 0, 0.45], [0.6, 0, 0.45]], reg: 'station', node: 'shelf', stand: [38.5, 15.5] });
+add('shelf2', null, 42.6, 15.4, { solids: [[-0.6, 0, 0.45], [0.6, 0, 0.45]], reg: 'station', node: 'shelf', stand: [41.5, 16.5] });
+add('shelf3', null, 45.6, 14.4, { solids: [[-0.6, 0, 0.45], [0.6, 0, 0.45]], reg: 'station', node: 'shelf', stand: [44.5, 13.3] });
+// Le magasin (murs) : rien d'interactif ni de pose dedans.
+add('decor:storeBox', null, 44.5, 9.0, { box: [10, 7], reg: 'station', store: true });
 add('foundry', 'foundry', 29.2, 28.8, { solids: [[-0.9, 0, 1.1], [0.9, 0, 1.1]], reg: 'station', h: 4 });
 add('foundryIn', 'foundryIn', 26.4, 26.2, { zone: 1.35, reg: 'station' });
 add('foundryOut', 'foundryOut', 32.0, 26.2, { zone: 1.35, reg: 'station' });
@@ -272,7 +289,7 @@ add('anchor:bagsN', null, -4.0, -10.3, { solids: [[0, 0, 0.6]], reg: 'camp', poc
 add('anchor:bagsS', null, -3.4, 9.9, { solids: [[0, 0, 0.6]], reg: 'camp', pocket: true });
 add('anchor:toilets', null, 33.6, 4.0, { solids: [[-0.6, 0, 0.75], [0.6, 0, 0.75]], reg: 'out' });
 // ---- bouches de la horde (points d'apparition)
-for (const [id, x, z] of [['ramp', 26, -10.2], ['sewerW', -9.6, 16.6], ['sewerE', 9.6, 17.0], ['sewerFar', -30, 16.0], ['er', -36, -11.6], ['metro', -5.8, -36.0], ['quay', -18, 28.4], ['west', -50, 17.4]]) {
+for (const [id, x, z] of [['ramp', 26, -10.2], ['sewerW', -12.6, 16.8], ['sewerE', 9.6, 17.0], ['sewerFar', -30, 16.0], ['er', -36, -10.2], ['metro', -5.8, -36.0], ['quay', -18, 28.4], ['west', -50, 17.4]]) {
   add(`mouth:${id}`, null, x, z, { zone: 0.6, reg: 'any' });
 }
 export { O };

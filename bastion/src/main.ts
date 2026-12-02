@@ -45,10 +45,25 @@ import {
 } from './ruins';
 import { BIN_CAP, CoinDrops, Converter, Market, Reserve } from './stations';
 import { buildWorld, campGroundGeo } from './world';
-import { buildCityWorld } from './city/world';
+import { CITY_LOTS, buildCityWorld } from './city/world';
 import { updateCuts } from './city/cutaway';
 import { LEVEL, travelTo } from './level';
 import { Horde, type Structure, type Zombie } from './zombies';
+import { cityBedDeco, cityBuildings, cityDepotChest, cityExt, cityLook, cityReserveDeco, cityRuins, type CityAnchors } from './city/buildings';
+import { placeFoot, repairStand } from './city/geom';
+import { CP } from './city/plan';
+import { Pickup } from './city/pickup';
+import { cityCaravanCart } from './city/refugees';
+import type { Box as CityBox, Disc, P2 } from './city/types';
+import {
+  CITY_BLEVELS, CITY_CAMP_LEVELS, CITY_CORNER_COST, CITY_DONE, CITY_EXT, CITY_FARM_TOWER_COST, CITY_FARM_WALL, CITY_HOUSED, CITY_HOUSES,
+  CITY_HOUSE_TONE, CITY_HUNT_TEXT, CITY_MATERIALS, CITY_MILESTONES, CITY_NAMES, CITY_PORTABLE, CITY_REPAIR, CITY_RES_ORDER, CITY_ROLE,
+  CITY_STRUCT_HP, CITY_TEXT, CITY_WALLS, cityLootPick, cityObjectives, cityProducts, type CityObjCtx, type CityObjective,
+} from './content/city';
+import type { CityItem } from './city/types';
+
+/** Ville (chapitre 2) : tout ce qui differe de la vallee passe par ce drapeau ou une table par carte. */
+const CITY = LEVEL === 'ville';
 
 // ================================================================ rendu
 
@@ -135,20 +150,28 @@ boot('fusion du decor');
 bakeStatic(scene, world.keep);
 
 boot('cultures et foret');
+// Ville : bacs de chantier et serres (un maillage par aspect, cles de cache a part).
+if (CITY) Bed.decoFn = cityBedDeco;
 const beds = L.beds.map((b, i) => new Bed(scene, b.x, b.z, i < 2 ? 'carrot' : 'tomato'));
-/** Les champs de ble de la ferme : des « bacs » geants, recoltes de la meme facon. */
-const fields = L.fields.map((f) => new Bed(scene, f.x, f.z, 'wheat', FIELD_W, FIELD_D));
+/** Les champs de ble de la ferme : des « bacs » geants, recoltes de la meme facon. Ville : les serres a tomates. */
+const fields = L.fields.map((f) => new Bed(scene, f.x, f.z, CITY ? 'tomato' : 'wheat', FIELD_W, FIELD_D));
 beds.push(...fields);
 for (const b of beds) world.walls.push(...b.walls);
 const pumps = L.pumps.map((p) => new Pump(scene, p.x, p.z, world.solids));
 const rocks = L.rocks.map((p) => new StoneSource(scene, p.x, p.z, world.solids));
-const trees = plantForest(scene);
+const trees = CITY ? [] : plantForest(scene);
 for (const t of trees) world.solids.push(t.solid);
 const scraps = L.scrap.map((s) => new ScrapSource(scene, s.x, s.z, s.ry, s.kind, world.solids));
 
 boot('batiments');
 const tower = watchTower(scene);
-const B: Record<string, Building> = {
+/** Ville : ou se pose chaque installation (le plan), pour les modeles et les ruines de city/buildings. */
+const ANCHORS: CityAnchors = {
+  bench: L.bench, sawmill: L.sawmill, kitchen: L.kitchen, shelter: L.shelter, dock: L.dock, quarry: L.quarryShed, quarryShed: L.quarryShed,
+  foundry: L.foundry, stall: L.stall, brickworks: L.brickworks, radio: L.radio, tower: L.tower, mill: CP.helipad,
+  power: CP.generator, helipad: CP.helipad, windsock: CP.windsock,
+};
+const B: Record<string, Building> = CITY ? { ...cityBuildings(ANCHORS) } : {
   bench: workbench(), sawmill: sawmill(), kitchen: kitchen(), shelter: shelter(), mill: windmill(), dock: dock(),
   quarry: quarryShed(), foundry: foundry(),
   // L'etal (toujours la, encastre dans la palissade sud) : son aspect suit son niveau.
@@ -159,14 +182,23 @@ const B: Record<string, Building> = {
 };
 for (const b of Object.values(B)) scene.add(b.group);
 B.tower = tower;
-const bus = new Bus(scene);
+/** Ville : ton pick-up accidente (meme surface que le bus). */
+type Vehicle = Pick<Bus, 'root' | 'driving' | 'setStage' | 'update'>;
+const bus: Vehicle = CITY ? new Pickup(scene, { x: L.bus.x, z: L.bus.z, ry: 0 }, CP.foot.bus) : new Bus(scene);
 /** Le bus : ses collisions disparaissent quand il est parti en convoi (plus de mur invisible). */
-const busSolids = [{ x: L.bus.x - 2, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x + 2, z: L.bus.z, r: 1.4, off: false }];
+const busSolids: (Disc & { off?: boolean })[] = CITY ? (bus as Pickup).solids()
+  : [{ x: L.bus.x - 2, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x + 2, z: L.bus.z, r: 1.4, off: false }];
 world.solids.push(...busSolids);
 
+/** Ville : les cercles d'une emprise du plan (CP.foot) poses a l'ancre. */
+const footAt = (id: string, p: { x: number; z: number }, ry = 0): Disc[] => placeFoot(CP.foot[id] ?? [], p.x, p.z, ry);
 // Les ruines occupent deja la place des batiments : memes collisions avant et apres
 // restauration, et la zone de paiement est a cote. Personne n'est jamais deplace.
-const SOLIDS: Record<string, { x: number; z: number; r: number }[]> = {
+const SOLIDS: Record<string, { x: number; z: number; r: number }[]> = CITY ? {
+  bench: footAt('bench', L.bench), sawmill: footAt('sawmill', L.sawmill), kitchen: footAt('kitchen', L.kitchen), tower: footAt('tower', L.tower),
+  shelter: footAt('shelter', L.shelter), chest: footAt('chest', L.chest), foundry: footAt('foundry', L.foundry), quarry: footAt('quarry', L.quarryShed),
+  brickworks: footAt('brickworks', L.brickworks), radio: footAt('radio', L.radio), power: footAt('power', CP.generator), windsock: footAt('windsock', CP.windsock),
+} : {
   bench: [{ x: L.bench.x, z: L.bench.z - 0.6, r: 0.8 }, { x: L.bench.x, z: L.bench.z + 0.6, r: 0.8 }],
   sawmill: [{ x: L.sawmill.x - 0.9, z: L.sawmill.z, r: 1.0 }, { x: L.sawmill.x + 0.9, z: L.sawmill.z, r: 1.0 }],
   kitchen: [{ x: L.kitchen.x - 0.7, z: L.kitchen.z, r: 0.9 }, { x: L.kitchen.x + 0.7, z: L.kitchen.z, r: 0.9 }],
@@ -181,7 +213,13 @@ const SOLIDS: Record<string, { x: number; z: number; r: number }[]> = {
 };
 for (const list of Object.values(SOLIDS)) for (const s of list) world.solids.push({ ...s });
 boot('ruines');
-const RUINS: Record<string, THREE.Object3D> = {
+/** Ville : les ruines de chaque installation (meme emprise que le batiment), bacs et serres compris. */
+const cityRuinSet = CITY ? cityRuins(scene, ANCHORS, beds.slice(0, 4).map((b) => ({ x: b.x, z: b.z, w: b.w, d: b.d })), fields.map((f) => ({ x: f.x, z: f.z, w: f.w, d: f.d }))) : null;
+const RUINS: Record<string, THREE.Object3D> = cityRuinSet ? {
+  ...cityRuinSet,
+  // Les bouchons (camion couche, ambulances, carambolage) arrivent avec les vehicules a remorquer.
+  gate: marker(0, CAMP.minZ), westRoad: marker(L.farmGate.x, L.farmGate.z), eastRoad: marker(L.stationGate.x, L.stationGate.z),
+} : {
   bed2: bedRuin(scene, beds[1]!.x, beds[1]!.z),
   bed3: bedRuin(scene, beds[2]!.x, beds[2]!.z),
   bed4: bedRuin(scene, beds[3]!.x, beds[3]!.z),
@@ -226,13 +264,15 @@ scene.add(muzzle);
 const labels = document.querySelector<HTMLElement>('.labels')!;
 const hint = document.querySelector<HTMLElement>('.hint')!;
 const market = new Market(scene, labels);
-const saw = new Converter(scene, L.sawIn, L.sawOut, ['log'], 1, 'plank', 1.6);
-const cook = new Converter(scene, L.kitchenIn, L.kitchenOut, ['carrot', 'tomato'], 2, 'soup', 2.4);
+// Ville : l'atelier tresse le grillage (2 fils pour 1), la cantine fait des rations (vivres, puis eau en I2).
+const saw = CITY ? new Converter(scene, L.sawIn, L.sawOut, ['wire'], 2, 'mesh', 1.8) : new Converter(scene, L.sawIn, L.sawOut, ['log'], 1, 'plank', 1.6);
+const cook = CITY ? new Converter(scene, L.kitchenIn, L.kitchenOut, ['carrot', 'tomato', 'cans'], 1, 'soup', 2.4)
+  : new Converter(scene, L.kitchenIn, L.kitchenOut, ['carrot', 'tomato'], 2, 'soup', 2.4);
 const mill = new Converter(scene, L.millIn, L.millOut, ['wheat'], 2, 'bread', 2.8);
 const forge = new Converter(scene, L.foundryIn, L.foundryOut, ['scrap'], 2, 'metal', 3.2);
 /** La fonderie de pierre : une pierre donne une brique. */
 const brick = new Converter(scene, L.brickIn, L.brickOut, ['stone'], 1, 'brick', 2.6);
-const reserve = new Reserve(scene, labels);
+const reserve = new Reserve(scene, labels, CITY ? cityDepotChest : undefined);
 const helpers: Helper[] = [];
 const nav: NavState = { northOpen: false, westOpen: false, eastOpen: false, merged: false };
 const R = regions(nav);
@@ -280,7 +320,11 @@ let toastAt = -99;
 /** Astuces en attente : jamais par-dessus un autre toast, marquees vues seulement une fois montrees. */
 const hintQ: { key: string; msg: string }[] = [];
 
+/** Ville : les mots de la vallee encore dans un texte partage deviennent ceux du Refuge (vallee : identite). */
+const sink = (s: string): string => (CITY ? placeText(s) : s);
+
 function toast(msg: string): void {
+  msg = sink(msg);
   toastAt = save.playTime;
   ui.toast.textContent = msg;
   ui.toast.classList.remove('show');
@@ -290,7 +334,7 @@ function toast(msg: string): void {
 
 function hintLater(key: string, msg: string): void {
   if (save.seen.includes(key) || hintQ.some((h) => h.key === key)) return;
-  hintQ.push({ key, msg });
+  hintQ.push({ key, msg: sink(msg) });
 }
 
 /** Une astuce a la fois, une fois le toast precedent fini et hors de la nuit. */
@@ -543,8 +587,8 @@ function applyBuild(id: string, instant: boolean): void {
     case 'foundry': restoreBuilding(id, B.foundry!, instant, () => { forge.built = true; forge.setVisible(true); }); break;
     case 'brickworks': restoreBuilding(id, B.brickworks!, instant, () => { brick.built = true; brick.setVisible(true); }); break;
     case 'radio':
-      // La cabane radio, au pied du pylone (cote nord).
-      world.solids.push({ x: L.radio.x, z: L.radio.z - 2.0, r: 0.9 });
+      // La cabane radio, au pied du pylone (cote nord). Ville : le camion a deja son emprise.
+      if (!CITY) world.solids.push({ x: L.radio.x, z: L.radio.z - 2.0, r: 0.9 });
       restoreBuilding(id, B.radio!, instant);
       // Le message en attente passe des que l'antenne est remontee.
       if (!instant) window.setTimeout(() => { try { playRadio(); persist(); } catch (err) { console.error(err); } }, 2600);
@@ -554,6 +598,11 @@ function applyBuild(id: string, instant: boolean): void {
       for (const w of dockWalls) w.off = false;
       restoreBuilding(id, B.dock!, instant);
       break;
+    case 'power': if (B.power) restoreBuilding(id, B.power, instant); break;
+    case 'helipad': if (B.helipad) restoreBuilding(id, B.helipad, instant); break;
+    case 'pickup1': bus.setStage(1); break;
+    case 'pickup2': bus.setStage(2); break;
+    case 'pickup3': bus.setStage(3); break;
     case 'bus1': bus.setStage(1); break;
     case 'bus2': bus.setStage(2); break;
     case 'bus3': bus.setStage(3); if (!instant) startVictory(); break;
@@ -590,7 +639,7 @@ function revealAt(x: number, z: number, secs = 1.8): void {
   camFocus.t = secs;
 }
 
-const DONE: Record<string, string> = {
+const DONE: Record<string, string> = CITY ? CITY_DONE : {
   bed2: 'Potager remis en état', bed3: 'Potager remis en état', bed4: 'Potager remis en état',
   gate: 'Porte nord dégagée', bench: 'Établi réparé', sawmill: 'La scierie tourne', radio: 'L’antenne capte à nouveau', brickworks: 'La fonderie de pierre cuit ses briques',
   tower: 'Tour de guet relevée', kitchen: 'La cuisine fume', shelter: 'Abri retapé',
@@ -606,30 +655,34 @@ const DONE: Record<string, string> = {
 // ---------------------------------------------------------------- demolitions, reparations, niveau du camp
 
 /** Le premier potager n'a pas de chantier : il lui faut sa ruine pour le jour ou on le demolit. */
-RUINS.bed1 = bedRuin(scene, beds[0]!.x, beds[0]!.z);
-// L'immeuble effondre sous la carriere s'affaisse quand on y bâtit la fonderie de pierre.
-RUINS.brickworks = world.ruinBlock;
-// Le vieux pylone s'efface quand on monte l'antenne radio a sa place.
-RUINS.radio = world.radioRuin;
+RUINS.bed1 = cityRuinSet?.bed1 ?? bedRuin(scene, beds[0]!.x, beds[0]!.z);
+if (!CITY) {
+  // L'immeuble effondre sous la carriere s'affaisse quand on y bâtit la fonderie de pierre.
+  RUINS.brickworks = world.ruinBlock;
+  // Le vieux pylone s'efface quand on monte l'antenne radio a sa place.
+  RUINS.radio = world.radioRuin;
+}
 RUINS.bed1.visible = false;
 
 /** Ce que coute la remise en etat d'un batiment demoli. Les potagers se reparent au bois. */
-const REPAIR: Record<string, Cost> = {
+const REPAIR: Record<string, Cost> = CITY ? CITY_REPAIR : {
   bed1: { coins: 0, log: 4 }, bed2: { coins: 0, log: 4 }, bed3: { coins: 0, log: 4 }, bed4: { coins: 0, log: 4 },
   field1: { coins: 0, log: 6 }, field2: { coins: 0, log: 6 }, field3: { coins: 0, log: 6 },
   bench: { coins: 100, log: 6 }, sawmill: { coins: 150, log: 10 }, kitchen: { coins: 250, plank: 6 },
   tower: { coins: 300, plank: 8 }, shelter: { coins: 400, plank: 10 }, mill: { coins: 600, plank: 12 },
 };
-const STRUCT_HP: Record<string, number> = {
+const STRUCT_HP: Record<string, number> = CITY ? CITY_STRUCT_HP : {
   bed1: 30, bed2: 30, bed3: 30, bed4: 30, field1: 40, field2: 40, field3: 40,
   bench: 50, sawmill: 60, kitchen: 60, tower: 80, shelter: 90, mill: 80,
 };
-const NAMES: Record<string, string> = {
+const NAMES: Record<string, string> = CITY ? CITY_NAMES : {
   bed1: 'Le potager', bed2: 'Le potager', bed3: 'Le potager', bed4: 'Le potager',
   field1: 'Un champ', field2: 'Un champ', field3: 'Un champ', bench: 'L’établi', sawmill: 'La scierie', radio: 'L’antenne', brickworks: 'La fonderie de pierre',
   kitchen: 'La cuisine', tower: 'La tour de guet', shelter: 'L’abri', mill: 'Le moulin',
 };
 
+/** Ville : les installations au feminin (accord des messages). */
+const FEM = new Set(['kitchen', 'field1', 'field2', 'field3', 'brickworks']);
 const isBroken = (id: string) => save.broken.includes(id);
 const structBuilt = (id: string) => id === 'bed1' || isBuilt(id);
 /** Le batiment existe et tient debout. */
@@ -641,7 +694,8 @@ function siteOf(id: string): { x: number; z: number; reach: number } {
   const bed = { bed1: beds[0], bed2: beds[1], bed3: beds[2], bed4: beds[3], field1: fields[0], field2: fields[1], field3: fields[2] }[id];
   if (bed) return { x: bed.x, z: bed.z, reach: Math.hypot(bed.w, bed.d) / 2 + 0.3 };
   const P: Record<string, { x: number; z: number }> = { bench: L.bench, sawmill: L.sawmill, kitchen: L.kitchen, tower: L.tower, shelter: L.shelter, mill: L.mill, foundry: L.foundry };
-  const R: Record<string, number> = { bench: 1.6, sawmill: 2.2, kitchen: 2.0, tower: 1.9, shelter: 2.6, mill: 2.4, foundry: 2.2 };
+  // Ville : la portee vient des emprises du plan (le dortoir est plus large que l'abri).
+  const R: Record<string, number> = CITY ? CP.reach : { bench: 1.6, sawmill: 2.2, kitchen: 2.0, tower: 1.9, shelter: 2.6, mill: 2.4, foundry: 2.2 };
   const p = P[id] ?? L.bench;
   return { x: p.x, z: p.z, reach: R[id] ?? 2 };
 }
@@ -685,7 +739,7 @@ function wreck(id: string, instant: boolean): void {
   if (Math.hypot(site.x - player.position.x, site.z - player.position.z) < 14) shake = Math.max(shake, 0.3);
   if (performance.now() - wreckToast > 2500) {
     wreckToast = performance.now();
-    toast(`💥 ${NAMES[id]} est détruit ! Répare-le`);
+    toast(CITY && FEM.has(id) ? `💥 ${NAMES[id]} est détruite ! Répare-la` : `💥 ${NAMES[id]} est détruit ! Répare-le`);
   }
   persist();
 }
@@ -848,7 +902,7 @@ const CAMP_SIZES = L.campSizes;
  * coins s'equipent ensuite (camp niveau 3), chantiers chers.
  */
 const corners = L.corners.map((c) => ({ ...c, from: 3, tower: watchTower(scene, c.x, c.z, false) }));
-const CORNER_COST: Record<string, Cost> = {
+const CORNER_COST: Record<string, Cost> = CITY ? CITY_CORNER_COST : {
   towerNE: { coins: 7000, plank: 30, scrap: 20 },
   towerNW: { coins: 9000, plank: 40, scrap: 30 },
   towerSW: { coins: 12000, stone: 60, scrap: 20 },
@@ -873,7 +927,10 @@ const extDef = (id: string, name: string, icon: string, lv: number, r: number, b
 /** Positions des extensions (plan de la carte) ; une maison regarde vers le centre du camp. */
 const X = L.ext;
 const side = (p: { x: number }) => (p.x > 0 ? -Math.PI / 2 : Math.PI / 2);
-const EXT_DEFS = [
+const EXT_DEFS = CITY
+  // Ville : poste de commandement, tentes, tente de quarantaine, hangar logistique (dans la cour de l'hopital).
+  ? CITY_EXT.map((e) => extDef(e.id, e.name, e.icon, e.lv, e.r, cityExt(e.id, e.x, e.z, 1, e.tone), e.pad, e.cost))
+  : [
   extDef('armory', 'l’armurerie', '🛡️', 2, 1.9, armory(X.armory.x, X.armory.z), X.armory.pad, { coins: 3000, plank: 20, scrap: 15 }),
   extDef('house1', 'une maison', '🏡', 2, 1.7, cabin(X.house1.x, X.house1.z, side(X.house1), 0x5f8a85), X.house1.pad, { coins: 1800, plank: 20 }),
   extDef('house2', 'une maison', '🏡', 2, 1.7, cabin(X.house2.x, X.house2.z, side(X.house2), 0x9c4a3c), X.house2.pad, { coins: 1800, plank: 20 }),
@@ -883,7 +940,7 @@ const EXT_DEFS = [
   extDef('warehouse', 'l’entrepôt', '🏬', 4, 2.1, warehouse(X.warehouse.x, X.warehouse.z), X.warehouse.pad, { coins: 8000, stone: 40, metal: 10 }),
 ];
 // L'entrepot, un peu plus compact : il tient entre l'armurerie et la tour d'angle.
-EXT_DEFS.find((e) => e.id === 'warehouse')!.b.group.scale.setScalar(0.85);
+if (!CITY) EXT_DEFS.find((e) => e.id === 'warehouse')!.b.group.scale.setScalar(0.85);
 // Ville : le camp est le reflet de celui de la vallee, modeles compris (orientation, details).
 for (const e of EXT_DEFS) scene.add(e.b.group);
 const TOWER_PADS: Record<string, { x: number; z: number }> = {
@@ -896,7 +953,7 @@ const EXT: ExtSite[] = [
     pad: e.pad, cost: e.cost, group: e.b.group, live: e.b.live ?? [], site: buildSite(scene, e.b.group.position.x, e.b.group.position.z, e.r, 900 + i),
   })),
   ...corners.map((c, i) => ({
-    id: c.id, name: 'une tour d’angle', icon: '🗼', lv: c.from, r: 1.2, x: c.x, z: c.z, pad: TOWER_PADS[c.id]!,
+    id: c.id, name: CITY ? 'un mirador' : 'une tour d’angle', icon: '🗼', lv: c.from, r: 1.2, x: c.x, z: c.z, pad: TOWER_PADS[c.id]!,
     cost: CORNER_COST[c.id]!,
     group: c.tower.group, live: c.tower.live ?? [], site: buildSite(scene, c.x, c.z, 1.3, 950 + i),
   })),
@@ -910,10 +967,12 @@ if (!save.seen.includes('ext-v1')) {
   for (const e of EXT) if (save.campLv >= e.lv && !save.built.includes(e.id)) save.built.push(e.id);
 }
 
-/** Les artisans qui ont besoin d'une maison (fermiere et bucheron logent a l'abri). */
-const HOUSED = ['fisher', 'scav', 'porter', 'cashier'];
-const houses = () => ['house1', 'house2', 'house3', 'house4'].filter((id) => isBuilt(id)).length;
-const freeHouse = () => houses() - HOUSED.filter((id) => isBuilt(id)).length > 0;
+/** Les artisans qui ont besoin d'une maison (fermiere et bucheron logent a l'abri). Ville : Sam et Lea (une tente chacun). */
+const HOUSED = CITY ? CITY_HOUSED : ['fisher', 'scav', 'porter', 'cashier'];
+const houses = () => (CITY ? CITY_HOUSES : ['house1', 'house2', 'house3', 'house4']).filter((id) => isBuilt(id)).length;
+/** Ville : chaque famille accueillie occupe une tente pour de bon. */
+const families = () => (CITY ? save.city?.pop.families ?? 0 : 0);
+const freeHouse = () => houses() - HOUSED.filter((id) => isBuilt(id)).length - families() > 0;
 /** Qui habite ou : les artisans dans l'ordre de leur recrutement, les maisons dans l'ordre ou on les a baties. */
 let resKeyN = -1;
 let residentsOf: Record<string, string> = {};
@@ -928,10 +987,11 @@ function residents(): Record<string, string> {
   return residentsOf;
 }
 const homeOf = (job: string) => Object.keys(residents()).find((h) => residents()[h] === job);
-const ROLE: Record<string, string> = { fisher: 'le pêcheur', scav: 'le ferrailleur', porter: 'le porteur', cashier: 'la caissière' };
+const ROLE: Record<string, string> = CITY ? CITY_ROLE : { fisher: 'le pêcheur', scav: 'le ferrailleur', porter: 'le porteur', cashier: 'la caissière' };
 /** Le nom d'un batiment a niveaux ; une maison porte le nom de son habitant. */
 function bName(id: string): string {
   const job = residents()[id];
+  if (job && CITY) return `Tente de ${CREW[job]?.name ?? ''}`;
   return job ? `Maison de ${CREW[job]?.name ?? ''}` : bdef(id)!.name;
 }
 /** Le bonus d'un niveau, dit pour l'habitant quand c'est une maison. */
@@ -940,13 +1000,14 @@ function bBonus(id: string, lv: number): string {
   if (d.kind !== 'house') return bonusText(d, lv);
   const job = residents()[id];
   const pct = Math.round(100 * (workOf(lv) - 1));
+  if (!job && CITY) return pct > 0 ? `Personne n’y dort encore · son occupant sera +${pct} % plus rapide` : 'Personne n’y dort encore : accueille un réfugié au poste de contrôle';
   if (!job) return pct > 0 ? `Personne n’y vit encore · son habitant sera +${pct} % plus rapide` : 'Personne n’y vit encore : recrute un artisan';
   const who = `${CREW[job]?.name ?? ''}, ${ROLE[job] ?? ''}`;
   return job === 'cashier' ? `${who} : sert +${pct} % plus vite` : `${who} : +${pct} % plus rapide, porte ${6 + carryOf(lv)} objets`;
 }
 
 /** Les niveaux du camp : ce que chacun coute et apporte. */
-const CAMP_LEVELS: { cost: Cost; title: string; done: string }[] = [
+const CAMP_LEVELS: { cost: Cost; title: string; done: string }[] = CITY ? CITY_CAMP_LEVELS : [
   { cost: { coins: 0 }, title: '', done: '' },
   { cost: { coins: 0 }, title: '', done: '' },
   { cost: { coins: 5000, plank: 30, log: 30 }, title: 'Camp niv. 2 : extension est', done: 'Le camp s’agrandit ! Chantiers : armurerie, 2 maisons, 2 tours' },
@@ -1038,7 +1099,9 @@ function applyCampLevel(instant: boolean): void {
     // Deja bati (anciennes parties) : on le garde, meme si son niveau a change depuis.
     if ((save.campLv < e.lv && !isBuilt(e.id)) || extShown.has(e.id)) continue;
     extShown.add(e.id);
-    world.solids.push({ x: e.x, z: e.z, r: e.r });
+    // Ville : l'emprise du plan (CP.foot), jamais un seul cercle de la taille du chantier.
+    if (CITY && CP.foot[e.id]) world.solids.push(...placeFoot(CP.foot[e.id]!, e.x, e.z, 0));
+    else world.solids.push({ x: e.x, z: e.z, r: e.r });
     if (isBuilt(e.id)) {
       restorer.instant(e.site, e.group);
       consolidate(e.group, e.live);
@@ -1052,6 +1115,19 @@ function applyCampLevel(instant: boolean): void {
 
 /** Ville : les ruines du Refuge d'avant la chute s'effacent la ou le camp s'agrandit. */
 function applyRefugeRuins(): void {
+  if (CITY) {
+    // Les terrains en ruine : intacts, a moitie demolis, en tas, dalle propre (save.city.lots).
+    for (const side of ['east', 'west'] as const) {
+      const lot = CITY_LOTS[side];
+      const def = CP.lots.find((l) => l.id === side);
+      if (!lot || !def) continue;
+      const left = save.city?.lots[side];
+      const k = left === undefined ? 0 : left <= 0 ? 3 : Math.min(2, Math.floor(4 * (1 - left / def.hits)));
+      lot.stages.forEach((o, i) => { o.visible = i === k; });
+      lot.solids.forEach((list, i) => { for (const c of list) c.off = i !== k; });
+    }
+    return;
+  }
   const rr = world.refugeRuins;
   if (!rr) return;
   const east = CAMP.maxX > 13.5;
@@ -1068,6 +1144,8 @@ function applyRefugeRuins(): void {
  */
 let towerMoved = false;
 function relocateTower(instant: boolean): void {
+  // Ville : le mirador de la porte nord ne bouge pas.
+  if (CITY) { towerMoved = true; return; }
   if (towerMoved || save.campLv < 2) return;
   towerMoved = true;
   const dx = TOWER_CORNER.x - L.tower.x;
@@ -1111,6 +1189,9 @@ function relocateTower(instant: boolean): void {
   }
 }
 
+/** Le nom court d'un chantier (« armurerie », « poste de commandement », « tente »). */
+const extShort = (name: string) => (CITY ? name.replace(/^(une |un |le |la |l’)/, '') : name.replace(/^une |^l’/, ''));
+
 /** On paie un chantier de l'agrandissement : le batiment se monte sous nos yeux. */
 function buildExt(e: ExtSite): void {
   if (isBuilt(e.id)) return;
@@ -1119,7 +1200,7 @@ function buildExt(e: ExtSite): void {
   sfx.sfxBuild();
   buzz(40);
   shake = Math.max(shake, 0.2);
-  toast(`${e.icon} Chantier terminé : ${e.name.replace(/^une |^l’/, '')} !`);
+  toast(`${e.icon} Chantier terminé : ${extShort(e.name)} !`);
   applyUpgrades();
   renderObjective();
   persist();
@@ -1173,7 +1254,7 @@ function dynRemaining(dp: DynPad): Cost {
 
 function renderDyn(dp: DynPad): void {
   const rem = dynRemaining(dp);
-  const html = `<span class="pl-icon">${dp.icon}</span><span class="pl-name">${dp.title}</span><span class="pl-cost">${costIcons(rem)}</span>`;
+  const html = `<span class="pl-icon">${dp.icon}</span><span class="pl-name">${sink(dp.title)}</span><span class="pl-cost">${costIcons(rem)}</span>`;
   if (dp.label.innerHTML !== html) dp.label.innerHTML = html;
   dp.fill.scale.setScalar(Math.max(0.001, 1 - totalCost(rem) / Math.max(1, totalCost(dp.cost))));
 }
@@ -1201,7 +1282,7 @@ function repaired(id: string): void {
   if (st) st.hp = st.max;
   setWorking(id, true);
   restorer.run(RUINS[id] ?? null, builtOf(id));
-  toast(`🔨 ${NAMES[id]} est réparé`);
+  toast(CITY && FEM.has(id) ? `🔨 ${NAMES[id]} est réparée` : `🔨 ${NAMES[id]} est réparé`);
   sfx.sfxBuild();
 }
 
@@ -1252,17 +1333,30 @@ function updateConvoy(): void {
   if (save.convoyAt > 0 && nowT() >= save.convoyAt && !ui.modal.classList.contains('show')) convoyBack();
 }
 
+/** Ville : la zone 🏰 du niveau suivant apparait quand son terrain est degage, l'objectif atteint, l'hopital clos. */
+function cityCampWanted(next: number): boolean {
+  const show = CITY_CAMP_LEVELS[next]?.show;
+  if (!show) return false;
+  if (show.lot) {
+    const left = save.city?.lots[show.lot];
+    if (left === undefined || left > 0) return false;
+  }
+  if (show.obj !== undefined && save.obj < show.obj) return false;
+  if (show.farmLv !== undefined && save.farmLv < show.farmLv) return false;
+  return true;
+}
+
 /** Fait correspondre les zones affichees a l'etat : une par batiment demoli, une pour le camp, un convoi. */
 function syncDynPads(): void {
   for (const e of EXT) {
     const key = `ext:${e.id}`;
     if (save.campLv < e.lv || isBuilt(e.id) || dynPads.has(key)) continue;
-    const name = e.name.replace(/^une |^l’/, '');
+    const name = extShort(e.name);
     dynPads.set(key, makeDyn(key, e.pad.x, e.pad.z, e.cost, e.icon, `Bâtir : ${name}`, () => buildExt(e)));
   }
   // Apres la victoire : un convoi a la fois, depuis l'arret du bus.
   const ckey = `convoy:${save.convoys}`;
-  if (save.won && save.convoyAt === 0 && victoryT === 0 && bus.driving === 0 && !dynPads.has(ckey)) {
+  if (!CITY && save.won && save.convoyAt === 0 && victoryT === 0 && bus.driving === 0 && !dynPads.has(ckey)) {
     dynPads.set(ckey, makeDyn(ckey, L.busPad.x, L.busPad.z, convoyCost(save.convoys), '🚌', `Convoi n°${save.convoys + 1} vers la Ville`, startConvoy));
   }
   for (const id of save.broken) {
@@ -1274,7 +1368,7 @@ function syncDynPads(): void {
   const next = save.campLv + 1;
   const key = `camp:${next}`;
   // Le grand bastion (niveau 5) englobe la ferme : il faut l'avoir fortifiee.
-  const want = save.obj >= 11 && next < CAMP_LEVELS.length && (next < 5 || save.farmLv >= 1);
+  const want = CITY ? cityCampWanted(next) : save.obj >= 11 && next < CAMP_LEVELS.length && (next < 5 || save.farmLv >= 1);
   if (want && !dynPads.has(key)) {
     const lvl = CAMP_LEVELS[next]!;
     dynPads.set(key, makeDyn(key, CAMP_PAD.x, CAMP_PAD.z, lvl.cost, '🏰', placeText(lvl.title), () => {
@@ -1291,7 +1385,9 @@ function syncDynPads(): void {
 // ---- la ferme fortifiee : palissade (pieux, puis pierre), porte, deux tours de garde
 
 /** Les deux niveaux de la palissade de la ferme : materiau (TIERS), cout, condition. */
-const FARM_WALL: { tier: number; cost: Cost; icon: string; title: string; done: string; ready: () => boolean }[] = [
+const FARM_WALL: { tier: number; cost: Cost; icon: string; title: string; done: string; ready: () => boolean }[] = CITY
+  ? CITY_FARM_WALL.map((f) => ({ tier: f.tier, cost: f.cost, icon: f.icon, title: f.title, done: f.done, ready: () => isBuilt(f.ready) }))
+  : [
   {
     tier: 2, cost: { coins: 3500, log: 50, plank: 20 }, icon: '🪓', title: 'Fortifier la ferme : palissade',
     done: '🪓 La ferme est fortifiée : palissade de pieux, porte fermée la nuit', ready: () => isBuilt('mill'),
@@ -1303,7 +1399,7 @@ const FARM_WALL: { tier: number; cost: Cost; icon: string; title: string; done: 
 ];
 /** Chantier de la palissade : devant l'entree de la ferme, a gauche de la porte, hors du passage. */
 const FARM_WALL_PAD = L.farmWallPad;
-const FARM_TOWER_COST: Cost = { coins: 3000, plank: 15, scrap: 10 };
+const FARM_TOWER_COST: Cost = CITY ? CITY_FARM_TOWER_COST : { coins: 3000, plank: 15, scrap: 10 };
 const FARM_TOWER_RANGE = 18;
 /** Les tours de la ferme ne visent que le cote ferme (entre son mur est et le mur ouest du camp). */
 const FARM_TOWER_MAXX = FARM.maxX + 2;
@@ -1319,7 +1415,7 @@ const farmTowers = [
 ].map((t, i) => {
   const tw = watchTower(scene, t.x, t.z, false);
   const site: ExtSite = {
-    id: t.id, name: 'une tour de garde', icon: '🗼', lv: 0, r: 1.2, x: t.x, z: t.z, pad: t.pad, cost: FARM_TOWER_COST,
+    id: t.id, name: CITY ? 'un mirador de l’hôpital' : 'une tour de garde', icon: '🗼', lv: 0, r: 1.2, x: t.x, z: t.z, pad: t.pad, cost: FARM_TOWER_COST,
     group: tw.group, live: tw.live ?? [], site: buildSite(scene, t.x, t.z, 1.3, 970 + i),
   };
   site.site.visible = false;
@@ -1442,14 +1538,14 @@ function syncFarmPads(): void {
       shake = Math.max(shake, 0.2);
       renderObjective();
     }));
-    if (fl === 0) hintLater('hint:farmwall', '🪓 Nouveau chantier devant la ferme : une palissade pour protéger les champs');
+    if (fl === 0) hintLater('hint:farmwall', CITY ? '⛓️ Nouveau chantier devant l’hôpital : un grillage pour protéger les serres' : '🪓 Nouveau chantier devant la ferme : une palissade pour protéger les champs');
   }
   if (fl < 1) return;
   for (const t of farmTowers) {
     const e = t.site;
     const k = `ext:${e.id}`;
     if (isBuilt(e.id) || dynPads.has(k)) continue;
-    dynPads.set(k, makeDyn(k, e.pad.x, e.pad.z, e.cost, e.icon, 'Bâtir : tour de garde', () => buildExt(e)));
+    dynPads.set(k, makeDyn(k, e.pad.x, e.pad.z, e.cost, e.icon, CITY ? 'Bâtir : mirador de l’hôpital' : 'Bâtir : tour de garde', () => buildExt(e)));
   }
 }
 
@@ -1460,7 +1556,7 @@ function syncFarmPads(): void {
 const HUNT_PAD = L.ext.armory.pad;
 /** Ou ils attendent le jour : pres de l'armurerie ; le chasseur de passage, pres du feu. */
 const HUNT_REST = L.huntRest;
-const MERC_REST = { x: L.campfire.x - 2.8, z: L.campfire.z + 1.4 };
+const MERC_REST = CITY ? CP.mercRest : { x: L.campfire.x - 2.8, z: L.campfire.z + 1.4 };
 /** Le chasseur de passage arrive et repart par la route. */
 const MERC_ROAD = { x: 1.5, z: ROAD_Z + 4 };
 
@@ -1508,8 +1604,8 @@ function huntPost(zone: HuntZone, k: number): { x: number; z: number } {
     postBuf.x = s.x + s.nx * 2.4 - s.nz * off;
     postBuf.z = s.z + s.nz * 2.4 + s.nx * off;
   } else if (zone === 'farm') {
-    postBuf.x = -32.8;
-    postBuf.z = 1.5 + off;
+    postBuf.x = CITY ? CP.farmPost.x : -32.8;
+    postBuf.z = (CITY ? CP.farmPost.z : 1.5) + off;
   } else {
     postBuf.x = off;
     postBuf.z = CAMP.minZ + 2.6;
@@ -1528,7 +1624,7 @@ function updateHunters(dt: number): void {
   const night = save.cycle && save.phase === 'night';
   // Au crepuscule (30 dernieres secondes du jour), ils partent deja vers leur poste.
   const duty = night || (save.cycle && save.phase === 'day' && save.phaseT > dayLen(save.day) - 30);
-  if (isBuilt('armory')) hintLater('hint:hunters', '🤠 Devant l’armurerie : recrute des chasseurs de prime pour défendre la nuit');
+  if (isBuilt('armory')) hintLater('hint:hunters', CITY ? CITY_HUNT_TEXT.hint : '🤠 Devant l’armurerie : recrute des chasseurs de prime pour défendre la nuit');
   // Recrute (ou relu dans la sauvegarde) : il sort de l'armurerie.
   while (hunters.length < Math.min(save.hunters.length, HUNTERS.length)) {
     const r = HUNT_REST[hunters.length]!;
@@ -1576,7 +1672,7 @@ function hireHunter(i: number): boolean {
   save.hunters.push('camp');
   const d = HUNTERS[i]!;
   const r = HUNT_REST[i]!;
-  toast(`${d.icon} ${d.name} rejoint le camp : il le défendra chaque nuit`);
+  toast(CITY ? `${d.icon} ${d.name} rejoint le Refuge : soldat de garde chaque nuit` : `${d.icon} ${d.name} rejoint le camp : il le défendra chaque nuit`);
   sfx.sfxVictory();
   buzz(30);
   particles.burst(new THREE.Vector3(r.x, 1.5, r.z), [0xffd84a, 0xffffff, 0xe0b077], 30, { speed: 4, up: 5, size: 0.14 });
@@ -1589,13 +1685,13 @@ function setHuntZone(i: number, z: HuntZone): boolean {
   if (i >= save.hunters.length) return false;
   if (z === 'farm' && !farmWall) {
     sfx.sfxNope();
-    toast('🌾 Bâtis d’abord la palissade de la ferme');
+    toast(CITY ? '🏥 Clôture d’abord la cour de l’hôpital' : '🌾 Bâtis d’abord la palissade de la ferme');
     return false;
   }
   if (save.hunters[i] === z) return true;
   save.hunters[i] = z;
   const d = HUNTERS[i]!;
-  toast(`${d.icon} ${d.name} défendra ${z === 'farm' ? 'la ferme' : 'le camp'} la nuit`);
+  toast(CITY ? `${d.icon} ${d.name} : de garde ${z === 'farm' ? 'à l’hôpital' : 'au Refuge'} la nuit` : `${d.icon} ${d.name} défendra ${z === 'farm' ? 'la ferme' : 'le camp'} la nuit`);
   sfx.sfxDrop(4);
   buzz(15);
   persist();
@@ -1605,10 +1701,10 @@ function setHuntZone(i: number, z: HuntZone): boolean {
 /** Renfort d'une nuit par une pub (au choix du joueur, une par jour). */
 function callMerc(): void {
   if (mercOn() || !save.cycle) return;
-  void rewarded('hunter', 'un chasseur en renfort cette nuit').then((ok) => {
+  void rewarded('hunter', CITY ? CITY_HUNT_TEXT.renfort.toLowerCase() : 'un chasseur en renfort cette nuit').then((ok) => {
     if (!ok || mercOn()) return;
     save.merc = save.day;
-    toast(`${MERC.icon} ${MERC.name} arrive par la route : il défendra le camp cette nuit`);
+    toast(CITY ? `${MERC.icon} ${MERC.name} arrive par la voie express : de garde au Refuge cette nuit` : `${MERC.icon} ${MERC.name} arrive par la route : il défendra le camp cette nuit`);
     sfx.sfxObjective();
     persist();
     if (panel === 'hunters') renderHunters();
@@ -1624,6 +1720,10 @@ function renderHunters(): void {
   const dmg = huntDmg();
   const key = `${slots}|${save.hunters.join(',')}|${farmWall ? 1 : 0}|${on ? 1 : 0}|${adOk ? 1 : 0}|${save.cycle ? 1 : 0}|${dmg}`
     + `|${bldKeyOf('armory')}|${save.weapons.join(',')}|${save.weapon}|${WEAPONS.map((w) => wlvOf(w.id)).join(',')}`;
+  if (key !== huntKey && CITY) {
+    huntKey = key;
+    ui.sheetBody.innerHTML = placeText(cityHuntersHtml(slots, on, dmg));
+  }
   if (key !== huntKey) {
     huntKey = key;
     let h = bldCard('armory') + weaponsHtml() + `<h2>🤠 Chasseurs de prime <span class="lv">${save.hunters.length}/${HUNTERS.length}</span></h2>
@@ -1658,6 +1758,33 @@ function renderHunters(): void {
     b.classList.toggle('poor', save.coins < (HUNTER_COST[Number(b.dataset.hire)] ?? 0));
   });
   refreshBldButtons();
+}
+
+/** Ville : le panneau des soldats du Refuge (memes boutons que les chasseurs de la vallee). */
+function cityHuntersHtml(slots: number, on: boolean, dmg: number): string {
+  const T = CITY_HUNT_TEXT;
+  let h = bldCard('armory') + weaponsHtml() + `<h2>${T.title} <span class="lv">${save.hunters.length}/${HUNTERS.length}</span></h2><p class="note">${T.desc}</p>`;
+  HUNTERS.forEach((d, i) => {
+    if (i < save.hunters.length) {
+      const z = save.hunters[i];
+      const farmOk = !!farmWall;
+      const zb = (id: HuntZone, label: string, ok: boolean) =>
+        `<button class="btn zone ${z === id || (id === 'camp' && !farmOk) ? 'on' : ''}" data-hzone="${i}" data-z="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
+      h += card(d.icon, d.name, `De garde ${zoneOf(i) === 'farm' ? 'à l’hôpital' : 'au Refuge'} · dégâts ${dmg} · portée ${HUNT_RANGE} m`,
+        zb('camp', T.zoneCamp, true) + zb('farm', T.zoneFarm, farmOk));
+    } else if (i === save.hunters.length && i < slots) {
+      h += card(d.icon, d.name, `${T.hire} · dégâts ${dmg}`, `<button class="btn" data-hire="${i}"><span class="coin"></span>${fmt(HUNTER_COST[i]!)}</button>`);
+    } else {
+      const lvl = HUNTER_LV[i]!;
+      h += card('🔒', d.name, i < slots ? 'Soigne d’abord le précédent' : T.lock(lvl),
+        `<button class="btn" disabled>${i < slots ? `<span class="coin"></span>${fmt(HUNTER_COST[i]!)}` : `Refuge niv. ${lvl}`}</button>`);
+    }
+  });
+  if (!farmWall && save.hunters.length) h += `<p class="note">🏥 La cour de l’hôpital pourra être gardée une fois clôturée.</p>`;
+  h += `<h2>📺 Renfort</h2>`;
+  h += card(MERC.icon, T.renfort, on ? `${MERC.name} est de garde au Refuge cette nuit` : `${MERC.name} vient garder le Refuge une nuit, puis repart`,
+    on ? `<button class="btn" disabled>En poste</button>` : !save.cycle ? `<button class="btn ad" disabled>📺 Plus tard</button>` : adButton('hunter', 'data-merc', 'Renfort'));
+  return h;
 }
 
 ui.sheetBody.addEventListener('click', (e) => {
@@ -1710,7 +1837,8 @@ function placeHunters(dt: number): void {
   huntRing.visible = open;
   if (!open || !near(HUNT_PAD.x, HUNT_PAD.z, 3)) { huntLabel.classList.add('off'); return; }
   const alv = blvOf('armory');
-  const html = `<span class="pl-icon">🛡️</span><span class="pl-cost">niv. ${alv} · 🤠 ${save.hunters.length}/${huntSlots()}</span>`;
+  const html = CITY ? `<span class="pl-icon">🪖</span><span class="pl-cost">niv. ${alv} · 🪖 ${save.hunters.length}/${huntSlots()}</span>`
+    : `<span class="pl-icon">🛡️</span><span class="pl-cost">niv. ${alv} · 🤠 ${save.hunters.length}/${huntSlots()}</span>`;
   if (huntLabel.innerHTML !== html) huntLabel.innerHTML = html;
   placeLabel(huntLabel, HUNT_PAD.x, 0.3, HUNT_PAD.z - 1.4);
 }
@@ -1718,7 +1846,7 @@ function placeHunters(dt: number): void {
 // ---------------------------------------------------------------- objectifs
 
 /** `house` : ce recrutement demande une maison libre (sinon on guide vers l'agrandissement). */
-interface Objective { icon: string; text: string; target: () => THREE.Vector3 | null; done: () => boolean; house?: string; crew?: boolean }
+interface Objective { icon: string; text: string; target: () => THREE.Vector3 | null; done: () => boolean; house?: string; crew?: boolean; progress?: () => string }
 
 const padPos = (id: string) => () => {
   const d = PADS.find((p) => p.id === id)!;
@@ -1752,7 +1880,125 @@ function nearestRepair(): THREE.Vector3 | null {
 const stat = (k: keyof Save['stats']) => () => save.stats[k] > 0;
 const at = (p: { x: number; z: number }) => () => new THREE.Vector3(p.x, 0, p.z);
 
-const OBJECTIVES: Objective[] = [
+// ---- ville : les 53 objectifs du chapitre 2 (content/city.ts), branches sur l'etat du jeu
+
+/** Places de reparation de la cloture, par troncon (le troncon change quand le camp grandit). */
+const repairStands = new WeakMap<Section, P2 | null>();
+const discBuf: Disc[] = [];
+/** Les bacs et les serres, comme boites (rien ne se pose dessus). */
+const bedBoxes = (): CityBox[] => beds.map((b) => ({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 }));
+/** Ou se tenir pour reparer ce troncon (cote interieur, hors des obstacles). */
+function sectionStand(s: Section): P2 | null {
+  if (repairStands.has(s)) return repairStands.get(s)!;
+  discBuf.length = 0;
+  for (const c of world.solids) if (!(c as { off?: boolean }).off) discBuf.push(c);
+  const p = repairStand(s.seg, { x: s.nx, z: s.nz }, discBuf, bedBoxes());
+  repairStands.set(s, p);
+  return p;
+}
+/** Le troncon abime le plus proche et sa place de reparation. */
+function cityNearestRepair(): P2 | null {
+  let best: P2 | null = null;
+  let bd = Infinity;
+  for (const s of palisade.sections) {
+    if (!s.enabled || s.hp >= s.max) continue;
+    const p = sectionStand(s);
+    if (!p) continue;
+    const d = Math.hypot(p.x - player.position.x, p.z - player.position.z);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+const zoneOpenId = (z: 'farm' | 'station' | null) => z === null || (z === 'farm' ? nav.westOpen : nav.eastOpen);
+const sectorGreen = (id: string) => save.city?.sectors[id as 'rueHaute']?.green === true;
+const cityStock = (t: CityItem) => player.stack.countOf(t) + (reserve.counts.get(t) ?? 0);
+
+const objCtx: CityObjCtx = {
+  built: (id) => isBuilt(id),
+  stat: (k) => (save.stats as unknown as Record<string, number>)[k] ?? 0,
+  obj: () => save.obj,
+  pad: (id) => {
+    const dp = dynPads.get(id);
+    if (dp) return dp;
+    if (id === 'camp') return CAMP_PAD;
+    if (id.startsWith('ext:')) return EXT.find((e) => e.id === id.slice(4))?.pad ?? null;
+    if (id.startsWith('sec:')) return CP.sectors.find((s) => s.id === id.slice(4))?.pad ?? null;
+    if (id.startsWith('seal:')) return CP.seals.find((s) => s.group === id.slice(5))?.pad ?? null;
+    return PADS.find((p) => p.id === id) ?? null;
+  },
+  nearestNode: (kind, opts) => {
+    let best: P2 | null = null;
+    let bd = Infinity;
+    for (const n of CP.salvage) {
+      if (n.kind !== kind || !zoneOpenId(n.zone) || (opts?.notZone !== undefined && n.zone === opts.notZone)) continue;
+      if (n.sector && !sectorGreen(n.sector)) continue;
+      const d = Math.hypot(n.stand.x - player.position.x, n.stand.z - player.position.z);
+      if (d < bd) { bd = d; best = n.stand; }
+    }
+    return best;
+  },
+  nearestRepair: () => cityNearestRepair(),
+  anyDamaged: () => palisade.sections.some((s) => s.enabled && s.hp < s.max),
+  repairs: () => save.stats.repairs,
+  loot: (id) => CP.loot.find((l) => l.id === id) ?? CP.loot[0]!,
+  lootDone: (id) => save.city?.loot[id] ?? 0,
+  jamTarget: (id) => {
+    const def = CP.jams.find((j) => j.id === id);
+    if (!def) return null;
+    const left = save.city?.jams[id];
+    if (!left) return def.cars[0]!.stand;
+    const i = def.cars.findIndex((_c, k) => (left[k] ?? def.hits) > 0);
+    return i >= 0 ? def.cars[i]!.stand : null;
+  },
+  walkerTarget: () => null,
+  walkers: (id) => ({ killed: save.city?.sectors[id]?.killed ?? 0, total: CP.sectors.find((s) => s.id === id)?.walkers ?? 0 }),
+  green: (id) => sectorGreen(id),
+  night: () => save.cycle && save.phase === 'night',
+  sealed: (g) => save.city?.sealed.includes(g) ?? false,
+  lotTarget: (id) => {
+    const def = CP.lots.find((l) => l.id === id);
+    if (!def) return null;
+    let best = def.spots[0]!;
+    for (const p of def.spots) if (Math.hypot(p.x - player.position.x, p.z - player.position.z) < Math.hypot(best.x - player.position.x, best.z - player.position.z)) best = p;
+    return best;
+  },
+  lotLeft: (id) => save.city?.lots[id] ?? CP.lots.find((l) => l.id === id)?.hits ?? 0,
+  campLv: () => save.campLv,
+  wallTier: () => save.wallTier,
+  soldiers: () => save.hunters.length,
+  carrying: (t) => player.stack.has(t),
+  stock: (t) => cityStock(t),
+  ripePlanter: () => {
+    for (const pair of [[0, 1], [2, 3]]) {
+      let best: Bed | null = null;
+      for (const i of pair) {
+        const b = beds[i]!;
+        if (b.unlocked && b.ripeCount() > 0 && (!best || b.ripeCount() > best.ripeCount())) best = b;
+      }
+      if (best) return best;
+    }
+    return null;
+  },
+  hintOnce: (key, text) => hintLater(key, text),
+  at: {
+    shelf: L.shelf, cash: L.cash, sawIn: L.sawIn, kitchenIn: L.kitchenIn, waterIn: CP.waterIn, fishSpot: L.fishSpot, benchZone: L.benchZone,
+    foundryIn: L.foundryIn, reserve: reserve.zone, campPad: L.campPad, huntPad: L.ext.armory.pad, tank: CP.tank,
+  },
+};
+
+/** Un objectif de la ville vu comme un objectif du jeu : un seul vecteur par objectif, reutilise. */
+function wrapCity(o: CityObjective): Objective {
+  const v = new THREE.Vector3();
+  return {
+    icon: o.icon, text: o.text, house: o.house, crew: o.crew, done: () => o.done(), progress: o.progress,
+    target: () => {
+      const p = o.target();
+      return p ? v.set(p.x, 0, p.z) : null;
+    },
+  };
+}
+
+const OBJECTIVES: Objective[] = CITY ? cityObjectives(objCtx).map(wrapCity) : [
   // ---- le camp (0 a 18)
   { icon: '🥕', text: 'Récolte des carottes au potager', target: () => new THREE.Vector3(beds[0]!.x, 0, beds[0]!.z), done: stat('harvested') },
   { icon: '🧺', text: 'Pose-les dans les bacs de l’étal', target: at(L.shelf), done: stat('shelved') },
@@ -1811,9 +2057,33 @@ function currentObjective(): Objective | null {
 }
 
 /** Ce qui empeche l'objectif en cours d'avancer, et ou aller pour le debloquer. */
+const blockAt = new THREE.Vector3();
+const blockBuf = { icon: '', text: '', at: blockAt };
+/** Ville : ce qui bloque l'objectif (tente, dortoir, poste de commandement), sans allocation. */
+function cityBlock(o: Objective): { icon: string; text: string; at: THREE.Vector3 } | null {
+  const T = CITY_TEXT;
+  const set = (icon: string, text: string, p: { x: number; z: number }) => {
+    blockBuf.icon = icon;
+    blockBuf.text = text;
+    blockAt.set(p.x, 0, p.z);
+    return blockBuf;
+  };
+  if (o.house && !freeHouse()) {
+    const site = EXT.find((e) => e.id.startsWith('house') && save.campLv >= e.lv && !isBuilt(e.id));
+    return site ? set(T.blockTentIcon, T.blockTent(o.house), site.pad) : set(T.blockGrowIcon, T.blockGrow(o.house), CAMP_PAD);
+  }
+  if (o.crew && isBroken('shelter')) return set(T.blockDormIcon, T.blockDorm, repairSpot('shelter'));
+  if (save.obj === 35 && !isBuilt('armory')) {
+    const e = EXT.find((x) => x.id === 'armory');
+    if (e && save.campLv >= e.lv) return set(T.blockPostIcon, T.blockPost, e.pad);
+  }
+  return null;
+}
+
 function objectiveBlock(): { icon: string; text: string; at: THREE.Vector3 } | null {
   const o = currentObjective();
   if (!o) return null;
+  if (CITY) return cityBlock(o);
   if (o.house && !freeHouse()) {
     const site = EXT.find((e) => e.id.startsWith('house') && save.campLv >= e.lv && !isBuilt(e.id));
     if (site) return { icon: '🏡', text: `Bâtis une maison pour loger ${o.house}`, at: new THREE.Vector3(site.pad.x, 0, site.pad.z) };
@@ -1832,11 +2102,14 @@ function renderObjective(): void {
   if (!o) return;
   const b = objectiveBlock();
   ui.objIcon.textContent = b ? b.icon : o.icon;
-  ui.objText.textContent = placeText(b ? b.text : o.text);
+  objProg = !b && o.progress ? o.progress() : '';
+  ui.objText.textContent = placeText(b ? b.text : o.text) + (objProg ? ` ${objProg}` : '');
   objBlocked = b ? b.text : '';
   bump(ui.objective);
 }
 let objBlocked = '';
+/** Ville : l'avancement affiche apres le texte de l'objectif (« (🧟 2/4) », « (40 %) »). */
+let objProg = '';
 
 function advanceObjectives(): void {
   let moved = false;
@@ -1872,7 +2145,7 @@ function objBanner(title: string, sub: string): void {
     bannerEl.className = 'obj-banner';
     document.body.appendChild(bannerEl);
   }
-  bannerEl.innerHTML = `<b>${title}</b><span>${sub}</span>`;
+  bannerEl.innerHTML = `<b>${sink(title)}</b><span>${sink(sub)}</span>`;
   bannerEl.classList.remove('show');
   void bannerEl.offsetWidth;
   bannerEl.classList.add('show');
@@ -1885,7 +2158,7 @@ function playRadio(): void {
   // Sans antenne, rien ne passe : il faut reparer le vieux pylone entre le camp et la ferme.
   if (!isBuilt('radio')) {
     if (RADIO.some((r) => save.obj >= r.at && !save.radio.includes(r.at))) {
-      hintLater('hint:radio', '📡 Un message radio grésille… Répare le vieux pylône, entre le camp et la ferme');
+      hintLater('hint:radio', CITY ? CITY_TEXT.radioHint : '📡 Un message radio grésille… Répare le vieux pylône, entre le camp et la ferme');
     }
     return;
   }
@@ -1947,25 +2220,34 @@ function renderSheet(): void {
     </div>`;
   }).join('');
   const scroll = ui.sheetBody.scrollTop;
-  ui.sheetBody.innerHTML = `<p class="note">⬆️ Tous les bâtiments s’améliorent eux-mêmes : arrête-toi sur la flèche ⬆️ devant eux (la réserve : dans son panneau). Ici, l’équipement et la palissade.</p>`
-    + `<h2>🧱 Matériaux</h2>${materialCards()}<h2>🏗️ Le camp</h2>${levels}<h2>🔧 Ton équipement</h2>` + BENCH_UPS.map((u) => {
+  ui.sheetBody.innerHTML = sink(`<p class="note">⬆️ Tous les bâtiments s’améliorent eux-mêmes : arrête-toi sur la flèche ⬆️ devant eux (la réserve : dans son panneau). Ici, l’équipement et la palissade.</p>`
+    + `<h2>🧱 Matériaux</h2>${materialCards()}<h2>${CITY ? '🏗️ Le Refuge' : '🏗️ Le camp'}</h2>${levels}<h2>🔧 Ton équipement</h2>` + BENCH_UPS.map((u) => {
     const lvl = save.up[u.id];
     const max = lvl >= u.costs.length;
     const cost = u.costs[lvl] ?? 0;
+    // Ville : l'electrification attend le groupe electrogene niv. 3.
+    if (u.lock && !max && blvOf(u.lock.id) < u.lock.blv) {
+      return `<div class="card">
+      <div class="card-icon">${u.icon}</div>
+      <div class="card-main"><div class="card-title">${u.name} <span class="lv">${lvl}/${u.costs.length}</span></div>
+      <div class="card-desc">${u.effect(lvl + 1)}</div></div>
+      <button class="btn" disabled>${u.lock.text}</button>
+    </div>`;
+    }
     return `<div class="card">
       <div class="card-icon">${u.icon}</div>
       <div class="card-main"><div class="card-title">${u.name} <span class="lv">${lvl}/${u.costs.length}</span></div>
       <div class="card-desc">${u.effect(max ? lvl : lvl + 1)}</div></div>
       <button class="btn ${!max && save.coins < cost ? 'poor' : ''}" data-up="${u.id}" ${max ? 'disabled' : ''}>${max ? 'MAX' : `<span class="coin"></span>${cost}`}</button>
     </div>`;
-  }).join('');
+  }).join(''));
   ui.sheetBody.scrollTop = scroll;
 }
 
 // ---- reserve : on choisit ce qu'on prend
 
 /** Ordre des objets dans le panneau (les boutons ne bougent pas sous le doigt). */
-const RES_ORDER: ItemType[] = ['log', 'plank', 'scrap', 'stone', 'brick', 'metal', 'fuel', 'carrot', 'tomato', 'wheat', 'soup', 'bread', 'fish'];
+const RES_ORDER: ItemType[] = CITY ? CITY_RES_ORDER : ['log', 'plank', 'scrap', 'stone', 'brick', 'metal', 'fuel', 'carrot', 'tomato', 'wheat', 'soup', 'bread', 'fish'];
 /** Vide quand le panneau vient d'ouvrir : la grille est alors reconstruite une fois. */
 let resKey = '';
 /** Types deja affiches depuis l'ouverture, dans l'ordre d'apparition (on ajoute a la fin seulement). */
@@ -1987,11 +2269,11 @@ function renderReserve(): void {
     resKey = 'built';
     resShown = [];
     resBldKey = '';
-    ui.sheetBody.innerHTML = `<div data-res-bld></div><h2>📦 Réserve <span class="lv" data-res-total></span></h2>
+    ui.sheetBody.innerHTML = sink(`<div data-res-bld></div><h2>📦 Réserve <span class="lv" data-res-total></span></h2>
       <p class="note" data-res-bag></p>
       <p class="note" data-res-empty>Vide pour l'instant : tes survivants y déposent ce qu'ils récoltent.</p>
       <div class="res-grid"></div>
-      <div class="res-actions"><button class="btn" data-take-need>🔨 Pour les chantiers</button><button class="btn wood" data-store>⬇️ Vider mon sac</button></div>`;
+      <div class="res-actions"><button class="btn" data-take-need>🔨 Pour les chantiers</button><button class="btn wood" data-store>⬇️ Vider mon sac</button></div>`);
   }
   const grid = ui.sheetBody.querySelector<HTMLElement>('.res-grid');
   if (!grid) return;
@@ -2000,7 +2282,7 @@ function renderReserve(): void {
   const host = ui.sheetBody.querySelector<HTMLElement>('[data-res-bld]');
   if (host && bk !== resBldKey) {
     resBldKey = bk;
-    host.innerHTML = bldCard('reserve');
+    host.innerHTML = sink(bldCard('reserve'));
   }
   refreshBldButtons();
   const need = neededNow();
@@ -2168,6 +2450,7 @@ ui.sheetBody.addEventListener('click', (e) => {
   const lvl = save.up[id];
   const cost = u.costs[lvl];
   if (cost === undefined) return;
+  if (u.lock && blvOf(u.lock.id) < u.lock.blv) return;
   if (save.coins < cost) {
     sfx.sfxNope();
     btn.classList.remove('shake');
@@ -2205,7 +2488,9 @@ function setPanel(p: Panel): void {
   sheetRest();
   ui.sheet.classList.remove('min');
   const bd = p === 'bld' ? bdef(bldId) : undefined;
-  setText(ui.sheetTitle, p === 'bench' ? '🔨 Établi' : p === 'reserve' ? '📦 Réserve' : p === 'hunters' ? '🛡️ Armurerie' : bd ? `${bd.icon} ${bName(bldId)}` : '');
+  setText(ui.sheetTitle, CITY
+    ? (p === 'bench' ? '🔨 Établi' : p === 'reserve' ? `📦 ${CITY_TEXT.depot}` : p === 'hunters' ? '🪖 Poste de commandement' : bd ? `${bd.icon} ${bName(bldId)}` : '')
+    : p === 'bench' ? '🔨 Établi' : p === 'reserve' ? '📦 Réserve' : p === 'hunters' ? '🛡️ Armurerie' : bd ? `${bd.icon} ${bName(bldId)}` : '');
   document.body.classList.toggle('sheet-open', sheetOpen);
   ui.sheetBody.scrollTop = 0;
   if (p === 'bench') renderSheet();
@@ -2435,7 +2720,7 @@ let shopTab: ShopTab = 'shop';
 let hudClock = 0;
 
 /** Jalons de l'histoire recompenses : chaque grande etape franchie donne des gemmes. */
-const MILESTONES: { at: number; text: string }[] = [
+const MILESTONES: { at: number; text: string }[] = CITY ? CITY_MILESTONES : [
   { at: 19, text: 'Le camp tient debout' }, { at: 25, text: 'La ferme revit' }, { at: 29, text: 'L’étang est à vous' },
   { at: 33, text: 'La station est rouverte' }, { at: 38, text: 'La pierre remplace le bois' }, { at: 42, text: 'Le métal coule' },
   { at: 45, text: 'Le bus est prêt' },
@@ -2574,6 +2859,7 @@ function renderShop(): void {
     if (SIMULATED) h += `<p class="note">Version de test : les publicités et les achats sont simulés, rien n'est jamais débité.</p>`;
   }
   // On ne reconstruit que si le contenu a change : un bouton remplace sous le doigt perd le toucher.
+  h = sink(h);
   if (h === lastShop) return;
   lastShop = h;
   const scroll = ui.shopBody.scrollTop;
@@ -2856,7 +3142,22 @@ interface MatUp { key: string; pkey: string; icon: string; title: string; desc: 
 function materialUpgrades(): MatUp[] {
   const out: MatUp[] = [];
   const t = save.wallTier;
-  if (t < TIERS.length) {
+  if (CITY && t < CITY_WALLS.length) {
+    // Ville : la carte « Materiaux » de l'enceinte du Refuge (grillage barbele, sacs de gravats, gabions...).
+    const next = CITY_WALLS[t]!;
+    const cur = CITY_WALLS[t - 1]!;
+    out.push({
+      key: 'wall', pkey: `mat:wall:${t + 1}`, icon: next.icon, title: CITY_TEXT.wallCardTitle(next.name),
+      desc: CITY_TEXT.wallCardDesc(cur.name, next.mul / cur.mul, ITEMS[next.item].icon),
+      cost: next.cost, ready: next.needs.every((id) => isBuilt(id)), why: next.why,
+      apply: () => {
+        save.wallTier = t + 1;
+        palisade.setTier(save.wallTier);
+        if (merged && farmWall) farmWall.setTier(save.wallTier);
+        toast(CITY_TEXT.wallTier(next.icon, next.name));
+      },
+    });
+  } else if (!CITY && t < TIERS.length) {
     const next = TIERS[t]!;
     const need = t + 1 === 3 ? 'quarry' : t + 1 === 4 ? 'brickworks' : t + 1 === 6 ? 'foundry' : '';
     const ready = !need || isBuilt(need);
@@ -2972,7 +3273,7 @@ function applyBuildingTier(id: string): void {
 // ---------------------------------------------------------------- batiments a niveaux : on les touche pour les ameliorer
 
 /** Teinte du toit de chaque maison (elle la garde a chaque aspect). */
-const HOUSE_TONE: Record<string, number> = { house1: 0x5f8a85, house2: 0x9c4a3c, house3: 0x6f7a4a, house4: 0xb9874a };
+const HOUSE_TONE: Record<string, number> = CITY ? CITY_HOUSE_TONE : { house1: 0x5f8a85, house2: 0x9c4a3c, house3: 0x6f7a4a, house4: 0xb9874a };
 /** Obstacles poses quand la reserve ou le moulin grandissent (une seule fois). */
 let resSolid: { x: number; z: number; r: number } | null = null;
 let siloSolid: { x: number; z: number; r: number } | null = null;
@@ -3010,7 +3311,8 @@ function bState(id: string): BState {
   if (!max) {
     const need = needOf(d, next);
     if (isBroken(id)) locked = '🔧 Répare-le d’abord';
-    else if (next > capOf(save.campLv)) locked = `🏰 Camp niv. ${Math.ceil((next - 2) / 2)}`;
+    else if (next > capOf(save.campLv)) locked = CITY ? `🏰 Refuge niv. ${Math.ceil((next - 2) / 2)}` : `🏰 Camp niv. ${Math.ceil((next - 2) / 2)}`;
+    else if (CITY && need && !isBuilt(need)) locked = CITY_BLEVELS.lock[need] ?? '';
     else if (need === 'quarry' && !isBuilt('quarry')) locked = '⛏️ Il faut la carrière';
     else if (need === 'foundry' && !isBuilt('foundry')) locked = '🔥 Il faut la fonderie';
     else if (need === 'brickworks' && !isBuilt('brickworks')) locked = '🧱 Il faut la fonderie de pierre';
@@ -3041,12 +3343,12 @@ function applyLook(id: string, animate: boolean): void {
     // La reserve : le coffre reste, son decor change autour (rien devant ni au-dessus).
     const old = reserve.root.getObjectByName('reserve-deco');
     if (old) reserve.root.remove(old);
-    const deco = reserveDeco(st);
+    const deco = CITY ? cityReserveDeco(st) : reserveDeco(st);
     reserve.root.add(deco);
     if (animate) restorer.run(null, deco, () => consolidate(deco));
     else consolidate(deco);
     // Appentis et conteneur : un obstacle derriere le coffre.
-    if (st >= 4 && !resSolid) {
+    if (!CITY && st >= 4 && !resSolid) {
       resSolid = { x: L.chest.x, z: L.chest.z - 1.9, r: 1.1 };
       world.solids.push(resSolid);
     }
@@ -3056,11 +3358,18 @@ function applyLook(id: string, animate: boolean): void {
     refreshTowerSkins();
     return;
   }
-  if (id === 'mill' && st === 5 && !siloSolid) {
+  if (!CITY && id === 'mill' && st === 5 && !siloSolid) {
     siloSolid = { x: L.mill.x - 2.9, z: L.mill.z - 1.6, r: 0.8 };
     world.solids.push(siloSolid);
   }
-  const make: Record<string, () => Building> = {
+  const cityMake = (): Record<string, () => Building> => {
+    const m: Record<string, () => Building> = { armory: () => cityExt('armory', 0, 0, st) };
+    for (const k of ['sawmill', 'kitchen', 'shelter', 'stall', 'quarry', 'foundry', 'dock', 'brickworks', 'power', 'helipad']) m[k] = () => cityLook(k, st)!;
+    // Les tentes : seuls les enfants passent au groupe en place (sa position et son orientation restent).
+    for (const k of CITY_HOUSES) m[k] = () => cityExt(k, 0, 0, st, HOUSE_TONE[k]);
+    return m;
+  };
+  const make: Record<string, () => Building> = CITY ? cityMake() : {
     sawmill: () => sawmill(st), kitchen: () => kitchen(st), armory: () => armory(0, 0, st, save.weapons),
     mill: () => windmill(st), shelter: () => shelter(st), stall: () => stallStand(st),
     quarry: () => quarryShed(st), foundry: () => foundry(st), dock: () => dock(st), brickworks: () => brickworks(st),
@@ -3158,7 +3467,7 @@ function renderBld(): void {
     const bed = bedOfId(bldId);
     const note = bed ? `<p class="note">${bed.kind === 'wheat' ? 'Le blé' : 'Les légumes'} poussent plus vite à chaque niveau, et donnent parfois double.</p>` : '';
     const scroll = ui.sheetBody.scrollTop;
-    ui.sheetBody.innerHTML = bldCard(bldId) + note;
+    ui.sheetBody.innerHTML = sink(bldCard(bldId) + note);
     ui.sheetBody.scrollTop = scroll;
   }
   refreshBldButtons();
@@ -3331,7 +3640,10 @@ function refreshBldReady(): void {
 // ---- les zones d'amelioration : on s'arrete sur la fleche ⬆️ devant le batiment
 
 /** Ou se tenir pour ameliorer chaque batiment (jamais sur une culture ni sur un passage etroit). */
-const UP_AT: Record<string, { x: number; z: number }> = {
+const UP_AT: Record<string, { x: number; z: number }> = CITY
+  // Ville : les zones ⬆️ du plan (jamais sur une pile) ; le poste de commandement a sa propre zone.
+  ? Object.fromEntries(Object.entries(CP.up).filter(([id]) => bdef(id) && id !== 'armory').map(([id, p]) => [id, { x: p.x, z: p.z }]))
+  : {
   bed1: L.upPads.bed1, bed2: L.pads.bed2, bed3: L.pads.bed3, bed4: L.pads.bed4,
   field1: L.pads.field1, field2: L.pads.field2, field3: L.pads.field3,
   sawmill: L.upPads.sawmill, kitchen: L.pads.kitchen,
@@ -3641,7 +3953,7 @@ function putInConverter(c: Converter, t: ItemType, from: THREE.Vector3): void {
 const shelfRoom = (t: ItemType) => ITEMS[t].price > 0 ? BIN_CAP - market.bins.countOf(t) - (shelfPending.get(t) ?? 0) : 0;
 
 /** Les materiaux de construction : ils ne partent a l'etal que si aucun chantier ouvert n'en veut. */
-const MATERIALS: ItemType[] = ['log', 'plank', 'scrap', 'stone', 'brick', 'metal', 'fuel'];
+const MATERIALS: ItemType[] = CITY ? CITY_MATERIALS : ['log', 'plank', 'scrap', 'stone', 'brick', 'metal', 'fuel'];
 let neededSet = new Set<ItemType>();
 let neededClock = 0;
 /** Ce que reclament les chantiers ouverts (zones, reparations, materiaux en cours). */
@@ -3805,7 +4117,15 @@ function interact(dt: number): void {
   // Peche : au bout du ponton, immobile, ca mord regulierement.
   if (isBuilt('dock') && settled && freeSpace() > 0 && near(L.fishSpot.x, L.fishSpot.z, 1.1)) {
     player.faceTowards(L.fishSpot.x, L.fishSpot.z + 3, dt);
-    if (fishClock <= 0) {
+    if (CITY && fishClock <= 0) {
+      // Ville : on pompe de l'eau au bout du quai (un bidon toutes les 1,6 s).
+      fishClock = 1.6 / fishOf(blvOf('dock'));
+      const from = new THREE.Vector3(L.fishSpot.x + (Math.random() - 0.5) * 0.8, 0.4, L.fishSpot.z + 1.2);
+      particles.burst(from, [0xbfe6ff, 0xffffff, 0x6fa0b0], 10, { speed: 2, up: 3, size: 0.1, life: 0.5 });
+      sfx.sfxPickup(3);
+      giveToPlayer('water', from, () => { save.stats.water++; });
+      if (freeSpace() > 0 && Math.random() < extraOf(blvOf('dock'))) giveToPlayer('water', from.clone().setY(0.8), () => { save.stats.water++; });
+    } else if (fishClock <= 0) {
       fishClock = 1.9 / fishOf(blvOf('dock'));
       const from = new THREE.Vector3(L.fishSpot.x + (Math.random() - 0.5) * 1.4, 0.3, L.fishSpot.z + 1.6 + Math.random());
       particles.burst(from, [0xbfe6ff, 0xffffff, 0x4f8090], 14, { speed: 2.5, up: 4, size: 0.12, life: 0.6 });
@@ -4006,7 +4326,8 @@ function repairLanded(s: Section): void {
   }
   if (s.hp >= s.max) {
     sfx.sfxBuild();
-    toast(s.site === 'farm' ? `${ITEMS[pl.repairItem].icon} Palissade de la ferme consolidée` : '🪵 Palissade consolidée');
+    if (CITY) toast(s.site === 'farm' ? `${ITEMS[pl.repairItem].icon} Clôture de l’hôpital consolidée` : CITY_TEXT.wallFixed(ITEMS[pl.repairItem].icon));
+    else toast(s.site === 'farm' ? `${ITEMS[pl.repairItem].icon} Palissade de la ferme consolidée` : '🪵 Palissade consolidée');
   }
 }
 
@@ -4026,7 +4347,8 @@ function onWallHit(s: Section, at: THREE.Vector3): void {
   if (near0) sfx.sfxChop();
   if (s.hp <= 0 && performance.now() - wallToast > 4000) {
     wallToast = performance.now();
-    toast(s.site === 'farm' ? '⚠️ La palissade de la ferme a cédé !' : '⚠️ La palissade a cédé !');
+    if (CITY) toast(s.site === 'farm' ? '⚠️ La clôture de l’hôpital a cédé !' : CITY_TEXT.wallDown);
+    else toast(s.site === 'farm' ? '⚠️ La palissade de la ferme a cédé !' : '⚠️ La palissade a cédé !');
     buzz(60);
     if (near0) shake = Math.max(shake, 0.2);
   }
@@ -4052,7 +4374,7 @@ function putInReserve(t: ItemType, from: THREE.Vector3): void {
 }
 
 /** Ce que le porteur sort de la reserve : pas la pierre, le metal ni le carburant, ni ce qu'un chantier attend. */
-const portable = (t: ItemType) => t !== 'stone' && t !== 'metal' && t !== 'fuel' && sellable(t);
+const portable = (t: ItemType) => (CITY ? (CITY_PORTABLE as ItemType[]).includes(t) : t !== 'stone' && t !== 'metal' && t !== 'fuel') && sellable(t);
 
 const helperCtx: HelperCtx = {
   beds, trees, scraps, walls: world.walls, solids: world.solids, nav: navAll, night: false, dockReady: false,
@@ -4076,15 +4398,19 @@ const helperCtx: HelperCtx = {
   },
   get fishMul() { return fishOf(blvOf('dock')); },
   onFish: (h) => {
-    h.stack.add('fish');
-    if (!h.stack.full && Math.random() < extraOf(blvOf('dock'))) h.stack.add('fish');
+    // Ville : Lea pompe de l'eau a la station de pompage.
+    const t: ItemType = CITY ? 'water' : 'fish';
+    h.stack.add(t);
+    if (!h.stack.full && Math.random() < extraOf(blvOf('dock'))) h.stack.add(t);
     particles.burst(new THREE.Vector3(L.fishSpot.x, 0.3, L.fishSpot.z + 1.8), [0xbfe6ff, 0xffffff], 8, { speed: 2, up: 3, size: 0.1, life: 0.5 });
   },
   reserveCount: () => { let n = 0; for (const [t, c] of reserve.counts) if (portable(t)) n += c; return n; },
   reserveTake: () => reserve.take(portable),
   porterDrop: (t) => {
     // D'abord la machine qui transforme, sinon le bac de l'etal.
-    const conv = t === 'log' ? saw : t === 'carrot' || t === 'tomato' ? cook : t === 'wheat' ? mill : t === 'scrap' ? forge : null;
+    const conv = CITY
+      ? (t === 'wire' ? saw : t === 'carrot' || t === 'tomato' || t === 'cans' ? cook : t === 'scrap' ? forge : t === 'stone' ? brick : null)
+      : t === 'log' ? saw : t === 'carrot' || t === 'tomato' ? cook : t === 'wheat' ? mill : t === 'scrap' ? forge : null;
     if (conv && conv.built && convRoom(conv) > 0) return { at: { x: conv.input.x, z: conv.input.z }, put: (x, from) => putInConverter(conv, x, from) };
     if (shelfRoom(t) > 0) return { at: L.shelf, put: (x, from) => putOnShelf(x, from) };
     return null;
@@ -4136,7 +4462,7 @@ function startDay(): void {
   save.phaseT = 0;
   sfx.sfxToggle(false);
   save.gems += 1;
-  toast(`☀️ Jour ${save.day} : le camp a tenu ! +1 💎`);
+  toast(CITY ? CITY_TEXT.dawn(save.day) : `☀️ Jour ${save.day} : le camp a tenu ! +1 💎`);
   document.body.classList.remove('night');
   planDay(0);
   persist();
@@ -4146,7 +4472,7 @@ function startDay(): void {
 
 const caches = CACHE_SPOTS.map((sp) => new Cache(scene, sp));
 const airdrop = new Airdrop(scene);
-const caravan = new Caravan(scene);
+const caravan = CITY ? new Caravan(scene, { x: CP.caravan.cart.x, z: CP.caravan.cart.z, zone: CP.caravan.zone }, cityCaravanCart) : new Caravan(scene);
 const rescue = new Rescue(scene);
 const zoneOpen = (sp: Spot) => sp.zone === null || (sp.zone === 'farm' ? nav.westOpen : nav.eastOpen);
 const CACHE_REFILL = 15 * 60 * 1000;
@@ -4183,8 +4509,8 @@ function caravanLeaves(): void {
   if (offer && offer.got > 0 && offer.got < offer.need) {
     const n = Math.round(offer.got * ITEMS[offer.want].price * 1.5);
     grantCoins(n, new THREE.Vector3(caravan.zone.x, 1.5, caravan.zone.z), 8);
-    toast(`🛒 La caravane paie ce que tu as livré : ${n} pièces`);
-  } else toast('🛒 La caravane reprend la route');
+    toast(CITY ? `🛒 La marchande paie ce que tu as livré : ${n} pièces` : `🛒 La caravane paie ce que tu as livré : ${n} pièces`);
+  } else toast(CITY ? '🛒 La marchande reprend la route' : '🛒 La caravane reprend la route');
   caravan.show(false);
   offer = null;
 }
@@ -4205,7 +4531,7 @@ function giveLoot(at: THREE.Vector3, big: boolean): void {
   const n = big ? 5 : 2 + Math.floor(Math.random() * 2);
   let given = 0;
   for (let i = 0; i < n && freeSpace() > 0; i++) {
-    const t = pool[Math.floor(Math.random() * pool.length)]!;
+    const t = CITY ? cityLootPick(nav.eastOpen, Math.random) : pool[Math.floor(Math.random() * pool.length)]!;
     giveToPlayer(t, at.clone().add(new THREE.Vector3(0, 0.3 * i, 0)));
     given++;
   }
@@ -4255,7 +4581,7 @@ function updateEvents(dt: number, time: number): void {
     offer = makeOffer();
     caravan.show(true);
     sfx.sfxObjective();
-    toast(`🛒 Une caravane s’arrête sur la route : elle achète ${ITEMS[offer.want].icon} au prix fort`);
+    toast(CITY ? CITY_TEXT.caravan(ITEMS[offer.want].icon) : `🛒 Une caravane s’arrête sur la route : elle achète ${ITEMS[offer.want].icon} au prix fort`);
   }
   if (plan.rescue >= 0 && f >= plan.rescue) {
     plan.rescue = -1;
@@ -4264,7 +4590,7 @@ function updateEvents(dt: number, time: number): void {
     rescue.start(sp.x, sp.z);
     rescueHold = 0;
     sfx.sfxObjective();
-    toast('🆘 Quelqu’un appelle à l’aide dans la vallée !');
+    toast(CITY ? CITY_TEXT.rescue : '🆘 Quelqu’un appelle à l’aide dans la vallée !');
   }
   // La caravane repart en fin d'apres-midi.
   if (caravan.active && offer && f > 0.85) caravanLeaves();
@@ -4315,7 +4641,7 @@ function interactEvents(dt: number, settled: boolean): void {
       gainGems(3);
       particles.burst(new THREE.Vector3(rescue.x, 1.2, rescue.z), [0xffd84a, 0xffffff, 0x8be36b], 30, { speed: 4, up: 6, size: 0.15 });
       sfx.sfxVictory();
-      toast(`🙌 Survivant sauvé ! Il rejoint le camp et fait connaître l’étal : ventes +4 %`);
+      toast(CITY ? '🙌 Survivant sauvé ! Il rejoint le Refuge et fait connaître le comptoir : ventes +4 %' : `🙌 Survivant sauvé ! Il rejoint le camp et fait connaître l’étal : ventes +4 %`);
       rescue.hide();
       persist();
     }
@@ -4543,6 +4869,7 @@ function startVictory(): void {
 }
 
 function showModal(html: string, onClose?: () => void): void {
+  html = sink(html);
   ui.modal.innerHTML = `<div class="modal-card">${html}<button class="btn big" data-close>Continuer</button></div>`;
   ui.modal.classList.add('show');
   ui.modal.querySelector('[data-close]')!.addEventListener('click', () => {
@@ -4607,6 +4934,12 @@ function offlineGains(): void {
   }
   const gap = (now - last) / 1000;
   if (gap >= 60) catchUpWorld(gap);
+  // Ville : la production hors ligne du Refuge arrive avec src/city/offline.ts (rien de la vallee ici).
+  if (CITY) {
+    persist();
+    if (save.pendingOffline) showOffline();
+    return;
+  }
   const jobs: Record<string, boolean> = {};
   for (const h of helpers) jobs[h.job] = true;
   const bins: Partial<Record<ItemType, number>> = {};
@@ -4886,6 +5219,7 @@ resize();
 const CAM_DIR = new THREE.Vector3(0, 1, 0.78).normalize();
 
 function productsList(): ItemType[] {
+  if (CITY) return cityProducts(isBuilt, (k) => (save.stats as unknown as Record<string, number>)[k] ?? 0) as ItemType[];
   // Dans l'ordre d'arrivee : les derniers produits, plus chers, sont un peu plus demandes.
   const list: ItemType[] = ['carrot'];
   if (isBuilt('gate')) list.push('log');
@@ -4928,7 +5262,7 @@ function step(dt: number, time: number): void {
   brick.update(dt, time);
   B.brickworks!.anim?.(dt, time, brick.busy);
   B.foundry!.anim?.(dt, time, forge.busy);
-  if (saw.update(dt, time)) save.stats.planks++;
+  if (saw.update(dt, time)) save.stats[CITY ? 'mesh' : 'planks']++;
   if (cook.update(dt, time)) save.stats.soup++;
   if (mill.update(dt, time)) save.stats.bread++;
   reserve.update(dt, time);
@@ -4936,7 +5270,8 @@ function step(dt: number, time: number): void {
   B.kitchen!.anim?.(dt, time, cook.busy);
   B.mill!.anim?.(dt, time, mill.busy);
   bus.update(dt, time);
-  updateConvoy();
+  // Ville : pas de convoi (le pick-up ne part qu'a la fin du chapitre).
+  if (!CITY) updateConvoy();
 
   const open = !save.cycle || save.phase === 'day';
   const sales = market.update(dt, open, productsList(), (from, to, t) => {
@@ -5099,6 +5434,7 @@ function placeHudBadges(): void {
 }
 
 let frameErrors = 0;
+let progClock = 0;
 function frame(): void {
   // On reprogramme d'abord : une erreur dans une image ne doit jamais figer le jeu.
   requestAnimationFrame(frame);
@@ -5143,6 +5479,12 @@ function drawFrame(): void {
   // Recrutement bloque faute de maison : on guide vers l'agrandissement du camp.
   const blk = objectiveBlock();
   if ((blk?.text ?? '') !== objBlocked) renderObjective();
+  // Ville : l'avancement de l'objectif (rodeurs, demolition) se relit deux fois par seconde.
+  else if (CITY && (progClock -= 1) <= 0) {
+    progClock = 30;
+    const o = currentObjective();
+    if (o?.progress && o.progress() !== objProg) renderObjective();
+  }
   const tgt = blk ? blk.at : currentObjective()?.target() ?? null;
   guide.visible = !!tgt;
   groundArrow.visible = false;
@@ -5315,4 +5657,30 @@ requestAnimationFrame(frame);
   gateBarrier, dockWalls, huntCtx, ui,
   // Batiments a niveaux.
   bState, bLevelUp, depositInto, openBld, residents, bName, bBonus, upPadAt, upPads, testMode, toggleTestMode, applyLook, blvOf, wlvOf, renderBld, panel: () => panel, tapPanel: () => tapPanel,
+  // Harnais de progression (ville) : objectifs, cible, objets donnes, ameliorations de materiaux.
+  objectives: OBJECTIVES, objTarget: () => objectiveBlock()?.at ?? currentObjective()?.target() ?? null, objectiveBlock, dynPads, renderSheet, renderReserve,
+  /** Donne n objets : dans le sac tant qu'il y a de la place, puis au depot. */
+  giveItem: (t: ItemType, n: number) => {
+    for (let i = 0; i < n; i++) {
+      if (player.stack.count < player.stack.cap) player.stack.add(t);
+      else reserve.add(t);
+    }
+  },
+  /** Applique une amelioration de materiau de l'etabli comme si elle etait payee. */
+  matUp: (key: string) => {
+    const up = materialUpgrades().find((u) => u.key === key);
+    if (!up) return false;
+    delete save.fixPaid[up.pkey];
+    up.apply();
+    refreshTowerSkins();
+    persist();
+    return true;
+  },
+  showOffline,
+  /** Un objet du depot au sac. */
+  takeReserve: (t: ItemType) => {
+    if (!reserve.take((x) => x === t)) return false;
+    player.stack.add(t);
+    return true;
+  },
 };

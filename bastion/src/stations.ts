@@ -5,10 +5,15 @@ import { Human } from './humans';
 import { ITEMS, coinMesh, itemMesh, type ItemType } from './items';
 import { C, box, damp, group, plank, rbox, shadow } from './kit';
 import { merged } from './props';
+import { CITY_BIN_TYPES, CITY_TEXT } from './content/city';
+import { CP } from './city/plan';
 import { L, ROAD_Z } from './layout';
+import { LEVEL } from './level';
 import { pileSlot, zoneRing } from './resources';
 
 interface Piece { type: ItemType; obj: THREE.Object3D }
+
+const CITY = LEVEL === 'ville';
 
 // ---------------------------------------------------------------- modeles (fusionnes une fois)
 
@@ -187,7 +192,7 @@ export class Converter {
 // ---------------------------------------------------------------- etal et clients
 
 /** L'ordre des bacs sur le comptoir, de gauche a droite. */
-export const BIN_TYPES: ItemType[] = ['carrot', 'tomato', 'wheat', 'soup', 'bread', 'fish', 'log', 'plank', 'stone', 'scrap', 'metal', 'fuel'];
+export const BIN_TYPES: ItemType[] = CITY ? CITY_BIN_TYPES : ['carrot', 'tomato', 'wheat', 'soup', 'bread', 'fish', 'log', 'plank', 'stone', 'scrap', 'metal', 'fuel'];
 /** Contenance d'un bac : on peut deposer enormement avant qu'il deborde. */
 export const BIN_CAP = 99;
 /** Objets visibles dans un bac (le reste est compte, pas dessine). */
@@ -322,7 +327,7 @@ const VIP_CHANCE = 0.08;
  * Ce qui encombre la route : le bus et l'epave de voiture. Les clients les contournent au
  * lieu de passer au travers (demi-longueur hw le long de la route, demi-largeur hd).
  */
-const ROAD_BLOCKS = [
+const ROAD_BLOCKS = CITY ? CP.roadBlocks.map((b) => ({ ...b })) : [
   { x: L.bus.x, z: L.bus.z, hw: 4.0, hd: 1.6 },
   { x: L.scrap[0]!.x, z: L.scrap[0]!.z, hw: 2.2, hd: 1.3 },
 ];
@@ -558,16 +563,20 @@ export class Reserve {
   private pop = 0;
   cap = 240;
 
-  constructor(scene: THREE.Scene, labels: HTMLElement) {
+  /** `chest` : un autre modele de caisse (la ville : caisse militaire du depot). */
+  constructor(scene: THREE.Scene, labels: HTMLElement, chest?: () => THREE.Object3D) {
     const { x, z } = L.chest;
-    const lid = merged('chest-lid', chestLid);
-    const lidG = new THREE.Group();
-    lidG.add(lid);
-    lidG.position.set(0, 0.92, -0.5);
-    lid.position.z = 0.5;
-    lidG.rotation.x = -1.1;
-    // Le coffre a part : il sautille quand on y depose, pas le decor de la reserve autour.
-    this.chest.add(merged('chest-body', chestBody), lidG);
+    if (chest) this.chest.add(chest());
+    else {
+      const lid = merged('chest-lid', chestLid);
+      const lidG = new THREE.Group();
+      lidG.add(lid);
+      lidG.position.set(0, 0.92, -0.5);
+      lid.position.z = 0.5;
+      lidG.rotation.x = -1.1;
+      // Le coffre a part : il sautille quand on y depose, pas le decor de la reserve autour.
+      this.chest.add(merged('chest-body', chestBody), lidG);
+    }
     this.root.add(this.chest);
     shadow(this.root);
     this.root.position.set(x, 0, z);
@@ -613,7 +622,7 @@ export class Reserve {
 
   private refresh(): void {
     const parts = [...this.counts].filter(([, n]) => n > 0).map(([t, n]) => `<span>${ITEMS[t].icon}<b>${n}</b></span>`);
-    this.label.innerHTML = `<i>Réserve</i>${parts.length ? parts.join('') : '<em>vide</em>'}`;
+    this.label.innerHTML = `<i>${CITY ? CITY_TEXT.depot : 'Réserve'}</i>${parts.length ? parts.join('') : '<em>vide</em>'}`;
   }
 
   update(dt: number, time: number): void {

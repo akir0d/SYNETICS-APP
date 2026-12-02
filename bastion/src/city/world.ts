@@ -11,16 +11,20 @@ import {
 import { BLOCKS, FARM, FARM_EAST_GATE, L, POND, STATION } from '../layout';
 import type { Block } from '../layout';
 import type { Segment } from '../physics';
-import { drum, jersey, tireStack } from '../props';
+import { drum, jersey } from '../props';
 import { concreteTexture, rippleTexture } from '../textures';
 import { deadTree } from '../flora';
-import { newWorld, pylon, ruinsBlock, streetLamp } from '../world';
+import { newWorld, streetLamp } from '../world';
 import type { World } from '../world';
 import { BRICKS, STONE_TRIM, brickBlock, officeBlock, quad, skyTower, smokeColumn } from './build';
 import { CAR_TONES, burntBus, carMesh, placeCars } from './cars';
 import type { CarKind, CarPlace } from './cars';
 import { chainFence } from './fence';
-import { armyTruck, refuge } from './refuge';
+import { armyTruck } from './refuge';
+import { placeLotStages, refugeDecor, refugeDecorPlan } from './camp';
+import { placeFoot } from './geom';
+import { CP } from './plan';
+import type { Circle } from '../physics';
 
 export function buildCityWorld(scene: THREE.Scene): World {
   const w = newWorld();
@@ -39,11 +43,25 @@ export function buildCityWorld(scene: THREE.Scene): World {
   // Limite nord (les socles des tours) et est.
   seg(w, -24, -45.5, 53, -45.5);
   seg(w, 53, -45.5, 53, STATION.minZ);
-  refuge(scene, w, r);
-  // Le vieux pylone du passage : on le repare en antenne radio.
-  w.radioRuin = pylon(scene, w, L.radio.x, L.radio.z);
+  // Le Refuge : mess, mats d'eclairage, cubes d'eau, sacs de sable (camp.ts). Le camion-radio,
+  // ses ruines et celles des batiments viennent de city/buildings.ts (main.ts).
+  const plan = refugeDecorPlan();
+  // Les sacs de la porte sud, adosses au grillage : plus de coin ou se coincer entre eux et la cloture
+  // en entrant vers le comptoir (0,5 m de jour ne laissait pas passer et piegeait le joueur).
+  if (plan.anchors.bagsS) plan.anchors.bagsS.z = 10.35;
+  refugeDecor(scene, w, r, plan);
+  // Les terrains en ruine de part et d'autre du Refuge (quatre etats, les collisions de chacun).
+  for (const side of ['east', 'west'] as const) {
+    const lot = placeLotStages(scene, w, side, r);
+    const solids = lot.solids.map((list) => list.map((c) => ({ ...c, off: true })));
+    for (const list of solids) w.solids.push(...list);
+    CITY_LOTS[side] = { stages: lot.stages, solids };
+  }
   return w;
 }
+
+/** Ville : les quatre etats de chaque terrain en ruine et leurs collisions (main.ts choisit l'etat). */
+export const CITY_LOTS: Partial<Record<'east' | 'west', { stages: THREE.Object3D[]; solids: Circle[][] }>> = {};
 
 // ---------------------------------------------------------------- outils
 
@@ -107,25 +125,6 @@ function zebra(scene: THREE.Object3D, x: number, z0: number, z1: number, along: 
     d.castShadow = false;
     scene.add(d);
   }
-}
-
-/** Poteau electrique en bois couche (traverse, isolateurs, cables), ses collisions. */
-function fallenPole(scene: THREE.Scene, w: World, x: number, z: number, ry: number, len: number): void {
-  const pole = cyl(0.16, 0.19, len, 0x6e5034, 8, 0, 0, 0);
-  pole.rotation.z = Math.PI / 2;
-  const g = group(pole, box(0.16, 0.16, 1.8, 0x5e452c, len / 2 - 0.5, 0.05, 0));
-  for (const s of [-0.7, 0, 0.7]) g.add(cyl(0.06, 0.07, 0.18, 0xd8d2c4, 6, len / 2 - 0.5, 0.2, s));
-  // Cables qui pendent et s'enroulent au sol.
-  for (const s of [-1, 1]) {
-    const c = box(len * 0.8, 0.03, 0.03, 0x1f1f1f, -len * 0.05, -0.12, s * 0.5);
-    c.rotation.y = s * 0.08;
-    g.add(c);
-  }
-  g.position.set(x, 0.18, z);
-  g.rotation.y = ry;
-  scene.add(shadow(g));
-  // Couche au sol, on l'enjambe : pas de collision (il ne barre jamais une rue).
-  void w;
 }
 
 function hydrant(x: number, z: number): THREE.Group {
@@ -227,7 +226,8 @@ function expressway(scene: THREE.Scene, w: World, r: () => number): void {
     while (x < x1 - 2.4) {
       const kind = kinds[Math.floor(r() * kinds.length)]!;
       const len = kind === 'van' || kind === 'pickup' ? 4.8 : kind === 'hatch' ? 3.7 : 4.3;
-      if (r() > skip && !(x > -37 && x < -23 && z < 24.5)) {
+      const cx = x + len / 2;
+      if (r() > skip && !(x > -37 && x < -23 && z < 24.5) && !LANE_FREE.some((p) => Math.hypot(p.x - cx, p.z - z) < 3)) {
         const tw = r() < 0.12 ? (r() - 0.5) * 1.2 : (r() - 0.5) * 0.18;
         cars.push({ kind, x: x + len / 2, z: z + (r() - 0.5) * 0.3, ry: ry + tw, color: CAR_TONES[Math.floor(r() * CAR_TONES.length)]!, tilt: r() < 0.1 ? 0.04 : 0 });
       }
@@ -247,26 +247,21 @@ function expressway(scene: THREE.Scene, w: World, r: () => number): void {
   placeCars(scene, cars);
   scene.add(shadow(at3(burntBus(), -30, 0, 22.8, 0.04)));
 
-  // Lampadaires a crosse cote camp (pas devant les portes, l'etal, le bus, les chantiers).
+  // Lampadaires a crosse : aucun au sud du camp (|x| < 20, rien de haut devant le Refuge), ni a
+  // moins de 3,5 m d'une place du poste de controle, d'une zone, d'une place de travail, de l'etal.
   const lens = uniqueMat(0xfff7d6, 0xfff2cc);
   lens.emissiveIntensity = 0.1;
   w.bulbMats.push(lens);
-  const busy = [0, L.stall.x - 2, L.stall.x + 2, L.bus.x, L.pads.eastRoad.x, L.farmGate.x, L.busPad.x];
+  const busy = busySpots();
   for (let x = -60; x <= 60; x += 13) {
-    if (busy.some((b) => Math.abs(b - x) < 3.5) || (x > STATION.minX - 1 && x < STATION.maxX + 1)) continue;
+    if (Math.abs(x) < 20 || (x > STATION.minX - 1 && x < STATION.maxX + 1)) continue;
+    if (busy.some((b) => Math.hypot(b.x - x, b.z - 12.9) < 3.5)) continue;
     scene.add(shadow(streetLamp(w, lens, x, 12.9, 0)));
   }
-  // Poteaux tombes devant le camp, plaques d'egout, cones, futs.
-  fallenPole(scene, w, -8.6, 12.95, 0.06, 7.5);
-  fallenPole(scene, w, 15.4, 13.0, -0.08, 5.5);
-  for (const [x, z] of [[-9, 16.8], [11, 17.2], [-30, 16]] as const) {
-    const lid = cyl(0.5, 0.5, 0.03, groundMat(0x3a3b3d), 12, x, 0.03, z);
-    lid.castShadow = false;
-    scene.add(lid, cyl(0.38, 0.38, 0.01, groundMat(0x2e2f31), 12, x, 0.05, z));
-  }
-  for (const [x, z] of [[-5.4, 14.2], [-4.6, 14.6], [10.8, 14.2], [19, 15.1], [-19.5, 14.3]] as const) {
-    scene.add(shadow(at3(group(cyl(0.05, 0.2, 0.62, 0xe8742a, 8, 0, 0.31, 0), box(0.46, 0.04, 0.46, 0x2b2b2b, 0, 0.02, 0)), x, 0, z, 0)));
-  }
+  // Un cone oublie (bas : sans ombre). Les plaques d'egout et les poteaux couches sont ailleurs (bouches, noeuds).
+  const cone = at3(group(cyl(0.05, 0.2, 0.62, 0xe8742a, 8, 0, 0.31, 0), box(0.46, 0.04, 0.46, 0x2b2b2b, 0, 0.02, 0)), -19.5, 0, 14.3, 0);
+  cone.traverse((o) => { o.castShadow = false; });
+  scene.add(cone);
   scene.add(shadow(at3(drum(0x3f6a8a), -27.5, 0, 12.6, r() * 3)));
   w.solids.push({ x: -27.5, z: 12.6, r: 0.4 });
 }
@@ -388,9 +383,6 @@ function centre(scene: THREE.Scene, w: World, r: () => number): void {
     const len = k === 'van' ? 2.0 : 1.7;
     w.solids.push({ x: x - Math.cos(ry) * len * 0.6, z: z + Math.sin(ry) * len * 0.6, r: 1.0 }, { x: x + Math.cos(ry) * len * 0.6, z: z - Math.sin(ry) * len * 0.6, r: 1.0 });
   }
-  fallenPole(scene, w, -15, -15.4, 0.35, 6.5);
-  fallenPole(scene, w, 13.8, -16, -0.45, 6.5);
-  fallenPole(scene, w, -1.6, -26.5, 1.25, 5.5);
 }
 
 // ---------------------------------------------------------------- l'echangeur
@@ -491,11 +483,6 @@ function hospital(scene: THREE.Scene, w: World, r: () => number): void {
   g.add(quad(4, 2.6, 0x23282c, er, 1.3, zS + 0.02));
   scene.add(shadow(g));
   for (const sx of [-3.2, 3.2]) w.solids.push({ x: er + sx, z: zS + 3.0, r: 0.2 });
-  // Une ambulance sous l'auvent (blanche, bande verte, sans inscription).
-  const amb = carMesh('van', 0xf4efe4);
-  scene.add(at3(amb, er, 0, -8.4, 0));
-  scene.add(box(4.4, 0.18, 0.02, 0x3fa05a, er, 1.0, -8.4 + 0.97), box(4.4, 0.18, 0.02, 0x3fa05a, er, 1.0, -8.4 - 0.97));
-  w.solids.push({ x: er - 1.3, z: -8.4, r: 1.0 }, { x: er + 1.3, z: -8.4, r: 1.0 });
   // Annexe basse a l'ouest.
   scene.add(shadow(officeBlock(-66, -54, -26, -14, 9, 0xd8d2c4, 0x5a7080, 7)));
 
@@ -543,20 +530,8 @@ function hospital(scene: THREE.Scene, w: World, r: () => number): void {
   pav.add(plank(1.8, 0.1, 0.6, 0x9aa0a3, 0.8, 0.45, 0.6), blob(0.4, 0xe6e0d4, 1.4, 0.15, 1.0));
   for (let i = 0; i < 3; i++) pav.add(cyl(0.1, 0.1, 0.9, 0x5f8a85, 8, 1.6 + i * 0.25, 0.45, -1.3));
   scene.add(shadow(at3(pav, hx, 0, hz, 0)));
-  w.walls.push({ x1: hx - 2.5, z1: hz - 1.8, x2: hx + 2.5, z2: hz - 1.8 }, { x1: hx - 2.5, z1: hz - 1.8, x2: hx - 2.5, z2: hz + 1.8 },
-    { x1: hx + 2.5, z1: hz - 1.8, x2: hx + 2.5, z2: hz + 1.8 }, { x1: hx - 2.5, z1: hz + 1.8, x2: hx, z2: hz + 1.8 });
-  // Une tente medicale blanche, des brancards, des bouteilles.
-  const tent = group(
-    rbox(2.8, 1.8, 2.2, 0xf0ebe0, 0.5, 0, 0.9, 0), box(2.9, 0.3, 0.06, 0x3fa05a, 0, 1.2, 1.11),
-    box(0.9, 1.3, 0.04, 0x8a8278, 0, 0.65, 1.12),
-  );
-  scene.add(shadow(at3(tent, -45.4, 0, -3.6, 0)));
-  w.solids.push({ x: -46.1, z: -3.6, r: 1.1 }, { x: -44.7, z: -3.6, r: 1.1 });
-  for (const [x, z, ry] of [[-38.2, 9.6, 0.3], [-46, 2.4, 1.4]] as const) {
-    scene.add(shadow(at3(group(box(2.0, 0.08, 0.6, 0x9aa0a3, 0, 0.7, 0), plank(1.8, 0.06, 0.5, 0x5f8a85, 0, 0.76, 0),
-      cyl(0.03, 0.03, 0.7, 0x55595c, 6, -0.9, 0.35, 0.25), cyl(0.03, 0.03, 0.7, 0x55595c, 6, 0.9, 0.35, -0.25)), x, 0, z, ry)));
-    w.solids.push({ x, z, r: 0.7 });
-  }
+  // Ses collisions : l'emprise du plan (CP.foot.farmhouse), la meme que verifie l'outil de controle.
+  w.solids.push(...placeFoot(CP.foot.farmhouse!, hx, hz, 0));
 }
 
 // ---------------------------------------------------------------- le supermarche
@@ -618,24 +593,9 @@ function market(scene: THREE.Scene, w: World, r: () => number): void {
   seg(w, sx1, szN, sx1, szS);
   seg(w, sx0, szS, 43, szS);
   seg(w, 45, szS, sx1, szS);
-  // Caddies abandonnes, panneau de prix vierge, futs, pneus.
-  for (const [cx, cz, ry] of [[47.4, 14.0, 0.4], [48.8, 15.6, 2.2], [46.6, 7.0, 1.1]] as const) {
-    const cart = group(box(0.9, 0.5, 0.6, 0x9aa0a3, 0, 0.75, 0), box(0.05, 0.5, 0.6, 0x7d8790, 0.47, 0.95, 0),
-      cyl(0.08, 0.08, 0.05, 0x2b2b2b, 6, -0.35, 0.08, 0.25), cyl(0.08, 0.08, 0.05, 0x2b2b2b, 6, 0.35, 0.08, -0.25));
-    scene.add(shadow(at3(cart, cx, 0, cz, ry)));
-    w.solids.push({ x: cx, z: cz, r: 0.5 });
-  }
+  // Le panneau de prix vierge (les rayons renverses sur le parvis sont des noeuds de recuperation).
   scene.add(shadow(at3(group(cyl(0.13, 0.15, 5, 0x6f7479, 8, 0, 2.5, 0), rbox(1.6, 1.4, 0.2, C.white, 0.06, 0, 5, 0), rbox(1.6, 0.3, 0.22, 0x3f6a4a, 0.05, 0, 5.5, 0)), 27.5, 0, 8, 0)));
   w.solids.push({ x: 27.5, z: 8, r: 0.3 });
-  for (const [px, pz] of [[49.2, 7.6], [48.6, 9.6]] as const) {
-    scene.add(shadow(at3(drum(0x3f6a8a), px, 0, pz, 0)));
-    w.solids.push({ x: px, z: pz, r: 0.4 });
-  }
-  scene.add(shadow(at3(tireStack(3, 17), 47.6, 0, 29.4, 0)));
-  for (const [px, pz] of [[47.4, 27.6], [48.6, 27.6]] as const) {
-    scene.add(shadow(box(1.1, 0.14, 1.1, C.woodLight, px, 0.07, pz)), shadow(rbox(1.0, 0.7, 1.0, 0xd9c9a3, 0.05, px, 0.5, pz)));
-  }
-  w.solids.push({ x: 48, z: 27.6, r: 0.9 });
 }
 
 /** Garde-corps bas du parking (tube et poteaux). */
@@ -758,15 +718,14 @@ function collapsed(scene: THREE.Scene, w: World, r: () => number): void {
 // ---------------------------------------------------------------- le depot de depannage
 
 function depot(scene: THREE.Scene, w: World, r: () => number): void {
-  // L'angle d'immeuble effondre : la ruine de la fonderie de pierre (la centrale a beton).
-  w.ruinBlock = ruinsBlock(scene, w, r, 26.5, -3);
   // Une depanneuse et des voitures de fourriere alignees.
   const tow = group(rbox(2.0, 1.7, 2.2, 0xd9b24a, 0.15, 1.8, 1.25, 0), box(0.9, 0.6, 2.0, 0x2b3136, 2.2, 1.7, 0),
     box(3.4, 0.4, 2.2, 0x3a3d40, -0.8, 0.8, 0), box(2.8, 0.18, 0.18, 0x55595c, -1.4, 2.2, 0));
   tow.children[3]!.rotation.z = 0.5;
   for (const x of [-1.6, 1.8]) for (const s of [-1, 1]) tow.add(cyl(0.45, 0.45, 0.3, 0x262626, 10, x, 0.45, s * 1.0).rotateX(Math.PI / 2));
-  scene.add(shadow(at3(tow, 36.5, 0, -7.4, 0.25)));
-  w.solids.push({ x: 35, z: -7.8, r: 1.2 }, { x: 38, z: -7, r: 1.2 });
+  const T = CP.decor.towTruck;
+  scene.add(shadow(at3(tow, T.x, 0, T.z, T.ry)));
+  w.solids.push(...placeFoot(T.foot, T.x, T.z, T.ry));
   // Le camion militaire brule pendant la chute du Refuge, pousse au fond du depot.
   scene.add(shadow(at3(armyTruck(true), 46.2, 0, 1.8, 0.05)));
   w.solids.push({ x: 44.2, z: 1.8, r: 1.2 }, { x: 46.6, z: 1.8, r: 1.2 }, { x: 49.0, z: 1.8, r: 1.2 });
@@ -890,3 +849,21 @@ export { flat, walk, seg, at3 };
 // Teinte de pierre (utilisee par le Refuge).
 export const TRIM = STONE_TRIM;
 export const MAT = mat;
+
+/** Ou rien de haut ne se dresse le long de la voie express : poste de controle, zones, places de travail, etal. */
+function busySpots(): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [...CP.checkpoint.spots, CP.checkpoint.family, CP.checkpoint.guerite, CP.caravan.cart, CP.caravan.zone];
+  out.push({ x: L.stall.x - 2, z: L.stall.z }, { x: L.stall.x + 2, z: L.stall.z }, L.bus, L.busPad, L.farmGate, L.farmWallPad);
+  out.push(...Object.values(L.pads), ...Object.values(CP.pads), ...Object.values(CP.up));
+  for (const n of CP.salvage) out.push(n.stand, n);
+  for (const j of CP.jams) for (const c of j.cars) out.push(c.stand, c);
+  for (const l of CP.loot) out.push(l);
+  for (const sd of CP.seals) out.push(sd.pad);
+  return out;
+}
+
+/** Ce que le generateur de voies laisse libre : epaves, reservoirs et places de remorquage. */
+const LANE_FREE: { x: number; z: number }[] = [
+  ...CP.salvage.filter((n) => n.kind === 'wreck' || n.kind === 'tank'),
+  ...CP.jams.flatMap((j) => j.cars.map((c) => c.tow)),
+];

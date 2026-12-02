@@ -8,6 +8,10 @@ import { C, cyl, group, rbox } from './kit';
 import { route, type Region } from './nav';
 import { collide, slide, type Circle, type Segment } from './physics';
 import type { Zombie } from './zombies';
+import { CITY_HUNT_COST, CITY_HUNT_LV, CITY_MERC, CITY_SOLDIERS } from './content/city';
+import { LEVEL } from './level';
+
+const CITY = LEVEL === 'ville';
 
 export type HuntZone = 'camp' | 'farm';
 
@@ -20,7 +24,7 @@ export interface HunterDef {
 }
 
 /** Les trois places de l'armurerie, dans l'ordre. */
-export const HUNTERS: HunterDef[] = [
+const VALLEY_HUNTERS: HunterDef[] = [
   {
     name: 'Silas', icon: '🤠',
     look: { coat: 0x7a5232, shirt: 0x7a5232, pants: 0x3a3532, hair: 0x2a1a10, hat: 0x4a3524, top: 0, hatStyle: 0 },
@@ -39,15 +43,18 @@ export const HUNTERS: HunterDef[] = [
 ];
 
 /** Le chasseur de passage (renfort d'une nuit, par une pub au choix du joueur). */
-export const MERC: HunterDef = {
+const VALLEY_MERC: HunterDef = {
   name: 'Joe le Borgne', icon: '🕵️',
   look: { coat: 0x8a2f2a, shirt: 0x8a2f2a, pants: 0x2a2a2a, hair: 0x1a1a1a, hat: 0x2a2a2a, top: 0, hatStyle: 0 },
   lines: ['Une nuit, pas plus. Ensuite je reprends la route.', 'On m’a dit que ça payait bien, ici.', 'Reste derrière moi.'],
 };
 
 /** Prix de chaque place (pieces) et niveau du camp qui l'ouvre (la 1re : l'armurerie, niv. 2). */
-export const HUNTER_COST = [3000, 6500, 10000];
-export const HUNTER_LV = [2, 3, 4];
+/** Ville : les soldats du Refuge, soignes une fois (pieces ici ; les medicaments viendront avec I4). */
+export const HUNTERS: HunterDef[] = CITY ? CITY_SOLDIERS : VALLEY_HUNTERS;
+export const MERC: HunterDef = CITY ? CITY_MERC : VALLEY_MERC;
+export const HUNTER_COST = CITY ? CITY_HUNT_COST.map((c) => c.coins) : [3000, 6500, 10000];
+export const HUNTER_LV = CITY ? CITY_HUNT_LV : [2, 3, 4];
 /** Portee et cadence de tir. */
 export const HUNT_RANGE = 12;
 export const HUNT_EVERY = 0.8;

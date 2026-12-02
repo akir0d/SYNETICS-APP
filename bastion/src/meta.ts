@@ -1,7 +1,11 @@
 // Ce qui fait revenir le joueur : quetes du jour, coffre gratuit, niveaux des batiments,
 // boosts temporaires. Les valeurs sont ici, la mecanique est branchee dans main.ts.
 
+import { CITY_CREW, CITY_QUESTS, CITY_RADIO } from './content/city';
+import { LEVEL } from './level';
 import type { Cost, Stats } from './progress';
+
+const CITY = LEVEL === 'ville';
 
 // ---------------------------------------------------------------- quetes du jour
 
@@ -18,7 +22,7 @@ export interface QuestDef {
   from: number;
 }
 
-export const QUESTS: QuestDef[] = [
+const VALLEY_QUESTS: QuestDef[] = [
   { id: 'harvest', icon: '🥕', text: 'Récolte {n} légumes', stat: 'harvested', goal: (d) => 40 + 10 * d, gems: 5, from: 0 },
   { id: 'shelve', icon: '🧺', text: 'Pose {n} produits à l’étal', stat: 'shelved', goal: (d) => 50 + 12 * d, gems: 5, from: 1 },
   { id: 'earn', icon: '💰', text: 'Gagne {n} pièces', stat: 'earned', goal: (d) => 400 + 200 * d, gems: 8, from: 2 },
@@ -33,6 +37,9 @@ export const QUESTS: QuestDef[] = [
   { id: 'fish', icon: '🐟', text: 'Pêche {n} poissons', stat: 'fish', goal: (d) => 12 + 2 * d, gems: 8, from: 26 },
   { id: 'fuel', icon: '⛽', text: 'Siphonne {n} bidons', stat: 'fuel', goal: (d) => 8 + d, gems: 10, from: 30 },
 ];
+
+/** Les quetes du jour de la carte (la ville : fil de fer, grillage, eau, rations, rodeurs, etages...). */
+export const QUESTS: QuestDef[] = CITY ? (CITY_QUESTS as QuestDef[]) : VALLEY_QUESTS;
 
 export interface QuestState { id: string; base: number; goal: number; claimed: boolean }
 
@@ -200,7 +207,7 @@ export const OUTFITS: OutfitDef[] = [
 // ---------------------------------------------------------------- personnages et radio
 
 /** Les survivants recrutes ont un nom et quelques repliques. */
-export const CREW: Record<string, { name: string; lines: string[] }> = {
+const VALLEY_CREW: Record<string, { name: string; lines: string[] }> = {
   farmer: { name: 'Rose', lines: ['Les tomates, c’est comme les gens : il faut leur parler.', 'Encore une rangée et je fais une pause.', 'Tu as vu ces carottes ? Magnifiques.'] },
   lumber: { name: 'Gaston', lines: ['Un arbre, deux arbres… je compte plus.', 'La hache, c’est mieux qu’un fusil. Ça s’enraye pas.', 'Il en faut, du bois, pour tenir cette palissade.'] },
   fisher: { name: 'Lino', lines: ['Ça mord mieux le matin.', 'Avant, je pêchais pour le plaisir.', 'Chut… tu vas faire fuir les poissons.'] },
@@ -210,7 +217,7 @@ export const CREW: Record<string, { name: string; lines: string[] }> = {
 };
 
 /** Messages radio : l'histoire se devoile au fil des objectifs. */
-export const RADIO: { at: number; from: string; text: string }[] = [
+const VALLEY_RADIO: { at: number; from: string; text: string }[] = [
   { at: 2, from: 'Radio Bastion', text: 'Si quelqu’un entend ce message… la route du sud est sûre le jour. La nuit, barricadez-vous. Ils ne s’arrêtent jamais.' },
   { at: 7, from: 'Radio Bastion', text: 'La palissade, c’est votre vie. Réparez chaque brèche avant la tombée de la nuit.' },
   { at: 11, from: 'Une voix inconnue', text: 'Ici la Ville. On reçoit votre feu de camp au loin. Un bus fonctionnait encore il y a peu… cherchez sur la route.' },
@@ -222,3 +229,7 @@ export const RADIO: { at: number; from: string; text: string }[] = [
   { at: 38, from: 'La Ville', text: 'La station avait un atelier avec un four. Fondez la ferraille : un mur de fer, ça ne se défonce pas.' },
   { at: 42, from: 'La Ville', text: 'On vous attend. Réparez ce bus, faites le plein, et venez. Il y a de la place pour tout le monde.' },
 ];
+/** L'equipe de la carte (la ville : Aicha, Hugo, Sam, Lea, Karim, Odile). */
+export const CREW: Record<string, { name: string; lines: string[] }> = CITY ? CITY_CREW : VALLEY_CREW;
+/** Les messages radio de la carte (la ville : seulement une fois le camion-radio repare). */
+export const RADIO: { at: number; from: string; text: string }[] = CITY ? CITY_RADIO : VALLEY_RADIO;

@@ -253,14 +253,20 @@ export class Airdrop {
 export class Caravan {
   readonly root = new THREE.Group();
   readonly trader: Human;
-  readonly x = -7.5;
-  readonly z = 23.2;
+  readonly x: number = -7.5;
+  readonly z: number = 23.2;
   /** Ou le joueur depose ce que le marchand demande. */
-  readonly zone = { x: -4.2, z: 22.2 };
+  readonly zone: { x: number; z: number } = { x: -4.2, z: 22.2 };
   active = false;
 
-  constructor(scene: THREE.Scene) {
-    this.root.add(merged('caravan-cart', cart));
+  /** `at` : une autre place (la ville) ; `model` : une autre charrette (la ville : triporteur sous bache). */
+  constructor(scene: THREE.Scene, at?: { x: number; z: number; zone: { x: number; z: number } }, model?: () => THREE.Object3D) {
+    if (at) {
+      this.x = at.x;
+      this.z = at.z;
+      this.zone = { x: at.zone.x, z: at.zone.z };
+    }
+    this.root.add(model ? model() : merged('caravan-cart', cart));
     this.trader = new Human({ shirt: 0x8a5ad9, pants: 0x3a3a3a, hair: 0x2a1a10, hat: 0x5a3a20 });
     this.trader.root.position.set(1.8, 0, 1.3);
     this.trader.heading = Math.PI;

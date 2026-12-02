@@ -98,15 +98,21 @@ export class Bed {
    * sureleve arrose, serre en verre. Champ : friche, bordures, cloture, irrigation en pierre,
    * grande serre. Les plantes suivent la hauteur de la terre ; les collisions ne changent pas.
    */
+  /** Ville : le decor des bacs et des serres (un maillage par aspect) ; absent dans la vallee. */
+  static decoFn: ((w: number, d: number, cols: number, rows: number, stage: number, kind: 'carrot' | 'tomato') => THREE.Group) | undefined;
+
   setStage(stage: number): void {
     const st = Math.max(1, Math.min(5, Math.round(stage)));
     if (st === this.stage) return;
     this.stage = st;
     for (const c of [...this.deco.children]) this.deco.remove(c);
     const { w, d, cols, rows } = this;
-    const made = this.kind === 'wheat'
-      ? shared(`fieldS${st},${w},${d},${rows}`, () => fieldDeco(w, d, rows, st))
-      : shared(`bedS${st},${this.kind},${w},${d},${cols},${rows}`, () => bedDeco(w, d, cols, rows, st, this.kind));
+    const fn = Bed.decoFn;
+    const made = fn && this.kind !== 'wheat'
+      ? shared(`city-bedS${st},${this.kind},${w},${d},${cols},${rows}`, () => fn(w, d, cols, rows, st, this.kind as 'carrot' | 'tomato'))
+      : this.kind === 'wheat'
+        ? shared(`fieldS${st},${w},${d},${rows}`, () => fieldDeco(w, d, rows, st))
+        : shared(`bedS${st},${this.kind},${w},${d},${cols},${rows}`, () => bedDeco(w, d, cols, rows, st, this.kind));
     for (const c of [...made.children]) this.deco.add(c);
     this.plantMul = PLANT_MUL[st - 1]!;
     const base = this.kind === 'wheat' ? 0.12 : BED_BASE[st - 1]!;

@@ -4,9 +4,15 @@
 
 import * as THREE from 'three';
 import { C, blob, box, cone, cyl, group, lathe, lookMat, paint, plank, rbox, type Profile } from './kit';
+import { CITY_ITEMS } from './content/city';
+import { CITY_ITEM_BUILD } from './city/items';
+import { LEVEL } from './level';
 import { merged } from './props';
 
-export type ItemType = 'carrot' | 'tomato' | 'log' | 'plank' | 'soup' | 'scrap' | 'wheat' | 'bread' | 'fish' | 'fuel' | 'stone' | 'metal' | 'brick';
+export type ItemType = 'carrot' | 'tomato' | 'log' | 'plank' | 'soup' | 'scrap' | 'wheat' | 'bread' | 'fish' | 'fuel' | 'stone' | 'metal' | 'brick'
+  | 'wire' | 'mesh' | 'cans' | 'water' | 'meds';
+
+const CITY = LEVEL === 'ville';
 
 export interface ItemDef {
   name: string;
@@ -17,7 +23,7 @@ export interface ItemDef {
   h: number;
 }
 
-export const ITEMS: Record<ItemType, ItemDef> = {
+const VALLEY_ITEMS: Record<Exclude<ItemType, 'wire' | 'mesh' | 'cans' | 'water' | 'meds'>, ItemDef> = {
   carrot: { name: 'Carottes', icon: '🥕', price: 2, h: 0.2 },
   tomato: { name: 'Tomates', icon: '🍅', price: 4, h: 0.24 },
   log: { name: 'Bois', icon: '🪵', price: 3, h: 0.27 },
@@ -34,6 +40,13 @@ export const ITEMS: Record<ItemType, ItemDef> = {
   // Cuite a la briqueterie : elle ne se vend pas, elle sert aux remparts.
   brick: { name: 'Briques', icon: '🧱', price: 0, h: 0.2 },
 };
+
+/**
+ * Les objets de la carte. En ville : les objets du Refuge (fil de fer, grillage, conserves, eau,
+ * medicaments) et les noms de la ville ; bois, ble, pain et poisson gardent leur fiche (jamais
+ * produits). Dans la vallee, les nouveaux objets n'existent pas (l'ordre des cles est intact).
+ */
+export const ITEMS: Record<ItemType, ItemDef> = (CITY ? { ...VALLEY_ITEMS, ...CITY_ITEMS } : VALLEY_ITEMS) as Record<ItemType, ItemDef>;
 
 const col = (hex: number): THREE.Color => new THREE.Color(hex);
 
@@ -256,12 +269,15 @@ function metal(): THREE.Object3D {
   return group(ingot(0x9aa3ab, 0, 0.0375, -0.085), ingot(0xa8b0b8, 0, 0.0375, 0.085), top);
 }
 
-const BUILD: Record<ItemType, () => THREE.Object3D> = {
+const BUILD: Partial<Record<ItemType, () => THREE.Object3D>> = {
   carrot, tomato, log, plank: planks, soup, scrap, wheat, bread, fish, fuel, stone, metal, brick,
 };
 
 export function itemMesh(t: ItemType): THREE.Group {
-  return merged(`item-${t}`, BUILD[t], 0.04);
+  // Ville : les modeles du Refuge (cles de cache a part : jamais melangees a celles de la vallee).
+  const city = CITY ? (CITY_ITEM_BUILD as Partial<Record<ItemType, () => THREE.Object3D>>)[t] : undefined;
+  if (city) return merged(`item-city-${t}`, city, 0.04);
+  return merged(`item-${t}`, BUILD[t]!, 0.04);
 }
 
 // ---------------------------------------------------------------- piece

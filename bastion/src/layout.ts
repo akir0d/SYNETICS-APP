@@ -1,3 +1,4 @@
+import { CP, cityPlan } from './city/plan';
 import { LEVEL } from './level';
 
 // Plan de la vallee : le camp fortifie au centre, la ferme a l'ouest, la station-service
@@ -187,80 +188,19 @@ export interface Block { x0: number; x1: number; z0: number; z1: number }
 export interface SpawnZone { id: string; x: number; z: number; r: number; w: number }
 
 /**
- * Le plan de la ville (chapitre 2). Le camp (le Refuge, sur le parking d'une galerie) garde
- * l'interieur du camp de la vallee, sans miroir. Autour : la voie express bouchee au sud,
- * le Centre et ses ilots au nord, l'echangeur effondre a l'est, l'hopital a l'ouest (la cour
- * remplace la ferme), le supermarche (la station), le canal et l'immeuble effondre (la carriere).
+ * Le plan de la ville (chapitre 2) : le Refuge, camp militaire sur un parking, et la ville autour
+ * (src/city/plan.ts). Aucune position de jeu ne reprend celle de la vallee pour le meme role.
  */
 function city(): ReturnType<typeof valley> {
-  const p = valley();
-  const L = p.L;
-  // Le canal : rectangle de quai a quai (le ponton y descend en x 2, comme dans la vallee).
-  p.POND.x = -12;
-  p.POND.z = 32.6;
-  p.POND.rx = 34;
-  p.POND.rz = 3.6;
-  // Les arbres qu'on coupe encore : ceux du square, au nord-ouest du Centre.
-  L.forest = { minX: -18, maxX: -8.5, minZ: -45.4, maxZ: -39.2 };
-  // L'immeuble effondre (la carriere) : des tas de gravats sous le moignon de la tour couchee.
-  L.quarry = { x: 41, z: -28 };
-  L.quarryShed = { x: 33.5, z: -16.5 };
-  L.rocks = [{ x: 35, z: -22 }, { x: 39.5, z: -27 }, { x: 44, z: -21.5 }, { x: 37, z: -33 }, { x: 46, z: -31 }];
-  L.pads.quarry = { x: 31.2, z: -13.2 };
-  // Les epaves exploitables : le long du couloir degage, cote camp (les clients passent au sud).
-  L.scrap = [
-    { x: 13.8, z: 14.9, ry: 0.15, kind: 'car' as const },
-    { x: -24, z: 15.1, ry: -0.1, kind: 'car' as const },
-    { x: 30, z: 25, ry: 2.6, kind: 'car' as const },
-    { x: 42, z: 25.5, ry: 0.9, kind: 'car' as const },
-    { x: 45, z: 17.6, ry: 0.2, kind: 'heap' as const },
-  ];
-  L.shop = { x: 43.7, z: 9.5 };
-  L.spots = {
-    cache: [
-      { x: 25.5, z: -4.6, zone: null }, { x: -21.4, z: -0.6, zone: null }, { x: -41, z: 8.6, zone: 'farm' },
-      { x: 44, z: 10.6, zone: 'station' }, { x: -8, z: -18.4, zone: null }, { x: 10, z: -33, zone: null },
-      { x: -15, z: -36.4, zone: null }, { x: 9.5, z: 27.6, zone: null }, { x: -27, z: 16.2, zone: null },
-      { x: -16, z: 27.6, zone: null }, { x: 21, z: -14, zone: null }, { x: -17.5, z: 16, zone: null },
-      { x: 44, z: 28, zone: 'station' }, { x: -46, z: -7, zone: 'farm' },
-    ] as SpotDef[],
-    drop: [
-      { x: -1.5, z: 27.5, zone: null }, { x: 24, z: -9.4, zone: null }, { x: -21, z: 15.4, zone: null },
-      { x: 6, z: -16.5, zone: null }, { x: 31, z: 0.5, zone: null }, { x: -8, z: -33, zone: null },
-    ] as SpotDef[],
-    rescue: [
-      { x: 30, z: 1.5, zone: null }, { x: -21.6, z: -13, zone: null }, { x: 14, z: 27.8, zone: null },
-      { x: -26, z: 27.8, zone: null }, { x: -36, z: -5, zone: 'farm' }, { x: 33, z: 25, zone: 'station' },
-    ] as SpotDef[],
-  };
-  return p;
+  return cityPlan();
 }
 
 /** Ville : les obstacles que la navigation contourne (rien dans la vallee). */
-const CITY_BLOCKS: Block[] = [
-  { x0: -60, x1: -24, z0: -60, z1: -12 }, // l'hopital et, au nord, hors limites
-  { x0: -19, x1: -4, z0: -30, z1: -20 }, // ilot nord-ouest (pharmacie, laverie)
-  { x0: 4, x1: 19, z0: -30, z1: -20 }, // ilot nord-est (quincaillerie, bureaux)
-  { x0: 4, x1: 19, z0: -60, z1: -36 }, // l'immeuble de l'avenue, adosse a la limite nord
-  { x0: 23, x1: 29, z0: -21, z1: -11.5 }, // la travee effondree de l'echangeur (la rampe)
-  { x0: -60, x1: -4, z0: 20.8, z1: 26.5 }, // le bouchon, voies sud (ouest de la trouee)
-  { x0: 8, x1: 23.5, z0: 20.8, z1: 26.5 }, // le bouchon, voies sud (est de la trouee)
-  // Les deux murs de l'angle d'immeuble effondre (la ruine de la centrale a beton, au depot).
-  { x0: 22.4, x1: 30.6, z0: -7.15, z1: -6.85 },
-  { x0: 22.35, x1: 22.65, z0: -7, z1: 0 },
-  // La bouche de metro du square (escalier et garde-corps).
-  { x0: -7.15, x1: -4.45, z0: -40.4, z1: -36.85 },
-];
-/** Ville : d'ou sort la horde (la rampe, l'autoroute de l'ouest, la Rue Haute, les egouts, le metro). */
-const CITY_SPAWNS: SpawnZone[] = [
-  { id: 'ramp', x: 26, z: -10.2, r: 1.4, w: 0.3 },
-  { id: 'west', x: -50, z: 17.4, r: 2.4, w: 0.2 },
-  { id: 'streetW', x: -16, z: -16.2, r: 2.2, w: 0.12 },
-  { id: 'streetE', x: 16, z: -16.2, r: 2.2, w: 0.13 },
-  { id: 'sewerW', x: -9, z: 16.8, r: 0.6, w: 0.08 },
-  { id: 'sewerE', x: 11, z: 17.2, r: 0.6, w: 0.07 },
-  { id: 'metro', x: -5.8, z: -35.9, r: 0.5, w: 0.1 },
-];
+const CITY_BLOCKS: Block[] = CP.blocks.map((b) => ({ ...b }));
+/** Ville : d'ou sort la horde (la rampe, l'autoroute de l'ouest, les egouts), en attendant les fronts. */
+const CITY_SPAWNS: SpawnZone[] = CP.mouths
+  .filter((m) => m.group === 'ramp' || m.group === 'west' || m.group === 'sewers')
+  .map((m) => ({ id: m.id, x: m.x, z: m.z, r: m.r, w: m.group === 'ramp' ? 0.5 : m.group === 'west' ? 0.2 : 0.1 }));
 /**
  * Ville : ce qui peut cacher le joueur (vue de la camera, au sud) et doit se replier.
  * x0..x1 : emprise en x ; zN : facade nord ; h : hauteur ; z0 : facade sud.
@@ -293,26 +233,48 @@ export const STATION = PLAN.STATION;
 /** L'etang au sud de la route ; on y accede par le ponton. */
 export const POND = PLAN.POND;
 export const L = PLAN.L;
+/** La forme du plan d'une carte (memes cles dans la vallee et en ville). */
+export type PlanL = ReturnType<typeof valley>['L'];
 
-/** Ville : les lieux changent de nom. */
+/**
+ * Ville : les mots de la vallee encore dans les textes partages deviennent ceux du Refuge.
+ * Les formes contractees d'abord ; aucun texte ecrit pour la ville n'est change (idempotence).
+ */
 const CITY_WORDS: [RegExp, string][] = [
+  [/de la réserve/g, 'du dépôt'], [/à la réserve/g, 'au dépôt'], [/dans la réserve/g, 'au dépôt'], [/la réserve/g, 'le dépôt'],
+  [/La réserve/g, 'Le dépôt'], [/Réserve/g, 'Dépôt'],
+  [/de l’armurerie/g, 'du poste de commandement'], [/à l’armurerie/g, 'au poste de commandement'], [/À l’armurerie/g, 'Au poste de commandement'],
+  [/l’armurerie/g, 'le poste de commandement'], [/L’armurerie/g, 'Le poste de commandement'], [/Armurerie/g, 'Poste de commandement'],
+  [/une maison/g, 'une tente'], [/maisons/g, 'tentes'], [/maison/g, 'tente'], [/Maison/g, 'Tente'],
+  [/de l’étal/g, 'du comptoir'], [/à l’étal/g, 'au comptoir'], [/l’étal/g, 'le comptoir'], [/L’étal/g, 'Le comptoir'], [/Étal/g, 'Comptoir'],
+  [/l’abri/g, 'le dortoir'], [/L’abri/g, 'Le dortoir'],
+  [/la cuisine/g, 'la cantine'], [/Cuisine/g, 'Cantine'],
+  [/soupes/g, 'rations'], [/soupe/g, 'ration'], [/Soupe/g, 'Ration'],
+  [/la scierie/g, 'l’atelier de grillage'], [/Scierie/g, 'Atelier de grillage'],
+  [/chasseurs de prime/g, 'soldats'],
+  [/le bois/g, 'le fil de fer'],
+  [/la carrière/g, 'le chantier de démolition'],
   [/l’entrée de la ferme, à l’ouest/g, 'l’entrée de l’hôpital, à l’ouest'],
   [/La ferme revit/g, 'La cour de l’hôpital revit'],
   [/la vieille ferme/gi, 'la cour de l’hôpital'], [/de la ferme/g, 'de l’hôpital'], [/la ferme/g, 'l’hôpital'], [/La ferme/g, 'L’hôpital'],
   [/le ponton de l’étang/g, 'le ponton du canal'], [/L’étang est à vous/g, 'Le canal est à vous'], [/l’étang/g, 'le canal'],
-  [/la station-service/g, 'le supermarché'], [/de la station/g, 'du supermarché'], [/à la station/g, 'au supermarché'],
-  [/La station est rouverte/g, 'Le supermarché est rouvert'], [/la station/g, 'le supermarché'],
-  [/la carrière, au nord-est/g, 'l’immeuble effondré, au nord-est'], [/la carrière/g, 'l’immeuble effondré'],
-  [/dans la forêt/g, 'dans le square'], [/la forêt/g, 'le square'], [/quitte la vallée/g, 'quitte la ville'], [/la vallée/g, 'la ville'],
+  [/la station-service/g, 'le supermarché'], [/de la station(?! de pompage)/g, 'du supermarché'], [/à la station(?! de pompage)/g, 'au supermarché'],
+  [/La station est rouverte/g, 'Le supermarché est rouvert'], [/la station(?! de pompage)/g, 'le supermarché'],
+  [/dans la forêt/g, 'dans le square'], [/la forêt/g, 'le square'],
   // L'enceinte du Refuge (grillages, sacs, gabions) remplace les palissades de bois.
   [/palissade de pieux/g, 'grillage barbelé'], [/palissade en pierre/g, 'enceinte en sacs de gravats'], [/en pierre/g, 'en sacs de gravats'],
   [/derrière une seule palissade/g, 'derrière une seule enceinte'], [/palissade renforcée/g, 'enceinte renforcée'],
-  [/la palissade/g, 'l’enceinte'], [/La palissade/g, 'L’enceinte'], [/: palissade/g, ': enceinte'], [/palissade/g, 'clôture'],
+  [/la palissade/g, 'l’enceinte'], [/La palissade/g, 'L’enceinte'], [/: palissade/g, ': enceinte'], [/palissade/g, 'clôture'], [/Palissade/g, 'Clôture'],
 ];
+/** Harnais de la ville : appele avec chaque texte que le dictionnaire a change (relecture des accords). */
+export const placeTextLog: { on: ((from: string, to: string) => void) | null } = { on: null };
+
 /** Le texte tel qu'il se lit sur cette carte. */
 export function placeText(s: string): string {
   if (LEVEL !== 'ville') return s;
+  const from = s;
   for (const [re, to] of CITY_WORDS) s = s.replace(re, to);
+  if (placeTextLog.on && s !== from) placeTextLog.on(from, s);
   return s;
 }
 

@@ -10,8 +10,10 @@ import { CAMP, CAMP_WEST_GATE, FARM, FARM_EAST_GATE, L } from './layout';
 import type { Segment } from './physics';
 import { SCRAP_TONES } from './props';
 import { LEVEL } from './level';
+import { CITY_WALLS } from './content/city';
+import type { ItemType } from './items';
 import {
-  CITY_TIERS, chainMat, cityCornerPost, cityDoor, cityGateFrame, cityWallStates, coilMat, overlayGeometry, type PanelSpec,
+  chainMat, cityCornerPost, cityDoor, cityGateFrame, cityWallStates, coilMat, overlayGeometry, type PanelSpec,
 } from './city/fence';
 
 /** Ville : l'enceinte du Refuge (grillages, sacs, gabions, murs en T) remplace les palissades. */
@@ -31,9 +33,11 @@ const VALLEY_TIERS = [
   { name: 'Ferraille', icon: '🔩', item: 'scrap', mul: 4.2 },
   { name: 'Fer fondu', icon: '⚙️', item: 'metal', mul: 6 },
 ] as const;
-export type TierItem = (typeof VALLEY_TIERS)[number]['item'];
-/** Les paliers de l'enceinte de cette carte (memes solidites et materiaux de reparation). */
-export const TIERS: readonly { name: string; icon: string; item: TierItem; mul: number }[] = CITY ? CITY_TIERS : VALLEY_TIERS;
+export type TierItem = ItemType;
+/** Les paliers de l'enceinte de cette carte : la ville se repare en fil de fer, grillage, gravats, parpaings, acier. */
+export const TIERS: readonly { name: string; icon: string; item: TierItem; mul: number }[] = CITY
+  ? CITY_WALLS.map((w) => ({ name: w.name, icon: w.icon, item: w.item, mul: w.mul }))
+  : VALLEY_TIERS;
 
 const HIGH = 2.9;
 const LOW = 1.6;

@@ -2,13 +2,20 @@
 // dix niveaux chacun, un nouvel aspect tous les deux niveaux, un bonus a chaque niveau.
 // Le niveau du camp plafonne tout (comme un hotel de ville) : 4, 6, 8 puis 10.
 
+import { CITY_BLEVELS, type CityBDef } from './content/city';
+import { LEVEL } from './level';
 import type { Cost } from './progress';
+
+const CITY = LEVEL === 'ville';
 
 
 export type BId = 'bed1' | 'bed2' | 'bed3' | 'bed4' | 'field1' | 'field2' | 'field3' | 'sawmill' | 'kitchen' | 'armory'
   | 'mill' | 'stall' | 'reserve' | 'shelter' | 'quarry' | 'foundry' | 'dock' | 'house1' | 'house2' | 'house3' | 'house4' | 'brickworks'
-  | 'tower' | 'towerNE' | 'towerNW' | 'towerSW' | 'farmTowerSE' | 'farmTowerNW';
-type Kind = 'bed' | 'field' | 'saw' | 'cook' | 'arm' | 'mill' | 'stall' | 'res' | 'shel' | 'quarry' | 'forge' | 'dock' | 'house' | 'brick' | 'tower';
+  | 'tower' | 'towerNE' | 'towerNW' | 'towerSW' | 'farmTowerSE' | 'farmTowerNW'
+  // Ville : groupe electrogene, helistation, deux tentes de plus.
+  | 'power' | 'helipad' | 'house5' | 'house6';
+type ValleyKind = 'bed' | 'field' | 'saw' | 'cook' | 'arm' | 'mill' | 'stall' | 'res' | 'shel' | 'quarry' | 'forge' | 'dock' | 'house' | 'brick' | 'tower';
+type Kind = ValleyKind | 'power' | 'heli';
 
 export const BMAX = 10;
 
@@ -21,7 +28,7 @@ export interface BDef {
   base: number;
 }
 
-export const BDEFS: BDef[] = [
+const VALLEY_BDEFS: BDef[] = [
   { id: 'bed1', kind: 'bed', name: 'Potager de carottes', icon: '🥕', base: 150 },
   { id: 'bed2', kind: 'bed', name: 'Potager de carottes', icon: '🥕', base: 150 },
   { id: 'bed3', kind: 'bed', name: 'Potager de tomates', icon: '🍅', base: 170 },
@@ -52,10 +59,12 @@ export const BDEFS: BDef[] = [
   { id: 'farmTowerSE', kind: 'tower', name: 'Tour de la ferme (sud-ouest)', icon: '🗼', base: 500 },
   { id: 'farmTowerNW', kind: 'tower', name: 'Tour de la ferme (nord-ouest)', icon: '🗼', base: 500 },
 ];
+/** Les batiments a niveaux de la carte (la ville : ses noms, ses bases, groupe et helistation). */
+export const BDEFS: BDef[] = CITY ? (CITY_BLEVELS.defs as BDef[]) : VALLEY_BDEFS;
 export const bdef = (id: string): BDef | undefined => BDEFS.find((d) => d.id === id);
 
 /** Les cinq aspects, du plus rudimentaire au plus abouti. */
-const STAGES: Record<Kind, string[]> = {
+const STAGES: Record<ValleyKind, string[]> = {
   bed: ['Terre retournée', 'Bordure de planches', 'Bac en bois', 'Bac surélevé arrosé', 'Serre en verre'],
   field: ['Champ défriché', 'Bordure de planches', 'Champ clôturé', 'Champ irrigué', 'Tunnel de culture'],
   saw: ['Chevalet de fortune', 'Scie sous bâche', 'Scierie à moteur', 'Atelier en dur', 'Scierie industrielle'],
@@ -75,13 +84,14 @@ const STAGES: Record<Kind, string[]> = {
 
 /** Aspect (1 a 5) d'un niveau : il change aux niveaux 3, 5, 7 et 9. */
 export const stageOf = (lv: number): number => Math.max(1, Math.min(5, Math.ceil(lv / 2)));
-export const stageName = (d: BDef, lv: number): string => STAGES[d.kind][stageOf(lv) - 1]!;
+export const stageName = (d: BDef, lv: number): string => (CITY ? CITY_BLEVELS.stageName(d as CityBDef, lv) : STAGES[d.kind as ValleyKind][stageOf(lv) - 1]!);
 
 /** Niveau le plus haut permis par le niveau du camp. */
 export const capOf = (campLv: number): number => Math.min(BMAX, 2 + 2 * Math.max(1, campLv));
 
 /** Ce que coute le passage au niveau `next` (2 a 10) : du bois, puis de la pierre, puis du metal. */
 export function bCost(d: BDef, next: number): Cost {
+  if (CITY) return CITY_BLEVELS.cost(d as CityBDef, next) as Cost;
   const c: Cost = { coins: Math.round((d.base * Math.pow(1.6, next - 2)) / 10) * 10 };
   const k = d.kind;
   if (next <= 4) {
@@ -113,6 +123,7 @@ export function bCost(d: BDef, next: number): Cost {
 
 /** Il faut la carriere pour la pierre, la fonderie de pierre pour les briques, la fonderie pour le metal. */
 export const needOf = (d: BDef, next: number): 'quarry' | 'foundry' | 'brickworks' | null => {
+  if (CITY) return CITY_BLEVELS.need(d as CityBDef, next);
   const c = bCost(d, next);
   return c.metal ? 'foundry' : c.brick ? 'brickworks' : c.stone ? 'quarry' : null;
 };
@@ -154,6 +165,7 @@ export const huntBonusOf = (lv: number): number => Math.floor((lv - 1) / 2);
 export const WEAPON_NEED: Record<string, number> = { rifle: 1, shotgun: 3, crossbow: 5 };
 
 export function bonusText(d: BDef, lv: number): string {
+  if (CITY) return CITY_BLEVELS.bonus(d as CityBDef, lv);
   switch (d.kind) {
     case 'bed':
     case 'field':
@@ -186,6 +198,8 @@ export function bonusText(d: BDef, lv: number): string {
       const un = lv >= 5 ? 'pompe et arbalète' : lv >= 3 ? 'fusil à pompe' : 'fusil';
       return `Armes jusqu’au niv. ${lv} · ${un} · chasseurs +${huntBonusOf(lv)} dégâts`;
     }
+    default:
+      return '';
   }
 }
 

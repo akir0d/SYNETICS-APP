@@ -183,13 +183,13 @@ export interface PanelSpec {
 }
 export interface FenceState { g: THREE.Group; specs: PanelSpec[] }
 
-/** Les six paliers de l'enceinte du Refuge (meme solidite et memes materiaux que la vallee). */
+/** Les six paliers de l'enceinte du Refuge (meme solidite que la vallee, reparation en materiaux de la ville). */
 export const CITY_TIERS = [
-  { name: 'Grillage de chantier', icon: '🚧', item: 'log', mul: 1 },
-  { name: 'Grillage barbelé', icon: '🔗', item: 'log', mul: 1.8 },
+  { name: 'Grillage de chantier', icon: '🚧', item: 'wire', mul: 1 },
+  { name: 'Grillage barbelé', icon: '🔗', item: 'mesh', mul: 1.8 },
   { name: 'Sacs de gravats', icon: '🪨', item: 'stone', mul: 3 },
-  { name: 'Gabions', icon: '🧺', item: 'brick', mul: 3.6 },
-  { name: 'Murs en T', icon: '🧱', item: 'scrap', mul: 4.2 },
+  { name: 'Gabions', icon: '🧺', item: 'stone', mul: 3.6 },
+  { name: 'Murs en T', icon: '🧱', item: 'brick', mul: 4.2 },
   { name: 'Rempart d’acier', icon: '⚙️', item: 'metal', mul: 6 },
 ] as const;
 

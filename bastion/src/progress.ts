@@ -1,8 +1,12 @@
 // Progression du camp n°1 : ce qu'on debloque, dans quel ordre, et la sauvegarde.
 
+import type { CitySave } from './city/types';
+import { CITY_PADS, CITY_START, CITY_UPGRADES } from './content/city';
 import type { ItemType } from './items';
 import { L } from './layout';
 import { LEVEL } from './level';
+
+const CITY = LEVEL === 'ville';
 
 export type Cost = { coins: number } & Partial<Record<ItemType, number>>;
 
@@ -20,7 +24,7 @@ export interface PadDef {
   after: number;
 }
 
-export const PADS: PadDef[] = [
+const VALLEY_PADS: PadDef[] = [
   // ---- le camp
   { id: 'bed2', name: 'Réparer le potager', icon: '🥕', ...L.pads.bed2, site: L.beds[1]!, cost: { coins: 25 }, after: 3 },
   { id: 'gate', name: 'Dégager la porte nord', icon: '🚪', ...L.pads.gate, site: L.northGate, cost: { coins: 40 }, after: 4 },
@@ -59,14 +63,21 @@ export const PADS: PadDef[] = [
   { id: 'bus3', name: 'Bus : plein et provisions', icon: '⛽', ...L.busPad, site: L.bus, cost: { coins: 20000, fuel: 20, metal: 20, bread: 20, fish: 20 }, after: 44 },
 ];
 
+/** Les chantiers de la carte (la ville a les siens, payes en materiaux de la ville). */
+export const PADS: PadDef[] = CITY ? CITY_PADS.map(({ optional: _o, ...p }) => ({ ...p } as PadDef)) : VALLEY_PADS;
+
 /** Objectif a partir duquel les nuits (et les hordes) commencent : apres la palissade. */
 export const CYCLE_FROM = 7;
 
-export type UpId = 'bag' | 'boots' | 'axe' | 'gun' | 'health' | 'wall';
+export type UpId = 'bag' | 'boots' | 'axe' | 'gun' | 'health' | 'wall' | 'elec';
 
-export interface UpDef { id: UpId; name: string; icon: string; costs: number[]; effect: (lvl: number) => string }
+export interface UpDef {
+  id: UpId; name: string; icon: string; costs: number[]; effect: (lvl: number) => string;
+  /** Ville : verrou (niveau minimal d'un batiment). */
+  lock?: { id: string; blv: number; text: string };
+}
 
-export const UPGRADES: UpDef[] = [
+const VALLEY_UPGRADES: UpDef[] = [
   { id: 'bag', name: 'Grand sac', icon: '🎒', costs: [60, 300, 1200, 3500, 9000], effect: (l) => `Porte ${8 + 4 * l} objets` },
   { id: 'boots', name: 'Bottes', icon: '🥾', costs: [150, 900, 3500], effect: (l) => `Vitesse +${12 * l} %` },
   { id: 'axe', name: 'Hache affûtée', icon: '🪓', costs: [120, 600, 2500], effect: (l) => `${3 + l} rondins par arbre, coups plus rapides` },
@@ -74,12 +85,17 @@ export const UPGRADES: UpDef[] = [
   { id: 'health', name: 'Trousse de soins', icon: '❤️', costs: [180, 900, 3500], effect: (l) => `${100 + 30 * l} points de vie` },
   { id: 'wall', name: 'Palissade renforcée', icon: '🛡️', costs: [5500, 11000, 20000], effect: (l) => `Murs ${100 + 50 * l} % de solidité` },
 ];
+/** L'etabli de la carte (la ville : sac militaire, rangers, masse, barbeles, electrification). */
+export const UPGRADES: UpDef[] = CITY ? CITY_UPGRADES : VALLEY_UPGRADES;
 
 export interface Stats {
   harvested: number; shelved: number; cashed: number; logs: number; planks: number; scrap: number;
   sold: number; earned: number; kills: number; nights: number; repairs: number;
   soup: number; chest: number; wheat: number; bread: number; fish: number; fuel: number;
   stone: number; metal: number;
+  // Ville (0 dans la vallee).
+  wire: number; mesh: number; cans: number; water: number; meds: number; loot: number; walkers: number;
+  genFuel: number; demolish: number;
 }
 
 export interface Save {
@@ -179,6 +195,8 @@ export interface Save {
   hunters: ('camp' | 'farm')[];
   /** Jour dont la nuit est defendue par un chasseur de passage (renfort par pub), 0 sinon. */
   merc: number;
+  /** Ville (chapitre 2) : bouchons, terrains, secteurs, bouches, groupe, population, fouilles. */
+  city?: CitySave;
 }
 
 export interface Stock {
@@ -208,7 +226,7 @@ export interface OfflineReport {
 
 /** Nouvelle cle : la vallee est un nouveau niveau, l'ancienne partie du camp n'est pas reprise. */
 /** Une sauvegarde par carte (la vallee garde sa cle d'origine). */
-const KEY = LEVEL === 'ville' ? 'dernier-bastion.ville.v2' : 'dernier-bastion.vallee.v1';
+const KEY = LEVEL === 'ville' ? 'dernier-bastion.ville.v3' : 'dernier-bastion.vallee.v1';
 /** Le profil partage entre les cartes : gemmes, tenues, armes et leurs niveaux, son. */
 const PROFILE = 'dernier-bastion.profil.v1';
 type Profile = Pick<Save, 'gems' | 'outfits' | 'outfit' | 'weapons' | 'weapon' | 'wlv' | 'muted'>;
@@ -237,11 +255,12 @@ function applyProfile(s: Save): Save {
 }
 
 export function freshSave(): Save {
-  return {
-    v: 5, coins: 0, built: [], paid: {}, up: { bag: 0, boots: 0, axe: 0, gun: 0, health: 0, wall: 0 },
+  const s: Save = {
+    v: 5, coins: 0, built: [], paid: {}, up: { bag: 0, boots: 0, axe: 0, gun: 0, health: 0, wall: 0, elec: 0 },
     obj: 0, day: 1, phase: 'day', phaseT: 0, cycle: false, won: false,
     stats: { harvested: 0, shelved: 0, cashed: 0, logs: 0, planks: 0, scrap: 0, sold: 0, earned: 0, kills: 0, nights: 0, repairs: 0,
-      soup: 0, chest: 0, wheat: 0, bread: 0, fish: 0, fuel: 0, stone: 0, metal: 0 },
+      soup: 0, chest: 0, wheat: 0, bread: 0, fish: 0, fuel: 0, stone: 0, metal: 0,
+      wire: 0, mesh: 0, cans: 0, water: 0, meds: 0, loot: 0, walkers: 0, genFuel: 0, demolish: 0 },
     playTime: 0, lastSeen: Date.now(), muted: false,
     gems: 0, owned: [], lv: {}, boosts: {}, chestAt: 0, quests: { key: '', list: [] }, gemAds: { key: '', n: 0 },
     broken: [], fixPaid: {}, campLv: 1,
@@ -251,6 +270,40 @@ export function freshSave(): Save {
     monthly: { until: 0, last: '' }, clockHigh: Date.now(), seen: [], convoys: 0, convoyAt: 0, renown: 0,
     farmLv: 0, hunters: [], merc: 0,
   };
+  // Ville : les migrations de la vallee n'ont rien a faire, et la sous-sauvegarde de la ville.
+  if (CITY) {
+    s.seen = [...CITY_START.seen];
+    s.city = CITY_START.city();
+  }
+  return s;
+}
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Relit la sous-sauvegarde de la ville champ par champ (ce qui est mal forme est oublie). */
+function readCity(d: unknown): CitySave {
+  const c = CITY_START.city();
+  if (!isRec(d)) return c;
+  if (isRec(d.jams)) for (const [k, v] of Object.entries(d.jams)) if (Array.isArray(v)) c.jams[k] = v.filter(isNum);
+  if (isRec(d.lots)) for (const k of ['east', 'west'] as const) if (isNum(d.lots[k])) c.lots[k] = d.lots[k] as number;
+  if (isRec(d.sectors)) {
+    for (const k of ['rueHaute', 'centre', 'echangeur'] as const) {
+      const v = d.sectors[k];
+      if (isRec(v)) c.sectors[k] = { killed: isNum(v.killed) ? v.killed : 0, green: v.green === true };
+    }
+  }
+  if (Array.isArray(d.sealed)) c.sealed = d.sealed.filter((g): g is CitySave['sealed'][number] => ['ramp', 'sewers', 'er', 'metro', 'quay', 'west'].includes(g as string));
+  if (isRec(d.power) && isNum(d.power.fuel)) c.power.fuel = d.power.fuel;
+  if (isRec(d.pop)) {
+    if (isNum(d.pop.families)) c.pop.families = d.pop.families;
+    if (isNum(d.pop.residents)) c.pop.residents = d.pop.residents;
+    if (isNum(d.pop.familyDay)) c.pop.familyDay = d.pop.familyDay;
+  }
+  if (isRec(d.loot)) for (const [k, v] of Object.entries(d.loot)) if (isNum(v)) c.loot[k] = v;
+  if (isRec(d.lootAt)) for (const [k, v] of Object.entries(d.lootAt)) if (Array.isArray(v) && v.every(isNum)) c.lootAt[k] = v as number[];
+  if (isNum(d.dropDay)) c.dropDay = d.dropDay;
+  return c;
 }
 
 export function loadSave(): Save {
@@ -295,6 +348,8 @@ export function loadSave(): Save {
       // Les parties d'avant les materiaux avaient deja des pieux taillés.
       wallTier: d.wallTier ?? ((d.v ?? 3) < 4 ? 2 : 1),
     };
+    if (CITY) s.city = readCity(d.city);
+    else delete s.city;
     // Version 4 : trois objectifs « agrandir le camp » inseres (avant le pecheur, le ferrailleur, le bus).
     if ((d.v ?? 3) < 5) {
       const o = s.obj + ((d.v ?? 3) < 4 && s.obj >= 33 ? 5 : 0);

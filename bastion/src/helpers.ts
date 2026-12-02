@@ -39,6 +39,8 @@ export interface HelperCtx {
   nav: Region[];
   night: boolean;
   dockReady: boolean;
+  /** Ville : pied du quai, ou l'on passe avant d'aller pomper au bout. */
+  fishVia?: { x: number; z: number };
   /** Les sources qu'on peut atteindre (enclos ouverts). */
   reachable: (x: number, z: number) => boolean;
   /** La reserve : ou deposer, s'il reste de la place, et le depot lui-meme. */
@@ -425,6 +427,13 @@ export class Helper {
       return;
     }
     const spot = new THREE.Vector3(L.fishSpot.x, 0, L.fishSpot.z);
+    // Ville : le quai est etroit, on y entre par son pied (la vallee va droit au ponton).
+    const via = ctx.fishVia;
+    if (via) {
+      const p = this.human.root.position;
+      if (Math.hypot(p.x - spot.x, p.z - spot.z) > Math.hypot(via.x - spot.x, via.z - spot.z) + 0.3
+        && !this.go(this.dest.set(via.x, 0, via.z), dt, ctx, 0.35)) return;
+    }
     if (!this.go(spot, dt, ctx, 0.3)) return;
     this.human.face(0, dt);
     this.clock -= dt;

@@ -2016,10 +2016,28 @@ function wrapCity(o: CityObjective): Objective {
   return {
     icon: o.icon, text: o.text, house: o.house, crew: o.crew, done: () => o.done(), progress: o.progress,
     target: () => {
-      const p = o.target();
+      const p = cityFetch(o.target());
       return p ? v.set(p.x, 0, p.z) : null;
     },
   };
+}
+
+/** Ville : les entrees des machines et ce qu'elles attendent (cible d'un objectif « apporte ... »). */
+const CITY_INPUTS: [P2, ItemType[]][] = CITY ? [
+  [L.sawIn, ['wire']], [L.foundryIn, ['scrap']], [L.kitchenIn, ['carrot', 'tomato', 'cans']], [CP.waterIn, ['water']], [CP.tank, ['fuel']],
+] : [];
+/**
+ * Ville : une cible qui est l'entree d'une machine alors que le sac n'a rien de ce qu'elle attend
+ * et que le depot en a : on passe d'abord au depot le prendre.
+ */
+function cityFetch(p: P2 | null): P2 | null {
+  if (!p) return p;
+  for (const [at, items] of CITY_INPUTS) {
+    if (at.x !== p.x || at.z !== p.z) continue;
+    if (items.some((t) => player.stack.has(t))) return p;
+    return items.some((t) => (reserve.counts.get(t) ?? 0) > 0) ? reserve.zone : p;
+  }
+  return p;
 }
 
 const OBJECTIVES: Objective[] = CITY ? cityObjectives(objCtx).map(wrapCity) : [
@@ -4431,6 +4449,7 @@ const portable = (t: ItemType) => (CITY ? (CITY_PORTABLE as ItemType[]).includes
 
 const helperCtx: HelperCtx = {
   beds, trees, scraps, walls: world.walls, solids: world.solids, nav: navAll, night: false, dockReady: false,
+  fishVia: CITY ? { x: L.fishSpot.x, z: L.fishSpot.z - 2.5 } : undefined,
   reachable: (x, z) => (!insideFarm(x, z) || nav.westOpen) && (!insideStation(x, z) || nav.eastOpen),
   reserve: { at: reserve.zone, room: () => reserve.total + reservePending < reserve.cap, put: putInReserve },
   onHarvest: (from, _to, t) => {
@@ -5803,7 +5822,9 @@ requestAnimationFrame(frame);
   /** Ville : save.city et les comptes vivants (noeuds, coups, etages). */
   city: { state: () => cityGame?.state() ?? null, game: cityGame },
   /** Prend au depot comme le bouton du panneau (compte pour la quete du depot). */
-  reserveTakeAll: () => takeFromReserve(() => true),
+  reserveTakeAll: (t?: ItemType) => takeFromReserve((x) => !t || x === t),
+  /** Vide le sac au depot comme le bouton du panneau. */
+  storeBag,
   /** Un objet du depot au sac. */
   takeReserve: (t: ItemType) => {
     if (!reserve.take((x) => x === t)) return false;

@@ -192,6 +192,8 @@ export class CityGame {
 
   /** La place debout du noeud ouvert le plus proche de (x, z) avec au moins une unite. */
   nearestNode(kind: SalvageKind, x: number, z: number, notZone?: Zone): P2 | null {
+    // Sac plein : d'abord le vider au depot (le noeud ne donnerait rien).
+    if (this.h.freeSpace() <= 0) return this.h.reserve.zone;
     let best: P2 | null = null;
     let bd = Infinity;
     for (const n of this.salvage.nodes) {
@@ -231,7 +233,9 @@ export class CityGame {
     let jam: Jam | null = null;
     let car: JamWreck | null = null;
     for (const j of this.jams) {
-      const c = j.nearest(p.x, p.z, 3.2);
+      // A 3,2 m de l'ancrage, ou sur sa place debout (le joueur s'y arrete un peu court).
+      let c = j.nearest(p.x, p.z, 3.2);
+      if (!c) for (const k of j.cars) if (k.state === 'stuck' && Math.hypot(k.stand.x - p.x, k.stand.z - p.z) <= 0.9) { c = k; break; }
       if (c && (!car || Math.hypot(c.x - p.x, c.z - p.z) < Math.hypot(car.x - p.x, car.z - p.z))) { car = c; jam = j; }
     }
     let node: SalvageNode | null = null;
@@ -311,7 +315,8 @@ export class CityGame {
     sfx.sfxBuild();
     for (let i = 0; i < jam.def.bonus; i++) {
       const from = new THREE.Vector3(car.x, 1.2 + 0.25 * i, car.z);
-      if (byPlayer && h.freeSpace() > 0) h.giveToPlayer('scrap', from, () => { h.save().stats.scrap++; });
+      // La prime ne compte pas comme une epave demontee (objectif de la voie express).
+      if (byPlayer && h.freeSpace() > 0) h.giveToPlayer('scrap', from);
       else h.putInReserve('scrap', from);
     }
     this.h.particles.burst(this.v.set(car.x, 0.4, car.z), [0xb9a58a, 0x9a8a72], 24, { speed: 4, up: 2, size: 0.25, life: 0.8 });
@@ -344,7 +349,7 @@ export class CityGame {
       const from = at.clone().setY(1.0 + 0.25 * i);
       const stat = t === 'cans' || t === 'meds' || t === 'wire' || t === 'water' ? t : null;
       const count = () => { if (stat) h.save().stats[stat]++; };
-      if (h.freeSpace() > i) h.giveToPlayer(t, from, count);
+      if (h.freeSpace() > 0) h.giveToPlayer(t, from, count);
       else { h.putInReserve(t, from); count(); }
     });
     const coins = res.coins > 0 ? Math.round(res.coins * (20 + 0.05 * h.packCoins())) : 0;
@@ -490,6 +495,9 @@ export class CityGame {
   }
 
   reserveCount(): number {
+    // Une machine dont la sortie s'entasse passe avant le depot (sinon les rations n'en sortent jamais).
+    const m = this.h.machines;
+    for (const c of [m.cook, m.saw, m.forge, m.brick]) if (c.built && c.output.count >= 6 && this.outputs().length > 0) return 0;
     let n = 0;
     for (const [t, c] of this.h.reserve.counts) if (c > 0 && this.usable(t)) n += c;
     return n;

@@ -61,7 +61,7 @@ import {
   CITY_STRUCT_HP, CITY_TEXT, CITY_WALLS, cityLootPick, cityObjectives, cityProducts, type CityObjCtx, type CityObjective,
 } from './content/city';
 import type { CityItem } from './city/types';
-import { createCityGame, type CityGame } from './city/game';
+import { cityNightCfg, createCityGame, type CityGame } from './city/game';
 import { simulateCityOffline } from './city/offline';
 import { CITY_CREW_LOOK, cityCrewTool } from './city/crew';
 
@@ -1368,6 +1368,36 @@ function cityCampWanted(next: number): boolean {
   return true;
 }
 
+/**
+ * Ville : le checkpoint d'un secteur dont les rodeurs sont tombes, et la condamnation de chaque
+ * bouche une fois son objectif atteint.
+ */
+function syncStreetPads(): void {
+  const c = save.city;
+  if (!c) return;
+  for (const d of CP.sectors) {
+    const key = `sec:${d.id}`;
+    const st = c.sectors[d.id];
+    if (dynPads.has(key) || st?.green || (st?.killed ?? 0) < d.walkers || save.obj < d.from) continue;
+    dynPads.set(key, makeDyn(key, d.pad.x, d.pad.z, d.cost, '🚧', `Poser le checkpoint : ${d.name}`, () => {
+      cityGame?.secure(d.id);
+      toast(`🚧 Checkpoint posé : le secteur ${d.name} est tenu !`);
+      sfx.sfxVictory();
+      renderObjective();
+    }));
+  }
+  for (const d of CP.seals) {
+    const key = `seal:${d.group}`;
+    if (dynPads.has(key) || c.sealed.includes(d.group) || save.obj < d.after) continue;
+    dynPads.set(key, makeDyn(key, d.pad.x, d.pad.z, d.cost, d.icon, d.name, () => {
+      cityGame?.seal(d.group);
+      toast(`${d.icon} C’est fait : la horde sera moins nombreuse`);
+      sfx.sfxBuild();
+      renderObjective();
+    }));
+  }
+}
+
 /** Fait correspondre les zones affichees a l'etat : une par batiment demoli, une pour le camp, un convoi. */
 function syncDynPads(): void {
   for (const e of EXT) {
@@ -1381,6 +1411,7 @@ function syncDynPads(): void {
   if (!CITY && save.won && save.convoyAt === 0 && victoryT === 0 && bus.driving === 0 && !dynPads.has(ckey)) {
     dynPads.set(ckey, makeDyn(ckey, L.busPad.x, L.busPad.z, convoyCost(save.convoys), '🚌', `Convoi n°${save.convoys + 1} vers la Ville`, startConvoy));
   }
+  if (CITY) syncStreetPads();
   for (const id of save.broken) {
     const key = `fix:${id}`;
     if (dynPads.has(key)) continue;
@@ -1933,6 +1964,11 @@ function cityNearestRepair(): P2 | null {
 }
 const zoneOpenId = (z: 'farm' | 'station' | null) => z === null || (z === 'farm' ? nav.westOpen : nav.eastOpen);
 const sectorGreen = (id: string) => save.city?.sectors[id as 'rueHaute']?.green === true;
+/** Ville : ce point est dans une rue encore aux rodeurs (les aides n'y vont pas). */
+function cityRedAt(x: number, z: number): boolean {
+  for (const d of CP.sectors) for (const b of d.rects) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return !sectorGreen(d.id);
+  return false;
+}
 const cityStock = (t: CityItem) => player.stack.countOf(t) + (reserve.counts.get(t) ?? 0);
 
 const objCtx: CityObjCtx = {
@@ -1974,7 +2010,7 @@ const objCtx: CityObjCtx = {
     const i = def.cars.findIndex((_c, k) => (left[k] ?? def.hits) > 0);
     return i >= 0 ? def.cars[i]!.stand : null;
   },
-  walkerTarget: () => null,
+  walkerTarget: (id) => cityGame?.walkerTarget(id) ?? null,
   walkers: (id) => ({ killed: save.city?.sectors[id]?.killed ?? 0, total: CP.sectors.find((s) => s.id === id)?.walkers ?? 0 }),
   green: (id) => sectorGreen(id),
   night: () => save.cycle && save.phase === 'night',
@@ -4450,7 +4486,7 @@ const portable = (t: ItemType) => (CITY ? (CITY_PORTABLE as ItemType[]).includes
 const helperCtx: HelperCtx = {
   beds, trees, scraps, walls: world.walls, solids: world.solids, nav: navAll, night: false, dockReady: false,
   fishVia: CITY ? { x: L.fishSpot.x, z: L.fishSpot.z - 2.5 } : undefined,
-  reachable: (x, z) => (!insideFarm(x, z) || nav.westOpen) && (!insideStation(x, z) || nav.eastOpen),
+  reachable: (x, z) => (!insideFarm(x, z) || nav.westOpen) && (!insideStation(x, z) || nav.eastOpen) && (!CITY || !cityRedAt(x, z)),
   reserve: { at: reserve.zone, room: () => reserve.total + reservePending < reserve.cap, put: putInReserve },
   onHarvest: (from, _to, t) => {
     if (t === 'wheat') save.stats.wheat++;
@@ -4511,6 +4547,7 @@ const cityGame: CityGame | null = CITY ? createCityGame({
   pads: PADS, padShown: (id) => pads.find((q) => q.def.id === id)?.shown ?? false,
   machines: { saw, cook, forge, brick }, pileRoom, putInPile, shelfRoom, putOnShelf, reserve,
   reserveRoom: () => reserve.total + reservePending < reserve.cap, sellable,
+  horde, threat, isDay: () => !save.cycle || save.phase === 'day', renderObjective, warn,
 }) : null;
 
 // ================================================================ jour / nuit et combat
@@ -4529,12 +4566,29 @@ let ko = 0;
  */
 function threat(): number {
   const after = save.won ? Math.floor(Math.max(0, save.day - save.wonDay) / 3) : 0;
-  return Math.max(1, Math.min(save.day, 6 + Math.floor(save.obj / 2)) + after);
+  // Ville : +3, on arrive avec les armes du profil.
+  return Math.max(1, Math.min(save.day, 6 + Math.floor(save.obj / 2)) + after) + (CITY ? 3 : 0);
+}
+
+/** Ville : la horde de la nuit sort de ses bouches (front du soir, bouches condamnees, coureurs, soldats morts). */
+function cityHordeNight(): string {
+  const front = cityGame!.nightStart(save.day);
+  horde.startNight(threat(), cityNightCfg(save.day, cityGame!.countFactor()));
+  return front;
 }
 
 function startNight(): void {
   save.phase = 'night';
   save.phaseT = 0;
+  if (CITY && cityGame) {
+    const front = cityHordeNight();
+    endDayEvents();
+    sfx.sfxToggle(true);
+    const extra = horde.armoredNight ? ' Des soldats morts sont avec eux !' : horde.bruteNight ? ' Une brute est avec eux !' : '';
+    toast(`${front}${extra}`);
+    document.body.classList.add('night');
+    return;
+  }
   horde.startNight(threat());
   endDayEvents();
   sfx.sfxToggle(true);
@@ -4658,11 +4712,14 @@ function updateEvents(dt: number, time: number): void {
   const f = save.phaseT / dayLen(save.day);
   if (plan.drop >= 0 && f >= plan.drop) {
     plan.drop = -1;
-    const spots = DROP_SPOTS.filter(zoneOpen);
-    const sp = spots[Math.floor(Math.random() * spots.length)]!;
-    airdrop.drop(sp.x, sp.z);
-    sfx.sfxObjective();
-    toast('🪂 Un ravitaillement est largué ! Cherche la fumée verte');
+    const spots = cityGame ? DROP_SPOTS.filter((p) => cityGame.spotOk(p)) : DROP_SPOTS.filter(zoneOpen);
+    // Ville : aucun endroit sur (rues perdues) : pas de largage aujourd'hui.
+    if (spots.length) {
+      const sp = spots[Math.floor(Math.random() * spots.length)]!;
+      airdrop.drop(sp.x, sp.z);
+      sfx.sfxObjective();
+      toast('🪂 Un ravitaillement est largué ! Cherche la fumée verte');
+    }
   }
   if (plan.caravan >= 0 && f >= plan.caravan) {
     plan.caravan = -1;
@@ -4673,15 +4730,34 @@ function updateEvents(dt: number, time: number): void {
   }
   if (plan.rescue >= 0 && f >= plan.rescue) {
     plan.rescue = -1;
-    const spots = RESCUE_SPOTS.filter(zoneOpen);
-    const sp = spots[Math.floor(Math.random() * spots.length)]!;
-    rescue.start(sp.x, sp.z);
-    rescueHold = 0;
-    sfx.sfxObjective();
-    toast(CITY ? CITY_TEXT.rescue : '🆘 Quelqu’un appelle à l’aide dans la vallée !');
+    const sp = cityGame ? cityRescueSpot() : (() => { const spots = RESCUE_SPOTS.filter(zoneOpen); return spots[Math.floor(Math.random() * spots.length)]!; })();
+    if (sp) {
+      rescue.start(sp.x, sp.z);
+      rescueHold = 0;
+      sfx.sfxObjective();
+      toast(CITY ? CITY_TEXT.rescue : '🆘 Quelqu’un appelle à l’aide dans la vallée !');
+    }
   }
   // La caravane repart en fin d'apres-midi.
   if (caravan.active && offer && f > 0.85) caravanLeaves();
+}
+
+/**
+ * Ville : l'endroit du sauvetage. Tire parmi les siens ; s'il n'est pas sur, le plus proche des
+ * endroits surs (sauvetages, largages, caisses) ; aucun : pas de sauvetage aujourd'hui.
+ */
+function cityRescueSpot(): Spot | null {
+  const g = cityGame!;
+  const sp = RESCUE_SPOTS[Math.floor(Math.random() * RESCUE_SPOTS.length)]!;
+  if (g.spotOk(sp)) return sp;
+  let best: Spot | null = null;
+  let bd = Infinity;
+  for (const p of [...RESCUE_SPOTS, ...DROP_SPOTS, ...CACHE_SPOTS]) {
+    if (!g.spotOk(p)) continue;
+    const d = Math.hypot(p.x - sp.x, p.z - sp.z);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
 }
 
 /** Fouille, ravitaillement, caravane, sauvetage : tout se fait immobile, 0,5 s. */
@@ -4689,7 +4765,12 @@ function interactEvents(dt: number, settled: boolean): void {
   if (!settled) rescueHold = 0;
   // Caches
   caches.forEach((c, i) => {
-    if (!c.ready && (save.caches[`c${i}`] ?? 0) <= nowT()) c.ready = true;
+    if (cityGame) {
+      // Ville : une caisse dans une rue perdue (ou pas encore accessible) reste vide.
+      const ok = cityGame.spotOk(c.spot);
+      if (!ok) c.ready = false;
+      else if (!c.ready && (save.caches[`c${i}`] ?? 0) <= nowT()) c.ready = true;
+    } else if (!c.ready && (save.caches[`c${i}`] ?? 0) <= nowT()) c.ready = true;
     if (!settled || !c.ready || !zoneOpen(c.spot) || !near(c.spot.x, c.spot.z, 1.3)) return;
     c.open();
     save.caches[`c${i}`] = nowT() + CACHE_REFILL;
@@ -4837,6 +4918,8 @@ function fadeTowerFlashes(dt: number): void {
 }
 
 function shoot(z: Zombie, from: THREE.Vector3, dmg: number, light = true, isTower = false): void {
+  // Ville : le gilet du soldat mort encaisse la moitie des tirs des miradors.
+  if (isTower && z.kind === 'armored') dmg /= 2;
   const hit = horde.damage(z, dmg, from);
   if (!hit) return;
   tracers.fire(from, hit.pos, isTower ? 0.14 : 0.09);
@@ -4854,7 +4937,12 @@ function shoot(z: Zombie, from: THREE.Vector3, dmg: number, light = true, isTowe
     save.stats.kills++;
     // Hordes nombreuses : un zombie sur deux lache une piece, les brutes un vrai butin.
     if (z.brute) drops.spawn(hit.pos, 10, Math.min(12, 2 + Math.floor(threat() / 2)));
-    else if (Math.random() < 0.5) drops.spawn(hit.pos, 1, Math.min(5, 1 + Math.floor(threat() / 4)));
+    else if (z.kind === 'armored') {
+      // Soldat mort : une trousse de soins et des pieces.
+      drops.spawn(hit.pos, 4, Math.min(8, 2 + Math.floor(threat() / 3)));
+      if (freeSpace() > 0) giveToPlayer('meds', hit.pos.clone(), () => { save.stats.meds++; });
+      else { putInReserve('meds', hit.pos.clone()); save.stats.meds++; }
+    } else if (Math.random() < 0.5) drops.spawn(hit.pos, 1, Math.min(5, 1 + Math.floor(threat() / 4)));
   } else {
     particles.burst(hit.pos, hit.colors, 5, { speed: 3, up: 2, size: 0.12, life: 0.5 });
   }
@@ -4869,7 +4957,8 @@ function updateCombat(dt: number): void {
   const w = WEAPONS.find((x) => x.id === save.weapon) ?? WEAPONS[0]!;
   const wi = wlvOf(w.id) - 1;
   const range = w.range(wi);
-  const z = night && ko <= 0 ? horde.nearest(player.position, range) : null;
+  // Ville : de jour aussi, les rodeurs (ceux qui poursuivent, ou tous hors du camp).
+  const z = CITY ? (ko <= 0 ? horde.nearestHostile(player.position, range) : null) : night && ko <= 0 ? horde.nearest(player.position, range) : null;
   aimTarget = z ? z.root.position : null;
   player.aiming = aimTarget;
   if (z && fireClock <= 0) {
@@ -5096,12 +5185,13 @@ function cityOffline(gap: number): void {
   for (const [t, n] of Object.entries(r.binsSold) as [ItemType, number][]) for (let i = 0; i < n; i++) market.bins.take(t);
   for (const [t, n] of Object.entries(r.items) as [ItemType, number][]) for (let i = 0; i < n; i++) reserve.add(t);
   if (r.nights > 0) {
-    // Les bouches de la horde (I3a) multiplieront cette usure.
+    // Les bouches condamnees reduisent la horde, donc l'usure (jamais sous 60 %).
+    const k = Math.max(0.6, 1 - 0.1 * (save.city?.sealed.length ?? 0));
     for (const pl of allWalls()) {
       for (const sct of pl.sections) {
         if (!sct.enabled) continue;
         const floor = Math.min(sct.hp, unitHp(sct));
-        pl.setHp(sct, Math.max(floor, sct.hp - sct.max * 0.12 * r.nights));
+        pl.setHp(sct, Math.max(floor, sct.hp - sct.max * 0.12 * k * r.nights));
       }
     }
   }
@@ -5774,7 +5864,8 @@ if (save.obj > 0) hint.classList.add('gone');
 if (save.cycle && save.phase === 'night') {
   // Une nuit interrompue reprend depuis le debut.
   save.phaseT = 0;
-  horde.startNight(threat());
+  if (CITY && cityGame) cityHordeNight();
+  else horde.startNight(threat());
   document.body.classList.add('night');
 } else if (save.cycle) planDay(save.phaseT / dayLen(save.day));
 if (save.convoyAt > 0) bus.root.visible = false;
@@ -5820,7 +5911,11 @@ requestAnimationFrame(frame);
   },
   showOffline, offlineGains,
   /** Ville : save.city et les comptes vivants (noeuds, coups, etages). */
-  city: { state: () => cityGame?.state() ?? null, game: cityGame },
+  city: {
+    state: () => cityGame?.state() ?? null, game: cityGame,
+    /** Abat tous les rodeurs d'un secteur (harnais ; les objectifs 22 et 40 se jouent au fusil). */
+    killWalkers: (id: string) => cityGame?.killWalkers(id as 'rueHaute') ?? 0,
+  },
   /** Prend au depot comme le bouton du panneau (compte pour la quete du depot). */
   reserveTakeAll: (t?: ItemType) => takeFromReserve((x) => !t || x === t),
   /** Vide le sac au depot comme le bouton du panneau. */

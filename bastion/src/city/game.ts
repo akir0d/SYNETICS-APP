@@ -1,6 +1,7 @@
 // La ville en jeu (chapitre 2) : ce que main.ts confie a la ville. Les noeuds de recuperation
 // (epaves, reservoirs, poteaux, palettes, rayons, gravats), les trois bouchons a degager, les
-// fouilles d'immeubles et le poste de controle (recrues qui attendent). main.ts donne ses services
+// fouilles d'immeubles, le poste de controle (recrues qui attendent), les secteurs de rues et leurs
+// rodeurs de jour, les bouches de la horde et leurs condamnations. main.ts donne ses services
 // par CityHost et appelle interact / update / placeLabels / persist ; les aides (ferrailleur,
 // demolisseur) et le porteur passent par work / porterDrop / reserveTake. Rien de la vallee ici.
 
@@ -14,13 +15,16 @@ import type { Player, Tool } from '../player';
 import type { PadDef, Save } from '../progress';
 import type { Converter, Pile, Reserve } from '../stations';
 import { CITY_CREW, CITY_PORTABLE, CITY_ROLE } from '../content/city';
-import { L } from '../layout';
+import { CAMP, FARM, L, STATION, insideCamp } from '../layout';
+import { Sectors, barricadeModels } from '../sectors';
+import type { Horde, SpawnPick, Zombie } from '../zombies';
 import { CITY_CREW_LOOK } from './crew';
 import { LOOT_REFILL, LootSite, type LootResult } from './loot';
 import { CP } from './plan';
 import { Checkpoint } from './refugees';
+import { Mouths } from './mouths';
 import { Jam, SALVAGE, SalvageSet, type JamWreck, type SalvageNode } from './salvage';
-import type { CitySave, CityTool, JamDef, P2, SalvageKind, SectorId, Zone } from './types';
+import type { CitySave, CityTool, JamDef, MouthGroup, P2, SalvageKind, SectorId, Zone } from './types';
 
 /** Les services de main.ts dont la ville a besoin (aucune importation de main.ts). */
 export interface CityHost {
@@ -67,6 +71,46 @@ export interface CityHost {
   reserveRoom(): boolean;
   /** Pas un materiau qu'un chantier attend. */
   sellable(t: ItemType): boolean;
+  // ---- les rues et la horde
+  horde: Horde;
+  /** La menace du moment (points de vie des rodeurs). */
+  threat(): number;
+  /** De jour (ou avant le cycle) : les rodeurs sont dehors. */
+  isDay(): boolean;
+  renderObjective(): void;
+  /** Alerte ⚠️ et fleche au bord de l'ecran (bouches actives). */
+  warn(key: string, x: number, y: number, z: number): void;
+}
+
+/**
+ * Un evenement (cache, largage, sauvetage) peut-il avoir lieu ici ? Le point est accessible
+ * maintenant (hopital apres l'entree degagee, supermarche apres le carambolage, Rue Haute et au-dela
+ * apres la porte nord) et son secteur est vert (ou hors des secteurs). Pur : teste sur cityStateAt.
+ */
+export function spotOk(p: { x: number; z: number; zone?: Zone }, built: (id: string) => boolean, green: (id: SectorId) => boolean): boolean {
+  const zone = p.zone ?? null;
+  const inFarm = p.x > FARM.minX && p.x < FARM.maxX && p.z > FARM.minZ && p.z < FARM.maxZ;
+  const inStation = p.x > STATION.minX && p.x < STATION.maxX && p.z > STATION.minZ && p.z < STATION.maxZ;
+  if ((zone === 'farm' || inFarm) && !built('westRoad')) return false;
+  if ((zone === 'station' || inStation) && !built('eastRoad')) return false;
+  if (p.z < CAMP.minZ && !built('gate')) return false;
+  const s = sectorAt(p.x, p.z);
+  return s === null || green(s);
+}
+
+/** Le secteur sous ce point (premier rectangle qui le contient), ou null. */
+function sectorAt(x: number, z: number): SectorId | null {
+  for (const d of CP.sectors) for (const b of d.rects) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return d.id;
+  return null;
+}
+
+/** Part de coureurs (nuit 4 : 15 %, nuit 8 : 30 %) et soldats morts (des la nuit 9, une nuit sur trois). */
+export function cityNightCfg(night: number, countMul: number): { countMul: number; runner: number; armored: number } {
+  return {
+    countMul,
+    runner: night >= 8 ? 0.3 : night >= 4 ? 0.15 : 0,
+    armored: night >= 9 && night % 3 === 1 ? Math.ceil(night / 8) : 0,
+  };
 }
 
 /** Statistique de chaque objet recupere. */
@@ -143,6 +187,18 @@ export class CityGame {
   /** Recrues montrees au poste de controle (par place). */
   private readonly waiting = new Map<number, string>();
   private readonly v = new THREE.Vector3();
+  readonly sectors: Sectors;
+  readonly mouths: Mouths;
+  private readonly barricades: Record<SectorId, THREE.Object3D>;
+  /** Le front du soir (tire a la tombee de la nuit). */
+  front: MouthGroup = 'ramp';
+  private readonly pick: SpawnPick = { x: 0, z: 0, bypass: false, id: null };
+  private readonly byMouth = new Map<string, number>();
+  private readonly mouthAt = new Map(CP.mouths.map((m) => [m.id, m]));
+  /** Heure (horloge de la ville) de la derniere sortie par chaque bouche : actives 8 s apres. */
+  private readonly spawnedAt = new Map<string, number>();
+  private clock = 0;
+  private readonly target: P2 = { x: 0, z: 0 };
 
   constructor(private readonly h: CityHost) {
     this.salvage = new SalvageSet(h.scene, CP.salvage, h.solids);
@@ -155,6 +211,17 @@ export class CityGame {
     el.className = 'event-label cache off';
     h.labels.appendChild(el);
     this.lootLabel = el;
+    // Les rues (etat tenu en place dans la sauvegarde) et les bouches de la horde.
+    this.sectors = new Sectors(CP.sectors, this.city.sectors);
+    this.mouths = new Mouths(h.scene, h.labels, CP.mouths, CP.seals, this.city.sealed);
+    this.barricades = barricadeModels(CP.sectors);
+    for (const d of CP.sectors) {
+      const b = this.barricades[d.id];
+      b.visible = this.sectors.green(d.id);
+      h.scene.add(b);
+    }
+    h.horde.onKill = (z) => this.onKill(z);
+    h.horde.spawnPick = (p) => this.spawnPick(p);
   }
 
   private get city(): CitySave {
@@ -362,20 +429,167 @@ export class CityGame {
     if (coins) parts.push(`${coins} pièces`);
     if (res.gems) parts.push(`${res.gems} 💎`);
     h.toast(`${s.def.icon} ${s.def.name} : étage fouillé${parts.length ? ` · ${parts.join(', ')}` : ''}`);
+    // Embuscade : un ou deux rodeurs devalent l'escalier (jamais dans le camp).
+    if (res.ambush > 0) this.ambush(s, res.ambush);
     h.persist();
+  }
+
+  /** Les rodeurs de l'embuscade sortent a cote de la porte, le long de la facade. */
+  private ambush(s: LootSite, n: number): void {
+    const d = s.def;
+    if (!d.door) return;
+    const along = Math.abs(Math.sin(d.door.ry)) > 0.5;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = s.x + (along ? 0 : side * 1.6);
+    const z = s.z + (along ? side * 1.6 : 0);
+    this.h.horde.ambush(x, z, n, this.walkerHp());
+    this.h.toast('🧟 Des rôdeurs dévalent l’escalier !');
   }
 
   // ---------------------------------------------------------------- chaque image
 
   update(dt: number): void {
+    this.clock += dt;
     this.salvage.update(dt);
     for (const j of this.jams) j.update(dt);
+    this.mouths.update(dt);
     this.syncClock -= dt;
     if (this.syncClock <= 0) {
       this.syncClock = 0.5;
       this.syncNodes();
       this.syncCheckpoint();
+      this.syncStreets();
     }
+  }
+
+  // ---------------------------------------------------------------- les rues
+
+  /**
+   * Barricades des secteurs verts ; de jour, chaque secteur actif a ses rodeurs dehors (au lever du
+   * jour, au chargement, des que l'objectif l'ouvre ou qu'un voisin passe au vert ; 12 au plus).
+   */
+  private syncStreets(): void {
+    const h = this.h;
+    for (const d of CP.sectors) this.barricades[d.id].visible = this.sectors.green(d.id);
+    if (!h.isDay()) return;
+    const obj = h.save().obj;
+    for (const d of CP.sectors) {
+      const want = this.sectors.wanted(d.id, obj) - h.horde.walkersOf(d.id);
+      for (let i = 0; i < want; i++) this.spawnSectorWalker(d.id);
+    }
+  }
+
+  /** Un rodeur sort pres de la maison la moins occupee de son secteur. */
+  private spawnSectorWalker(id: SectorId): void {
+    const h = this.h;
+    const d = this.sectors.def(id);
+    const live = h.horde.walkers();
+    let home = d.homes[0]!;
+    let fewest = Infinity;
+    for (const hm of d.homes) {
+      let n = 0;
+      for (const w of live) if (w.home === hm) n++;
+      if (n < fewest) { fewest = n; home = hm; }
+    }
+    const a = Math.random() * Math.PI * 2;
+    h.horde.spawnWalker(home.x + Math.cos(a) * 0.8, home.z + Math.sin(a) * 0.8, home, id, d.rects, this.walkerHp());
+  }
+
+  private walkerHp(): number {
+    return 1 + Math.floor(this.h.threat() / 4);
+  }
+
+  /** Un zombie abattu : un rodeur de secteur fait avancer sa rue. */
+  private onKill(z: Zombie): void {
+    if (!z.day) return;
+    const h = this.h;
+    h.save().stats.walkers++;
+    if (z.sector) this.sectors.onKill(z.sector);
+    h.renderObjective();
+    h.persist();
+  }
+
+  /** Le rodeur de ce secteur le plus proche du joueur (cible de l'objectif), ou null. */
+  walkerTarget(id: SectorId): P2 | null {
+    const p = this.h.player.position;
+    let best: Zombie | null = null;
+    let bd = Infinity;
+    for (const w of this.h.horde.walkers()) {
+      if (w.sector !== id) continue;
+      const d = Math.hypot(w.root.position.x - p.x, w.root.position.z - p.z);
+      if (d < bd) { bd = d; best = w; }
+    }
+    if (!best) return null;
+    this.target.x = best.root.position.x;
+    this.target.z = best.root.position.z;
+    return this.target;
+  }
+
+  /** Harnais : tous les rodeurs du secteur sont abattus (y compris ceux pas encore sortis). */
+  killWalkers(id: SectorId): number {
+    const h = this.h;
+    const d = this.sectors.def(id);
+    let n = 0;
+    for (const w of h.horde.walkers()) {
+      if (w.sector !== id) continue;
+      w.state = 'hidden';
+      w.root.visible = false;
+      w.day = false;
+    }
+    while (!this.sectors.cleared(id) && n < d.walkers) {
+      this.sectors.onKill(id);
+      h.save().stats.walkers++;
+      n++;
+    }
+    h.renderObjective();
+    h.persist();
+    return n;
+  }
+
+  /** Checkpoint pose : le secteur est vert pour toujours (barricades, portes, aides, largages). */
+  secure(id: SectorId): void {
+    this.sectors.secure(id);
+    this.barricades[id].visible = true;
+    this.syncNodes();
+  }
+
+  /** Une bouche condamnee (lestee, muree...) : elle sort du tirage. */
+  seal(g: MouthGroup): void {
+    this.mouths.seal(g);
+  }
+
+  // ---------------------------------------------------------------- la horde
+
+  /** A la tombee de la nuit : les rodeurs rentrent, le front du soir est tire. */
+  nightStart(night: number): string {
+    this.h.horde.hideWalkers();
+    this.mouths.open(night, this.h.isBuilt('westRoad'));
+    this.front = this.mouths.front(night, Math.random, this.h.isBuilt('westRoad'));
+    return this.mouths.frontText(this.front);
+  }
+
+  /** Les zombies de la nuit sortent des bouches quand le joueur est au camp ; sinon autour de lui. */
+  private spawnPick(p: THREE.Vector3): SpawnPick | null {
+    if (!insideCamp(p.x, p.z)) return null;
+    const m = this.mouths.pick(this.front, this.h.save().day, this.h.isBuilt('westRoad'), Math.random);
+    if (m.mouth.lid) this.mouths.lidJump(m.mouth.id);
+    this.spawnedAt.set(m.mouth.id, this.clock);
+    const out = this.pick;
+    out.x = m.x;
+    out.z = m.z;
+    out.bypass = m.bypass;
+    out.id = m.mouth.id;
+    return out;
+  }
+
+  /** Effectif de la horde (bouches condamnees). */
+  countFactor(): number {
+    return this.mouths.countFactor();
+  }
+
+  /** Un evenement peut-il avoir lieu a cet endroit (voir spotOk). */
+  spotOk(p: { x: number; z: number; zone?: Zone }): boolean {
+    return spotOk(p, this.h.isBuilt, (id) => this.sectors.green(id));
   }
 
   /** Les noeuds d'une zone fermee ou d'une rue perdue ne se travaillent pas. */
@@ -432,6 +646,16 @@ export class CityGame {
       h.placeLabel(this.lootLabel, best.x, 2.0, best.z);
     } else this.lootLabel.classList.add('off');
     this.checkpoint.update(dt, h.placeLabel, p);
+    // La nuit : « 🧟×n » au-dessus de chaque bouche d'ou ils sortent encore (n : ceux qui en sont
+    // sortis et marchent), et sa fleche au bord de l'ecran.
+    const active = h.isDay() ? (this.byMouth.clear(), this.byMouth) : h.horde.countByMouth(this.byMouth);
+    for (const [id] of active) if (this.clock - (this.spawnedAt.get(id) ?? -99) > 8) active.set(id, 0);
+    this.mouths.placeLabels(h.placeLabel, active);
+    for (const [id, n] of active) {
+      if (n <= 0) continue;
+      const m = this.mouthAt.get(id);
+      if (m) h.warn(`mouth:${id}`, m.x, 1.6, m.z);
+    }
   }
 
   // ---------------------------------------------------------------- l'equipe

@@ -7,9 +7,17 @@ import { CAMP, SPAWNS, inBlock, insideCamp, offLimits } from './layout';
 import type { Palisade, Section } from './palisade';
 import { route, type Region } from './nav';
 import { collide, type Circle, type Segment } from './physics';
+import { LEVEL } from './level';
+import { walkerAim, type WalkerStep } from './sectors';
+import { CITY_SHIRTS, soldierGear } from './city/crew';
+import type { Box, P2, SectorId } from './city/types';
 
+const CITY = LEVEL === 'ville';
 const WHITE = new THREE.Color(0xffffff);
-const SHIRTS = [0x7a6a8f, 0x8f5a4a, 0x5a7a8f, 0x8a8a5a, 0x6a8f6a];
+const VALLEY_SHIRTS = [0x7a6a8f, 0x8f5a4a, 0x5a7a8f, 0x8a8a5a, 0x6a8f6a];
+const SHIRTS = CITY ? CITY_SHIRTS : VALLEY_SHIRTS;
+/** Ville : la variante de chemise des coureurs (le sweat a capuche, derniere de CITY_SHIRTS). */
+const RUNNER_V = CITY_SHIRTS.length - 1;
 const ZSKIN = 0x9dbf72;
 const ZPANTS = 0x4a4a52;
 const ZHAIR = 0x4a4a3a;
@@ -18,6 +26,8 @@ const POOL = 60;
 /** Degats d'un coup de zombie sur la palissade, et cadence des coups. */
 const WALL_HIT = 1.4;
 const WALL_RATE = 0.7;
+
+export type ZombieKind = 'walker' | 'runner' | 'brute' | 'armored';
 
 export interface Zombie {
   root: THREE.Group;
@@ -33,7 +43,8 @@ export interface Zombie {
   speed: number;
   phase: number;
   rise: number;
-  state: 'hidden' | 'rising' | 'walking' | 'dying';
+  /** 'idle' : rodeur de jour de la ville (walkerAim), jamais contre un mur ni un batiment. */
+  state: 'hidden' | 'rising' | 'walking' | 'dying' | 'idle';
   timer: number;
   flash: number;
   knock: THREE.Vector3;
@@ -47,7 +58,31 @@ export interface Zombie {
   target: Structure | null;
   /** Casque et epauliere de recuperation, visibles sur les brutes seulement. */
   gear: THREE.Object3D;
+  /** Ville : casque et gilet du soldat mort (null dans la vallee). */
+  armor: THREE.Object3D | null;
+  /** Genre : marcheur, coureur, brute, soldat mort (blinde). */
+  kind: ZombieKind;
+  /** Variante de chemise (indice dans SHIRTS). */
+  v: number;
+  /** Rodeur de jour (secteur ou embuscade) : il erre au lieu de foncer, cache au crepuscule. */
+  day: boolean;
+  /** Maison, secteur et rectangles du rodeur (sa laisse). */
+  home: P2;
+  sector: SectorId | null;
+  rects: Box[];
+  /** Pas du rodeur (objet reutilise, aucune allocation par image). */
+  step: WalkerStep;
+  /** Prochain point de passage du rodeur (recalcule toutes les 0,3 s). */
+  wp: THREE.Vector3;
+  wpClock: number;
+  /** Bouche de la horde par laquelle il est sorti (etiquettes « 🧟×n »). */
+  mouth: string | null;
 }
+
+/** Ou sort le prochain zombie de la nuit (crochet de la ville : les bouches). */
+export interface SpawnPick { x: number; z: number; bypass: boolean; id: string | null }
+/** Reglages d'une nuit de la ville (la vallee n'en passe pas). */
+export interface NightCfg { countMul?: number; runner?: number; armored?: number }
 
 /** Ce que les zombies peuvent demolir dans le camp (potagers, machines, tours...). */
 export interface Structure {
@@ -202,9 +237,12 @@ export class Horde {
     const trunk = part(`zt${v}`, () => zombieTrunk(shirt, v), true);
     const gear = part('zg', zombieGear, true);
     gear.visible = false;
+    // Ville : le soldat mort porte casque et gilet (un maillage de plus, cache sinon).
+    const armor = CITY ? part('zs', soldierGear, true) : null;
+    if (armor) armor.visible = false;
     const eyes = glow(0xff9a2a, 1.0);
     eyes.position.set(0, 1.5, 0.52);
-    const body = group(trunk, gear, eyes, legL, legR, armL, armR);
+    const body = armor ? group(trunk, gear, armor, eyes, legL, legR, armL, armR) : group(trunk, gear, eyes, legL, legR, armL, armR);
     const root = group(body);
     root.visible = false;
     this.scene.add(root);
@@ -212,14 +250,31 @@ export class Horde {
       root, body, armL, armR, legL, legR, mats: [m], bases: [m.emissive.clone()], eyes: [eyes], shirt, gear,
       hp: 3, speed: 1.3 + Math.random() * 0.9, phase: Math.random() * 6, rise: 0,
       state: 'hidden', timer: 0, flash: 0, knock: new THREE.Vector3(), hit: 0, brute: false, target: null,
+      armor, kind: 'walker', v, day: false, home: { x: 0, z: 0 }, sector: null, rects: [],
+      step: { aim: { x: 0, z: 0 }, mode: 'idle', speed: 0 }, wp: new THREE.Vector3(), wpClock: 0, mouth: null,
     };
   }
 
   /** Brutes encore a faire sortir cette nuit. */
   private brutes = 0;
   private spawnEvery = 1;
+  /** Ville : soldats morts encore a faire sortir, part de coureurs de la nuit. */
+  private armoredLeft = 0;
+  private runnerShare = 0;
+  /** Horloge des rodeurs (destinations d'errance). */
+  private clock = 0;
 
-  startNight(n: number): void {
+  /**
+   * Ville : ou sort le prochain zombie (les bouches quand le joueur est au camp), ou null pour le
+   * tirage habituel. `bypass` : la bouche est derriere un mur (egouts, urgences), on ignore noSpawn.
+   */
+  spawnPick: ((player: THREE.Vector3) => SpawnPick | null) | null = null;
+  /** Ville : ralentissement sous les flaques de lumiere (1 = normal). */
+  slow: ((x: number, z: number) => number) | null = null;
+  /** Appele a chaque zombie abattu (rodeurs des secteurs, butin des blindes...). */
+  onKill: ((z: Zombie) => void) | null = null;
+
+  startNight(n: number, cfg?: NightCfg): void {
     this.active = true;
     // Beaucoup de zombies fragiles : nombre en hausse chaque nuit, un coup de plus tous les 4 soirs.
     this.toSpawn = Math.min(160, 24 + 10 * (n - 1));
@@ -228,6 +283,15 @@ export class Horde {
     this.spawnEvery = Math.max(0.35, 1.0 - n * 0.06);
     // Une nuit sur trois, une (puis plusieurs) brutes se joignent a la horde.
     this.brutes = n % 3 === 0 ? Math.ceil(n / 6) : 0;
+    this.armoredLeft = 0;
+    this.runnerShare = 0;
+    if (cfg) {
+      // Ville : bouches condamnees (effectif reduit), coureurs, soldats morts.
+      if (cfg.countMul !== undefined) this.toSpawn = Math.max(1, Math.round(this.toSpawn * cfg.countMul));
+      this.runnerShare = cfg.runner ?? 0;
+      this.armoredLeft = cfg.armored ?? 0;
+      this.toSpawn += this.armoredLeft;
+    }
     this.toSpawn += this.brutes;
   }
 
@@ -235,10 +299,16 @@ export class Horde {
     return this.brutes > 0;
   }
 
+  get armoredNight(): boolean {
+    return this.armoredLeft > 0;
+  }
+
   endNight(): void {
     this.active = false;
     this.toSpawn = 0;
+    this.armoredLeft = 0;
     for (const z of this.zs) {
+      if (z.day) continue;
       if (z.state === 'walking' || z.state === 'rising') {
         z.state = 'dying';
         z.timer = 0;
@@ -247,7 +317,7 @@ export class Horde {
   }
 
   get alive(): number {
-    return this.zs.filter((z) => z.state === 'walking' || z.state === 'rising').length;
+    return this.zs.filter((z) => !z.day && (z.state === 'walking' || z.state === 'rising')).length;
   }
 
   get remaining(): number {
@@ -261,14 +331,23 @@ export class Horde {
   noSpawn: (x: number, z: number) => boolean = (x, z) =>
     (x > CAMP.minX - 4 && x < CAMP.maxX + 4 && z > CAMP.minZ - 4 && z < CAMP.maxZ + 4) || inBlock(x, z, 0.6) || offLimits(x, z);
 
-  private spawn(z: Zombie, player: THREE.Vector3): void {
+  private spawn(z: Zombie, player: THREE.Vector3, kind: ZombieKind = 'walker'): void {
     const p = z.root.position;
+    let bypass = false;
+    z.mouth = null;
+    z.day = false;
     const clamp = () => {
       p.x = Math.max(-52, Math.min(52, p.x));
       p.z = Math.max(-52, Math.min(52, p.z));
     };
     const around = () => {
-      if (SPAWNS.length && insideCamp(player.x, player.z)) {
+      const pick = this.spawnPick ? this.spawnPick(player) : null;
+      if (pick) {
+        // Ville : la bouche tiree (front du soir ou une autre bouche ouverte).
+        p.set(pick.x, 0, pick.z);
+        bypass = pick.bypass;
+        z.mouth = pick.id;
+      } else if (SPAWNS.length && insideCamp(player.x, player.z)) {
         // Ville : ils sortent de leurs bouches (rampe, autoroute, rues, egouts, metro).
         let roll = Math.random() * SPAWNS.reduce((a, b) => a + b.w, 0);
         const zone = SPAWNS.find((b) => (roll -= b.w) < 0) ?? SPAWNS[0]!;
@@ -291,8 +370,9 @@ export class Horde {
     };
     // Jamais derriere un mur : on retire au sort, puis au pire ils viennent de la route.
     let tries = 0;
-    do around(); while (this.noSpawn(p.x, p.z) && ++tries < 12);
-    if (this.noSpawn(p.x, p.z)) {
+    do around(); while (!bypass && this.noSpawn(p.x, p.z) && ++tries < 12);
+    if (!bypass && this.noSpawn(p.x, p.z)) {
+      z.mouth = null;
       if (SPAWNS.length) {
         const zone = SPAWNS[Math.floor(Math.random() * SPAWNS.length)]!;
         p.set(zone.x, 0, zone.z);
@@ -301,6 +381,8 @@ export class Horde {
     }
     z.brute = this.brutes > 0 && this.toSpawn <= this.brutes + Math.floor(Math.random() * 3);
     if (z.brute) this.brutes--;
+    z.kind = z.brute ? 'brute' : kind;
+    if (z.kind === 'armored') this.armoredLeft--;
     z.hit = 0.5 + Math.random() * 0.5;
     z.hp = this.hpPerZombie * (z.brute ? 7 : 1);
     z.rise = 0;
@@ -311,6 +393,140 @@ export class Horde {
     z.target = null;
     z.body.rotation.set(0, 0, 0);
     z.speed = z.brute ? 1.0 : 1.3 + Math.random() * 0.9;
+    if (z.kind === 'runner') {
+      // Coureur : sweat a capuche, rapide et fragile.
+      z.speed = 2.6 + Math.random() * 0.4;
+      z.hp = Math.max(1, Math.round(this.hpPerZombie * 0.6));
+    } else if (z.kind === 'armored') {
+      // Soldat mort : casque et gilet, lent et tres solide.
+      z.speed = 1.1;
+      z.hp = this.hpPerZombie * 4;
+      z.root.scale.setScalar(1.25);
+    }
+    if (z.armor) z.armor.visible = z.kind === 'armored';
+  }
+
+  /** Genre du prochain zombie de la nuit (ville : soldats morts en fin de nuit, coureurs). */
+  private nextKind(): ZombieKind {
+    if (this.armoredLeft > 0 && this.toSpawn <= this.brutes + this.armoredLeft + 1) return 'armored';
+    if (this.runnerShare > 0 && Math.random() < this.runnerShare) return 'runner';
+    return 'walker';
+  }
+
+  /** Un zombie libre du pool ; en ville, les coureurs portent le sweat, les autres non (si possible). */
+  private free(kind: ZombieKind): Zombie | undefined {
+    if (CITY) {
+      const runner = kind === 'runner';
+      const z = this.zs.find((x) => x.state === 'hidden' && (x.v === RUNNER_V) === runner);
+      if (z) return z;
+    }
+    return this.zs.find((x) => x.state === 'hidden');
+  }
+
+  // ------------------------------------------------------------------ rodeurs de jour (ville)
+
+  /**
+   * Un rodeur de jour sort de terre pres de sa maison : il erre dans les rectangles de son secteur
+   * (walkerAim) et ne frappe jamais un mur ni un batiment. Renvoie null si le pool est plein.
+   */
+  spawnWalker(x: number, z0: number, home: P2, sector: SectorId | null, rects: Box[] = [], hp = 3): Zombie | null {
+    const z = this.free('walker');
+    if (!z) return null;
+    z.root.position.set(x, 0, z0);
+    z.kind = 'walker';
+    z.brute = false;
+    z.day = true;
+    z.home = home;
+    z.sector = sector;
+    z.rects = rects;
+    z.step.mode = 'idle';
+    z.step.speed = 0;
+    z.step.aim.x = x;
+    z.step.aim.z = z0;
+    z.wp.set(x, 0, z0);
+    z.wpClock = 0;
+    z.mouth = null;
+    z.hit = 0;
+    z.hp = hp;
+    z.rise = 0;
+    z.state = 'rising';
+    z.root.visible = true;
+    z.root.scale.setScalar(1);
+    z.gear.visible = false;
+    if (z.armor) z.armor.visible = false;
+    z.target = null;
+    z.knock.set(0, 0, 0);
+    z.body.rotation.set(0, Math.random() * Math.PI * 2, 0);
+    z.speed = 1.3;
+    return z;
+  }
+
+  /**
+   * Embuscade : n rodeurs devalent l'escalier d'un immeuble fouille et foncent sur le joueur (de
+   * jour comme de nuit). Laisse : un carre de 7 m autour du point, hors du camp.
+   */
+  ambush(x: number, z: number, n: number, hp = 3): void {
+    const rect: Box = { x0: x - 7, x1: x + 7, z0: z - 7, z1: z + 7 };
+    if (z < CAMP.minZ) rect.z1 = Math.min(rect.z1, CAMP.minZ - 0.8);
+    for (let i = 0; i < n; i++) {
+      const a = (i + 0.5) * Math.PI + Math.random();
+      const w = this.spawnWalker(x + Math.cos(a) * 1.2, z + Math.sin(a) * 0.6, { x, z }, null, [rect], hp);
+      if (w) w.step.mode = 'chase';
+    }
+  }
+
+  /** Crepuscule : les rodeurs de jour rentrent dans le pool (sans compter comme abattus). */
+  hideWalkers(): void {
+    for (const z of this.zs) {
+      if (!z.day || z.state === 'hidden' || z.state === 'dying') continue;
+      z.state = 'hidden';
+      z.root.visible = false;
+      z.day = false;
+    }
+  }
+
+  /** Rodeurs de jour encore debout dans ce secteur. */
+  walkersOf(sector: SectorId): number {
+    let n = 0;
+    for (const z of this.zs) if (z.day && z.sector === sector && (z.state === 'idle' || z.state === 'rising')) n++;
+    return n;
+  }
+
+  private readonly walkerBuf: Zombie[] = [];
+  /** Les rodeurs de jour encore debout (tableau reutilise, valable jusqu'a l'appel suivant). */
+  walkers(): Zombie[] {
+    const out = this.walkerBuf;
+    out.length = 0;
+    for (const z of this.zs) if (z.day && (z.state === 'idle' || z.state === 'rising')) out.push(z);
+    return out;
+  }
+
+  /** Les zombies de la nuit en vie, par bouche de sortie (etiquettes « 🧟×n ») ; `out` est vide d'abord. */
+  countByMouth(out: Map<string, number>): Map<string, number> {
+    out.clear();
+    for (const z of this.zs) {
+      if (z.day || !z.mouth || (z.state !== 'walking' && z.state !== 'rising')) continue;
+      out.set(z.mouth, (out.get(z.mouth) ?? 0) + 1);
+    }
+    return out;
+  }
+
+  /**
+   * Ville : la cible du tir du joueur. La nuit, le plus proche ; de jour, un rodeur qui le poursuit,
+   * ou n'importe quel rodeur quand le joueur est hors du camp (on ne tire pas depuis l'atelier).
+   */
+  nearestHostile(p: THREE.Vector3, range: number): Zombie | null {
+    const out = !insideCamp(p.x, p.z);
+    let best: Zombie | null = null;
+    let bd = range;
+    for (const z of this.zs) {
+      if (z.state === 'idle') {
+        if (!out && z.step.mode !== 'chase') continue;
+      } else if (z.state !== 'walking') continue;
+      const d = z.root.position.distanceTo(p);
+      if (d < bd) { bd = d; best = z; }
+    }
+    return best;
   }
 
   /** Le plus proche dans le rayon ; maxX ecarte ceux trop a l'est (tours de la ferme). */
@@ -328,13 +544,15 @@ export class Horde {
   /** Les n zombies les plus proches dans le rayon (fusil a pompe). */
   nearestMany(p: THREE.Vector3, range: number, n: number): Zombie[] {
     return this.zs
-      .filter((z) => z.state === 'walking' && z.root.position.distanceTo(p) < range)
+      .filter((z) => (z.state === 'walking' || z.state === 'idle') && z.root.position.distanceTo(p) < range)
       .sort((a, b) => a.root.position.distanceTo(p) - b.root.position.distanceTo(p))
       .slice(0, n);
   }
 
   damage(z: Zombie, dmg: number, from: THREE.Vector3): Hit | null {
-    if (z.state !== 'walking') return null;
+    if (z.state !== 'walking' && z.state !== 'idle') return null;
+    // Un rodeur touche se retourne contre le tireur (walkerAim le lache hors de sa laisse).
+    if (z.state === 'idle') z.step.mode = 'chase';
     z.hp -= dmg;
     z.flash = 1;
     const dir = z.root.position.clone().sub(from).setY(0).normalize();
@@ -345,6 +563,7 @@ export class Horde {
       z.state = 'dying';
       z.timer = 0;
       this.kills++;
+      this.onKill?.(z);
       return { pos, killed: true, colors };
     }
     return { pos, killed: false, colors };
@@ -357,18 +576,28 @@ export class Horde {
    */
   update(
     dt: number, player: THREE.Vector3, walls: Segment[], solids: Circle[], nightK: number,
-    palisade: Palisade | Palisade[], onWall: (s: Section, at: THREE.Vector3) => void, nav: Region[] = [],
+    palisade: Palisade | Palisade[], onWall: (s: Section, at: THREE.Vector3, z: Zombie) => void, nav: Region[] = [],
     structs: Structure[] = [], onStruct: (s: Structure, at: THREE.Vector3, dmg: number) => void = () => undefined,
   ): number {
     let contact = 0;
     const pals = Array.isArray(palisade) ? palisade : [palisade];
+    this.clock += dt;
     if (this.active && this.toSpawn > 0) {
       this.spawnClock -= dt;
       if (this.spawnClock <= 0) {
-        const free = this.zs.find((z) => z.state === 'hidden');
-        if (free) {
-          this.spawn(free, player);
-          this.toSpawn--;
+        if (CITY) {
+          const kind = this.nextKind();
+          const free = this.free(kind);
+          if (free) {
+            this.spawn(free, player, kind);
+            this.toSpawn--;
+          }
+        } else {
+          const free = this.zs.find((z) => z.state === 'hidden');
+          if (free) {
+            this.spawn(free, player);
+            this.toSpawn--;
+          }
         }
         this.spawnClock = this.spawnEvery;
       }
@@ -384,7 +613,11 @@ export class Horde {
         z.rise = Math.min(1, z.rise + dt * 0.9);
         z.root.position.y = -1.8 * (1 - z.rise);
         z.body.rotation.z = Math.sin(z.rise * 12) * 0.15 * (1 - z.rise);
-        if (z.rise >= 1) z.state = 'walking';
+        if (z.rise >= 1) z.state = z.day ? 'idle' : 'walking';
+        continue;
+      }
+      if (z.state === 'idle') {
+        if (this.idle(z, dt, player, walls, solids, nav)) contact++;
         continue;
       }
       if (z.state === 'dying') {
@@ -403,7 +636,7 @@ export class Horde {
       // Le joueur tout pres : on lui court dessus. Sinon, on va demolir ce qu'on trouve.
       const toPlayer = pos.distanceTo(player);
       if (z.target && !z.target.alive()) z.target = null;
-      if (toPlayer < 9) z.target = null;
+      if (toPlayer < (z.kind === 'runner' ? 10 : 9)) z.target = null;
       else if (!z.target && structs.length && (z.phase * 7) % 1 < 0.08) z.target = this.pickStructure(pos, structs);
       const aim = z.target ? new THREE.Vector3(z.target.x, 0, z.target.z) : player;
       // Les enclos (ferme, station) se contournent par leur entree ; la palissade, elle, se defonce.
@@ -419,7 +652,10 @@ export class Horde {
         if (wall) { wallOf = pl; break; }
       }
       const atStruct = z.target && !wall && Math.hypot(pos.x - z.target.x, pos.z - z.target.z) < z.target.reach;
-      const step = z.speed * (0.7 + 0.3 * Math.abs(Math.sin(z.phase))) * dt;
+      let step = z.speed * (0.7 + 0.3 * Math.abs(Math.sin(z.phase))) * dt;
+      // Coureur : il fonce sur le joueur a moins de 10 m ; les flaques de lumiere ralentissent.
+      if (z.kind === 'runner' && toPlayer < 10) step *= 1.15;
+      if (this.slow) step *= this.slow(pos.x, pos.z);
       if (toPlayer < (z.brute ? 1.4 : 0.95)) contact += z.brute ? 3 : 1;
       else if (dist < 0.95 || atStruct) { /* au contact */ }
       else if (!wall) pos.addScaledVector(dir, Math.min(step, dist));
@@ -433,7 +669,7 @@ export class Horde {
         z.legR.rotation.x = 0;
         if (z.hit <= 0) {
           z.hit = WALL_RATE * (0.85 + Math.random() * 0.3);
-          onStruct(z.target, pos.clone().setY(1.3), WALL_HIT * (z.brute ? 5 : 1));
+          onStruct(z.target, pos.clone().setY(1.3), WALL_HIT * (z.brute ? 5 : z.kind === 'armored' ? 2 : 1));
         }
         this.separate(z);
         collide(pos, z.brute ? 0.6 : 0.4, walls, solids, 54);
@@ -464,8 +700,8 @@ export class Horde {
         z.legR.rotation.x = 0;
         if (z.hit <= 0) {
           z.hit = WALL_RATE * (0.85 + Math.random() * 0.3);
-          wallOf!.damage(wall, WALL_HIT * (z.brute ? 5 : 1));
-          onWall(wall, pos.clone().setY(1.3));
+          wallOf!.damage(wall, WALL_HIT * (z.brute ? 5 : z.kind === 'armored' ? 2 : 1));
+          onWall(wall, pos.clone().setY(1.3), z);
         }
         continue;
       }
@@ -476,6 +712,56 @@ export class Horde {
       z.armR.rotation.x = -1.0 - Math.sin(z.phase * 0.8) * 0.26;
     }
     return contact;
+  }
+
+  /**
+   * Un pas de rodeur de jour : walkerAim choisit la visee (errance, poursuite tenue en laisse, jamais
+   * dans le camp) ; il contourne les ilots, bute contre les murs sans jamais les frapper. Vrai s'il
+   * touche le joueur. Aucune allocation (point de passage recalcule toutes les 0,3 s).
+   */
+  private idle(z: Zombie, dt: number, player: THREE.Vector3, walls: Segment[], solids: Circle[], nav: Region[]): boolean {
+    const pos = z.root.position;
+    const st = walkerAim(pos, z.home, player, z.step.mode, this.clock, z.rects, insideCamp, z.step);
+    z.wpClock -= dt;
+    if (z.wpClock <= 0) {
+      z.wpClock = 0.3;
+      TMP.set(st.aim.x, 0, st.aim.z);
+      z.wp.copy(route(pos, TMP, nav));
+    }
+    const dx = z.wp.x - pos.x;
+    const dz = z.wp.z - pos.z;
+    const dist = Math.hypot(dx, dz);
+    const toPlayer = Math.hypot(player.x - pos.x, player.z - pos.z);
+    const touch = st.mode === 'chase' && toPlayer < 0.95;
+    let speed = touch ? 0 : st.speed;
+    if (speed > 0 && this.slow) speed *= this.slow(pos.x, pos.z);
+    const moving = speed > 0 && dist > 0.05;
+    if (moving) {
+      const s = Math.min(speed * dt, dist);
+      pos.x += (dx / dist) * s;
+      pos.z += (dz / dist) * s;
+    }
+    pos.addScaledVector(z.knock, dt);
+    z.knock.multiplyScalar(Math.exp(-8 * dt));
+    this.separate(z);
+    collide(pos, 0.4, walls, solids, 54);
+    const fx = st.mode === 'chase' ? player.x - pos.x : dx;
+    const fz = st.mode === 'chase' ? player.z - pos.z : dz;
+    if (moving || st.mode === 'chase') {
+      let diff = Math.atan2(fx, fz) - z.body.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      z.body.rotation.y += diff * (1 - Math.exp(-4 * dt));
+    }
+    // Pas trainant (ou balancement sur place), bras tendus quand il poursuit.
+    z.phase += dt * (moving ? 2 + speed * 2 : 1.2);
+    const k = moving ? 0.5 : 0.08;
+    z.body.rotation.z = Math.sin(z.phase * 0.5) * (moving ? 0.12 : 0.07);
+    z.legL.rotation.x = Math.sin(z.phase) * k;
+    z.legR.rotation.x = -Math.sin(z.phase) * k;
+    const reach = st.mode === 'chase' ? -1.25 : -0.55;
+    z.armL.rotation.x = reach + Math.sin(z.phase * 0.9) * 0.2;
+    z.armR.rotation.x = reach + 0.1 - Math.sin(z.phase * 0.8) * 0.22;
+    return touch;
   }
 
   /** Le batiment intact le plus proche, a portee de nez. */
@@ -492,7 +778,7 @@ export class Horde {
 
   private separate(z: Zombie): void {
     for (const o of this.zs) {
-      if (o === z || o.state !== 'walking') continue;
+      if (o === z || (o.state !== 'walking' && o.state !== 'idle')) continue;
       const dx = z.root.position.x - o.root.position.x;
       const dz = z.root.position.z - o.root.position.z;
       const d = Math.hypot(dx, dz);
@@ -504,6 +790,9 @@ export class Horde {
     }
   }
 }
+
+/** Vecteur de travail des rodeurs (visee passee a route()). */
+const TMP = new THREE.Vector3();
 
 /**
  * Prochain point de passage pour aller de `pos` a `dest` : on traverse la cloture

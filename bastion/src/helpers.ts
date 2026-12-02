@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { Stack } from './carry';
-import { Human } from './humans';
+import { Human, type HumanLook } from './humans';
 import type { ItemType } from './items';
 import { C, cyl, group, rbox } from './kit';
 import { L } from './layout';
@@ -12,6 +12,23 @@ import { collide, slide, type Circle, type Segment } from './physics';
 import type { Bed, ChopTree, ScrapSource } from './resources';
 
 export type Job = 'farmer' | 'lumber' | 'scav' | 'fisher' | 'porter' | 'cashier';
+
+/**
+ * Ville : une tache de recuperation (noeud, voiture d'un bouchon...). L'aide va a la place debout
+ * `stand`, regarde le centre (x, z) et agit toutes les `interval` s tant que `ok()` le permet.
+ * Objets prepares une fois par l'appelant (aucune allocation par image).
+ */
+export interface HelperWork {
+  readonly x: number;
+  readonly z: number;
+  readonly stand: { x: number; z: number };
+  readonly interval: number;
+  ok(h: Helper): boolean;
+  act(h: Helper): void;
+}
+
+/** Ville : apparence, outil et point de repos propres (la vallee garde les siens). */
+export interface HelperLook { look: HumanLook; tool: THREE.Object3D; home: { x: number; z: number } }
 
 export interface HelperCtx {
   beds: Bed[];
@@ -39,6 +56,8 @@ export interface HelperCtx {
   porterDrop: (t: ItemType) => { at: { x: number; z: number }; put: (t: ItemType, from: THREE.Vector3) => void } | null;
   /** Productions finies a emporter a l'etal (soupe, pain). */
   outputs: () => { at: { x: number; z: number }; take: () => { type: ItemType; pos: THREE.Vector3 } | null }[];
+  /** Ville : la prochaine tache de recuperation de ce metier (demolisseur, ferrailleur), ou null. */
+  work?: (h: Helper) => HelperWork | null;
   // ---- caissiere
   cashSpot: { x: number; z: number };
   onCashier: (h: Helper) => void;
@@ -70,8 +89,23 @@ export class Helper {
   /** Temps passe sans approcher du but : au-dela, on change de cible. */
   private blocked = 0;
   private readonly last = new THREE.Vector3();
+  /** Ville : tache de recuperation en cours. */
+  private task: HelperWork | null = null;
+  /** Ville : point de repos et d'attente (la vallee : devant l'abri). */
+  private readonly home: { x: number; z: number } | null;
+  private readonly dest = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene, readonly job: Job) {
+  constructor(scene: THREE.Scene, readonly job: Job, city?: HelperLook) {
+    this.home = city ? city.home : null;
+    if (city) {
+      this.human = new Human(city.look);
+      this.human.hand.add(city.tool);
+      this.stack.root.position.set(0, 1.32, -0.42);
+      this.human.body.add(this.stack.root);
+      this.human.root.position.set(city.home.x, 0, city.home.z);
+      scene.add(this.human.root);
+      return;
+    }
     this.human = new Human(LOOK[job]);
     const tool = job === 'farmer'
       ? group(cyl(0.03, 0.03, 0.9, C.woodLight, 5, 0, 0, 0.35), rbox(0.24, 0.04, 0.16, C.metal, 0.01, 0, 0, 0.8))
@@ -135,6 +169,7 @@ export class Helper {
       this.bed = null;
       this.tree = null;
       this.src = null;
+      this.task = null;
       this.state = this.stack.count ? 'deliver' : 'seek';
     }
 
@@ -145,7 +180,8 @@ export class Helper {
         else this.idle(dt, ctx);
       } else this.state = 'work';
     } else if (this.state === 'work') {
-      if (this.job === 'farmer') this.farm(dt, ctx);
+      if (this.task) this.doTask(dt, ctx);
+      else if (this.job === 'farmer') this.farm(dt, ctx);
       else if (this.job === 'lumber') this.chop(dt, ctx);
       else if (this.job === 'scav') this.scavenge(dt, ctx);
       else if (this.job === 'porter') this.haul(dt, ctx);
@@ -172,6 +208,10 @@ export class Helper {
   /** Choisit une cible de travail ; faux s'il n'y a rien a faire. */
   private pick(ctx: HelperCtx): boolean {
     const p = this.human.root.position;
+    if (ctx.work && (this.job === 'lumber' || this.job === 'scav')) {
+      this.task = ctx.work(this);
+      return !!this.task;
+    }
     if (this.job === 'farmer') {
       let best: Bed | null = null;
       let bd = Infinity;
@@ -283,6 +323,10 @@ export class Helper {
   }
 
   private idle(dt: number, ctx: HelperCtx): void {
+    if (this.home) {
+      this.go(this.dest.set(this.home.x, 0, this.home.z), dt, ctx, 0.5);
+      return;
+    }
     const home = new THREE.Vector3(L.shelter.x - 3.2, 0, L.shelter.z + 2.4);
     this.go(home, dt, ctx, 0.5);
   }
@@ -309,6 +353,25 @@ export class Helper {
         ctx.onHarvest(from, () => this.stack.topWorld(), kind);
         this.stack.add(kind);
       }
+    }
+  }
+
+  /** Ville : a la place debout de la tache, face a son centre, un geste toutes les `interval` s. */
+  private doTask(dt: number, ctx: HelperCtx): void {
+    const w = this.task;
+    if (!w || this.stack.full || !w.ok(this)) {
+      this.task = null;
+      this.state = this.stack.count ? 'deliver' : 'seek';
+      return;
+    }
+    const p = this.human.root.position;
+    if (!this.go(this.dest.set(w.stand.x, 0, w.stand.z), dt, ctx, 0.25)) return;
+    this.human.face(Math.atan2(w.x - p.x, w.z - p.z), dt);
+    this.clock -= dt;
+    if (this.clock <= 0) {
+      this.clock = w.interval;
+      this.working = 1;
+      w.act(this);
     }
   }
 

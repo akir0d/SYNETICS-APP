@@ -43,7 +43,7 @@ import { Airdrop, CACHE_SPOTS, Cache, Caravan, DROP_SPOTS, RESCUE_SPOTS, Rescue,
 import {
   bedRuin, benchRuin, buildSite, dockRuin, fieldRuin, foundryRuin, gateJunk, junkPile, kitchenRuin, millRuin, quarryRuin, sawmillRuin, shelterRuin, towerRuin,
 } from './ruins';
-import { BIN_CAP, CoinDrops, Converter, Market, Reserve } from './stations';
+import { BIN_CAP, CoinDrops, Converter, Market, Reserve, type Pile } from './stations';
 import { buildWorld, campGroundGeo } from './world';
 import { CITY_LOTS, buildCityWorld } from './city/world';
 import { updateCuts } from './city/cutaway';
@@ -61,6 +61,9 @@ import {
   CITY_STRUCT_HP, CITY_TEXT, CITY_WALLS, cityLootPick, cityObjectives, cityProducts, type CityObjCtx, type CityObjective,
 } from './content/city';
 import type { CityItem } from './city/types';
+import { createCityGame, type CityGame } from './city/game';
+import { simulateCityOffline } from './city/offline';
+import { CITY_CREW_LOOK, cityCrewTool } from './city/crew';
 
 /** Ville (chapitre 2) : tout ce qui differe de la vallee passe par ce drapeau ou une table par carte. */
 const CITY = LEVEL === 'ville';
@@ -266,7 +269,7 @@ const hint = document.querySelector<HTMLElement>('.hint')!;
 const market = new Market(scene, labels);
 // Ville : l'atelier tresse le grillage (2 fils pour 1), la cantine fait des rations (vivres, puis eau en I2).
 const saw = CITY ? new Converter(scene, L.sawIn, L.sawOut, ['wire'], 2, 'mesh', 1.8) : new Converter(scene, L.sawIn, L.sawOut, ['log'], 1, 'plank', 1.6);
-const cook = CITY ? new Converter(scene, L.kitchenIn, L.kitchenOut, ['carrot', 'tomato', 'cans'], 1, 'soup', 2.4)
+const cook = CITY ? new Converter(scene, L.kitchenIn, L.kitchenOut, ['carrot', 'tomato', 'cans'], 1, 'soup', 2.4, { at: CP.waterIn, accepts: ['water'] })
   : new Converter(scene, L.kitchenIn, L.kitchenOut, ['carrot', 'tomato'], 2, 'soup', 2.4);
 const mill = new Converter(scene, L.millIn, L.millOut, ['wheat'], 2, 'bread', 2.8);
 const forge = new Converter(scene, L.foundryIn, L.foundryOut, ['scrap'], 2, 'metal', 3.2);
@@ -566,7 +569,8 @@ function applyBuild(id: string, instant: boolean): void {
     case 'tower': restoreBuilding(id, tower, instant); break;
     case 'shelter': restoreBuilding(id, B.shelter!, instant); break;
     case 'farmer': case 'lumber': case 'scav': case 'fisher': case 'porter': case 'cashier':
-      helpers.push(new Helper(scene, id as Job));
+      // Ville : l'equipe du Refuge (tenues, outils, point d'attente du plan).
+      helpers.push(CITY ? new Helper(scene, id as Job, { look: CITY_CREW_LOOK[id as Job], tool: cityCrewTool(id), home: CP.crewHome }) : new Helper(scene, id as Job));
       break;
     case 'westRoad':
       world.locks.west.off = true;
@@ -623,6 +627,24 @@ function build(p: Pad): void {
   particles.burst(new THREE.Vector3(site.x, 1.5, site.z), [0xffd84a, 0xffffff, 0xe0b077], 40, { speed: 6, up: 6, size: 0.16, life: 1.0 });
   toast(`${p.def.icon} ${placeText(DONE[p.def.id] ?? p.def.name)} !`);
   revealAt(site.x, site.z);
+  persist();
+}
+
+/** Ville : un passage ouvert sans zone payante (bouchon degage) ; meme fete qu'un chantier. */
+const OPENS_AT: Record<string, { icon: string; x: number; z: number }> = {
+  gate: { icon: '🚚', x: 0, z: CAMP.minZ }, westRoad: { icon: '🚑', x: L.farmGate.x, z: L.farmGate.z }, eastRoad: { icon: '🚗', x: L.stationGate.x, z: L.stationGate.z },
+};
+function cityMarkBuilt(id: string): void {
+  if (isBuilt(id)) return;
+  save.built.push(id);
+  applyBuild(id, false);
+  sfx.sfxBuild();
+  buzz(40);
+  shake = Math.max(shake, 0.25);
+  const o = OPENS_AT[id];
+  toast(`${o?.icon ?? '✅'} ${placeText(DONE[id] ?? id)} !`);
+  if (o) revealAt(o.x, o.z);
+  renderObjective();
   persist();
 }
 
@@ -1927,6 +1949,7 @@ const objCtx: CityObjCtx = {
     return PADS.find((p) => p.id === id) ?? null;
   },
   nearestNode: (kind, opts) => {
+    if (cityGame) return cityGame.nearestNode(kind, player.position.x, player.position.z, opts?.notZone);
     let best: P2 | null = null;
     let bd = Infinity;
     for (const n of CP.salvage) {
@@ -1943,6 +1966,7 @@ const objCtx: CityObjCtx = {
   loot: (id) => CP.loot.find((l) => l.id === id) ?? CP.loot[0]!,
   lootDone: (id) => save.city?.loot[id] ?? 0,
   jamTarget: (id) => {
+    if (cityGame) return cityGame.jamTarget(id);
     const def = CP.jams.find((j) => j.id === id);
     if (!def) return null;
     const left = save.city?.jams[id];
@@ -3971,6 +3995,21 @@ function neededNow(): Set<ItemType> {
 /** Peut-on vendre ce que porte le joueur (ou le porteur) ? Pas un materiau qu'un chantier attend. */
 const sellable = (t: ItemType) => !(MATERIALS.includes(t) && neededNow().has(t));
 const convRoom = (c: Converter) => c.input.cap - c.input.count - (convPending.get(c) ?? 0);
+/** Ville : objets en vol vers la deuxieme pile d'une machine (l'eau de la cantine). */
+const pile2Pending = new Map<Converter, number>();
+/** Places libres d'une pile d'entree d'une machine (objets en vol compris). */
+const pileRoom = (c: Converter, pile: Pile) => (pile === c.input2 ? pile.cap - pile.count - (pile2Pending.get(c) ?? 0) : convRoom(c));
+/** Un objet vole vers une pile d'entree (la premiere, ou l'eau de la cantine). */
+function putInPile(c: Converter, pile: Pile, t: ItemType, from: THREE.Vector3): void {
+  if (pile !== c.input2) { putInConverter(c, t, from); return; }
+  const pend = (pile2Pending.get(c) ?? 0) + 1;
+  pile2Pending.set(c, pend);
+  const target = pile.slotWorld(pile.count + pend - 1);
+  flyers.launch(itemMesh(t), from, () => target, () => {
+    pile2Pending.set(c, Math.max(0, (pile2Pending.get(c) ?? 1) - 1));
+    pile.add(t);
+  }, 0.26, 1.0);
+}
 
 let actClock = 0;
 let harvestClock = 0;
@@ -4103,6 +4142,9 @@ function interact(dt: number): void {
     }
   }
 
+  // Ville : noeuds de recuperation, bouchons, fouilles (city/game.ts).
+  cityGame?.interact(dt, settled);
+
   // Station : on siphonne les cuves, bidon par bidon.
   if (freeSpace() > 0 && pumpClock <= 0) {
     const pump = pumps.find((u) => u.amount > 0 && near(u.x, u.z, u.radius));
@@ -4158,7 +4200,8 @@ function interact(dt: number): void {
   // le bois va la ou on l'a voulu.
   const busyZone = near(L.shelf.x, L.shelf.z, 1.8) || near(reserve.zone.x, reserve.zone.z, 1.3)
     || pads.some((q) => q.shown && !isBuilt(q.def.id) && near(q.def.x, q.def.z, 1.6))
-    || [saw, cook, mill, forge, brick].some((c) => c.built && near(c.input.x, c.input.z, 1.5)) || onDynPad();
+    || [saw, cook, mill, forge, brick].some((c) => c.built && near(c.input.x, c.input.z, 1.5)) || onDynPad()
+    || (CITY && cook.built && !!cook.input2 && near(cook.input2.x, cook.input2.z, 1.5));
   // Le troncon abime a portee, sur la palissade du camp ou sur celle de la ferme.
   repairTarget = null;
   let repairWall = palisade;
@@ -4197,6 +4240,16 @@ function interact(dt: number): void {
         pickClock = 0.09;
         giveToPlayer(item.type, item.pos);
       }
+    }
+  }
+  // Ville : l'eau de la cantine a sa propre pile.
+  const water = cook.input2;
+  if (CITY && water && cook.built && settled && dropClock <= 0 && near(water.x, water.z, 1.35) && pileRoom(cook, water) > 0) {
+    const item = player.stack.take((t) => cook.accepts2.includes(t));
+    if (item) {
+      dropClock = 0.08;
+      putInPile(cook, water, item.type, item.pos);
+      sfx.sfxDrop(water.count);
     }
   }
   // Encaisser.
@@ -4404,9 +4457,11 @@ const helperCtx: HelperCtx = {
     if (!h.stack.full && Math.random() < extraOf(blvOf('dock'))) h.stack.add(t);
     particles.burst(new THREE.Vector3(L.fishSpot.x, 0.3, L.fishSpot.z + 1.8), [0xbfe6ff, 0xffffff], 8, { speed: 2, up: 3, size: 0.1, life: 0.5 });
   },
-  reserveCount: () => { let n = 0; for (const [t, c] of reserve.counts) if (portable(t)) n += c; return n; },
-  reserveTake: () => reserve.take(portable),
+  reserveCount: () => { if (cityGame) return cityGame.reserveCount(); let n = 0; for (const [t, c] of reserve.counts) if (portable(t)) n += c; return n; },
+  reserveTake: () => (cityGame ? cityGame.reserveTake() : reserve.take(portable)),
+  work: CITY ? (h) => cityGame?.work(h) ?? null : undefined,
   porterDrop: (t) => {
+    if (cityGame) return cityGame.porterDrop(t);
     // D'abord la machine qui transforme, sinon le bac de l'etal.
     const conv = CITY
       ? (t === 'wire' ? saw : t === 'carrot' || t === 'tomato' || t === 'cans' ? cook : t === 'scrap' ? forge : t === 'stone' ? brick : null)
@@ -4415,8 +4470,8 @@ const helperCtx: HelperCtx = {
     if (shelfRoom(t) > 0) return { at: L.shelf, put: (x, from) => putOnShelf(x, from) };
     return null;
   },
-  outputs: () => [cook, mill, saw, forge].filter((c) => c.built && c.output.count > 0 && shelfRoom(c.product) > 0 && sellable(c.product) && c.product !== 'metal')
-    .map((c) => ({ at: { x: c.output.x, z: c.output.z }, take: () => c.output.take() })),
+  outputs: () => (cityGame ? cityGame.outputs() : [cook, mill, saw, forge].filter((c) => c.built && c.output.count > 0 && shelfRoom(c.product) > 0 && sellable(c.product) && c.product !== 'metal')
+    .map((c) => ({ at: { x: c.output.x, z: c.output.z }, take: () => c.output.take() }))),
   cashSpot: { x: L.cash.x - 1.2, z: L.cash.z - 0.4 },
   onCashier: () => {
     if (market.cash <= 0) return;
@@ -4424,6 +4479,20 @@ const helperCtx: HelperCtx = {
     flyCoins(n, market.cashWorld(), playerChest, (k) => { earn(k); save.stats.cashed += k; }, 6);
   },
 };
+
+// ================================================================ la ville (chapitre 2)
+
+/** Ville : noeuds, bouchons, fouilles, poste de controle (null dans la vallee). */
+const cityGame: CityGame | null = CITY ? createCityGame({
+  scene, labels, save: () => save, player, solids: world.solids, particles,
+  near, freeSpace, giveToPlayer, putInReserve, grantCoins, gainGems, toast, placeLabel,
+  shake: (k) => { shake = Math.max(shake, k); }, buzz,
+  isBuilt, markBuilt: cityMarkBuilt, persist, nowT, packCoins,
+  axe: () => save.up.axe, aiming: () => !!aimTarget, zoneOpen: zoneOpenId, reachable: (x, z) => helperCtx.reachable(x, z),
+  pads: PADS, padShown: (id) => pads.find((q) => q.def.id === id)?.shown ?? false,
+  machines: { saw, cook, forge, brick }, pileRoom, putInPile, shelfRoom, putOnShelf, reserve,
+  reserveRoom: () => reserve.total + reservePending < reserve.cap, sellable,
+}) : null;
 
 // ================================================================ jour / nuit et combat
 
@@ -4921,6 +4990,7 @@ function catchUpWorld(gap: number): void {
   for (const s of scraps) s.amount = s.max;
   for (const r of rocks) r.amount = r.max;
   for (const u of pumps) u.amount = u.max;
+  cityGame?.catchUp(gap);
 }
 
 function offlineGains(): void {
@@ -4934,8 +5004,9 @@ function offlineGains(): void {
   }
   const gap = (now - last) / 1000;
   if (gap >= 60) catchUpWorld(gap);
-  // Ville : la production hors ligne du Refuge arrive avec src/city/offline.ts (rien de la vallee ici).
+  // Ville : la production hors ligne du Refuge (src/city/offline.ts ; rien de la vallee ici).
   if (CITY) {
+    cityOffline(gap);
     persist();
     if (save.pendingOffline) showOffline();
     return;
@@ -4982,6 +5053,48 @@ function offlineGains(): void {
   }
   persist();
   if (save.pendingOffline) showOffline();
+}
+
+/** Ville : ce que le Refuge a produit pendant l'absence (equipe, porteur, clients, residents). */
+function cityOffline(gap: number): void {
+  const jobs: Record<string, boolean> = {};
+  for (const h of helpers) jobs[h.job] = true;
+  const bins: Partial<Record<ItemType, number>> = {};
+  for (const b of market.bins.bins) if (b.count > 0) bins[b.type] = b.count;
+  const residents = save.city?.pop.residents ?? 0;
+  if (gap < 60 || (helpers.length === 0 && market.bins.total === 0 && residents === 0)) return;
+  const unlocked = beds.filter((b) => b.unlocked);
+  const r = simulateCityOffline({
+    away: gap, maxAway: maxAway(), eff: offlineEff(), jobs, shelterOk: !isBroken('shelter'),
+    carrotShare: unlocked.filter((b) => b.kind === 'carrot').length / Math.max(1, unlocked.length),
+    conv: { saw: saw.built, cook: cook.built, forge: forge.built, quarry: isBuilt('quarry') },
+    bins, sellMul: sellMul() / (boostOn('sell') ? 2 : 1), crewMul: crewMul(),
+    cashCap: cashCapOf(blvOf('stall')), reserveRoom: Math.max(0, reserve.cap - reserve.total),
+    coinCap: Math.max(0, offlineCoinCap() - (save.pendingOffline?.coins ?? 0)), itemCap: 40 + 8 * lv('foreman'),
+    cycleLen: save.cycle ? dayLen(save.day) + nightLen(save.day) : 0,
+    residents, residentPay: 3 * (1 + save.day / 10),
+  });
+  for (const [t, n] of Object.entries(r.binsSold) as [ItemType, number][]) for (let i = 0; i < n; i++) market.bins.take(t);
+  for (const [t, n] of Object.entries(r.items) as [ItemType, number][]) for (let i = 0; i < n; i++) reserve.add(t);
+  if (r.nights > 0) {
+    // Les bouches de la horde (I3a) multiplieront cette usure.
+    for (const pl of allWalls()) {
+      for (const sct of pl.sections) {
+        if (!sct.enabled) continue;
+        const floor = Math.min(sct.hp, unitHp(sct));
+        pl.setHp(sct, Math.max(floor, sct.hp - sct.max * 0.12 * r.nights));
+      }
+    }
+  }
+  if (r.coins > 0 || Object.keys(r.items).length > 0) {
+    const p = save.pendingOffline;
+    const { binsSold: _sold, ...rep } = r;
+    void _sold;
+    save.pendingOffline = p ? {
+      ...rep, coins: p.coins + rep.coins, secs: p.secs + rep.secs, away: p.away + rep.away, nights: p.nights + rep.nights, wear: p.wear + rep.wear,
+      items: mergeItems(p.items, rep.items),
+    } : rep;
+  }
 }
 
 function mergeItems(a: Partial<Record<ItemType, number>>, b: Partial<Record<ItemType, number>>): Partial<Record<ItemType, number>> {
@@ -5046,6 +5159,9 @@ function persist(): void {
   for (const [t, n] of reserve.counts) if (n > 0) res[t] = n;
   const conv: Record<string, [ItemType[], ItemType[]]> = {};
   for (const [k, c] of Object.entries(CONVS)) conv[k] = [c.input.pieces.map((x) => x.type), c.output.pieces.map((x) => x.type)];
+  // Ville : la cantine garde aussi son eau (troisieme liste ; la vallee n'en a que deux).
+  if (cook.input2) conv.cook = [conv.cook![0], conv.cook![1], cook.input2.pieces.map((x) => x.type)] as unknown as [ItemType[], ItemType[]];
+  cityGame?.persist();
   save.stock = { bag: player.stack.slots.map((x) => x.type), reserve: res, bins, cash: market.cash, conv };
   writeSave(save);
 }
@@ -5064,6 +5180,9 @@ function restoreStock(): void {
     if (!c) continue;
     for (const t of inp ?? []) if (ok(t) && !c.input.full) c.input.add(t);
     for (const t of out ?? []) if (ok(t) && !c.output.full) c.output.add(t);
+    // Ville : l'eau de la cantine.
+    const in2 = (st.conv[k] as unknown as ItemType[][])[2];
+    if (c.input2 && Array.isArray(in2)) for (const t of in2) if (ok(t) && !c.input2.full) c.input2.add(t);
   }
 }
 document.addEventListener('visibilitychange', () => {
@@ -5270,6 +5389,7 @@ function step(dt: number, time: number): void {
   B.kitchen!.anim?.(dt, time, cook.busy);
   B.mill!.anim?.(dt, time, mill.busy);
   bus.update(dt, time);
+  cityGame?.update(dt);
   // Ville : pas de convoi (le pick-up ne part qu'a la fin du chapitre).
   if (!CITY) updateConvoy();
 
@@ -5534,6 +5654,7 @@ function drawFrame(): void {
   placeEventLabels();
   placeCrew(dt);
   placeHunters(dt);
+  cityGame?.placeLabels(dt);
   for (const dp of dynPads.values()) placeLabel(dp.label, dp.x, 0.3, dp.z - 1.4);
   // Palissade : une seule etiquette, celle du troncon abime le plus proche.
   let wallLabel: Section | null = repairTarget;
@@ -5599,6 +5720,8 @@ applyCampLevel(true);
   palisade.sections.forEach((s, i) => palisade.setHp(s, hp[i]!));
 }
 for (const id of save.built) applyBuild(id, true);
+// Ville : les bouchons comme on les a laisses (un passage ouvert a son bouchon remorque).
+cityGame?.restore();
 // Ce que les zombies avaient demoli reste en ruine jusqu'a reparation.
 for (const id of [...save.broken]) wreck(id, true);
 // La ferme fortifiee et l'etat de ses troncons (une liste d'une autre longueur : intacte).
@@ -5676,7 +5799,11 @@ requestAnimationFrame(frame);
     persist();
     return true;
   },
-  showOffline,
+  showOffline, offlineGains,
+  /** Ville : save.city et les comptes vivants (noeuds, coups, etages). */
+  city: { state: () => cityGame?.state() ?? null, game: cityGame },
+  /** Prend au depot comme le bouton du panneau (compte pour la quete du depot). */
+  reserveTakeAll: () => takeFromReserve(() => true),
   /** Un objet du depot au sac. */
   takeReserve: (t: ItemType) => {
     if (!reserve.take((x) => x === t)) return false;

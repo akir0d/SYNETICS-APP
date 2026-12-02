@@ -3,10 +3,14 @@
 import * as THREE from 'three';
 import { Stack } from './carry';
 import { armParts, fuseAll, headParts, legParts, onFront, oval, torsoParts, type Fused } from './humans';
-import { C, box, cone, cyl, damp, group, lathe, lookMat, pill, plank, sphere, type Profile } from './kit';
+import { C, box, cone, cyl, damp, group, lathe, lookMat, pill, plank, sphere, torus, type Profile } from './kit';
+import { LEVEL } from './level';
 import { collide, slide, type Circle, type Segment } from './physics';
 
-export type Tool = 'none' | 'axe' | 'hammer' | 'pick' | 'gun';
+/** Ville : pince, siphon et masse s'ajoutent aux outils (la vallee n'en cree aucun). */
+const CITY = LEVEL === 'ville';
+
+export type Tool = 'none' | 'axe' | 'hammer' | 'pick' | 'gun' | 'pliers' | 'siphon' | 'sledge';
 export type Weapon = 'rifle' | 'shotgun' | 'crossbow';
 
 /** Le heros est un peu plus grand que les autres survivants. */
@@ -45,7 +49,7 @@ export class Player {
   private readonly legR: THREE.Object3D;
   private readonly armL: THREE.Object3D;
   private readonly armR: THREE.Object3D;
-  private readonly tools: Record<Exclude<Tool, 'none' | 'gun'>, THREE.Object3D>;
+  private readonly tools: Partial<Record<Exclude<Tool, 'none' | 'gun'>, THREE.Object3D>>;
   private readonly guns: Record<Weapon, THREE.Object3D>;
   /** Arme en main quand on tire. */
   weapon: Weapon = 'rifle';
@@ -146,6 +150,29 @@ export class Player {
       t.position.set(0, -0.565, 0.03);
       t.visible = false;
       this.armR.add(t);
+    }
+    if (CITY) {
+      // Pince coupante (poteaux), bidon et tuyau (reservoirs), masse (gravats).
+      const pliers = solid(group(
+        handle(0.2, 0.022, 0xb83a2f),
+        box(0.05, 0.035, 0.12, 0x7d858c, 0, 0, 0.26),
+        box(0.07, 0.03, 0.05, 0x60666c, 0, 0, 0.19),
+      ));
+      const siphon = solid(group(
+        box(0.18, 0.3, 0.26, 0xc9412f, 0, -0.1, 0.16),
+        box(0.06, 0.06, 0.08, 0x2e3134, 0, 0.08, 0.24),
+        torus(0.09, 0.016, 0x2f6a3a, 0, -0.06, 0.34),
+      ));
+      const sledge = solid(group(
+        handle(0.78, 0.032, C.woodLight),
+        box(0.13, 0.13, 0.32, 0x55595c, 0, 0, 0.74),
+      ));
+      Object.assign(this.tools, { pliers, siphon, sledge });
+      for (const t of [pliers, siphon, sledge]) {
+        t.position.set(0, -0.565, 0.03);
+        t.visible = false;
+        this.armR.add(t);
+      }
     }
     // Les armes suivent l'axe du bras : bras tendu pour viser, canon vers l'avant.
     for (const t of [rifle, shotgun, crossbow]) {

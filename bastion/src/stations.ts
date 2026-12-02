@@ -149,6 +149,11 @@ export class Converter {
   /** Chance d'un produit en plus a chaque fournee (niveau du batiment). */
   extra = 0;
 
+  /** Ville : deuxieme pile d'entree (l'eau de la cantine), une unite par fournee ; null dans la vallee. */
+  readonly input2: Pile | null;
+  /** Ce qu'accepte la deuxieme pile. */
+  readonly accepts2: ItemType[];
+
   constructor(
     scene: THREE.Scene,
     inAt: { x: number; z: number },
@@ -157,9 +162,12 @@ export class Converter {
     readonly perOutput: number,
     readonly product: ItemType,
     readonly period: number,
+    second?: { at: { x: number; z: number }; accepts: ItemType[] },
   ) {
     this.input = new Pile(scene, inAt.x, inAt.z, 18);
     this.output = new Pile(scene, outAt.x, outAt.z, 18);
+    this.input2 = second ? new Pile(scene, second.at.x, second.at.z, 18) : null;
+    this.accepts2 = second ? second.accepts : [];
     this.setVisible(false);
   }
 
@@ -168,21 +176,34 @@ export class Converter {
       p.root.visible = on;
       p.ring.visible = on;
     }
+    if (this.input2) {
+      this.input2.root.visible = on;
+      this.input2.ring.visible = on;
+    }
   }
 
   canAccept(t: ItemType): boolean {
     return this.built && this.accepts.includes(t) && !this.input.full;
   }
 
+  /** La pile qui recoit cet objet (entree, deuxieme entree), ou null. */
+  pileFor(t: ItemType): Pile | null {
+    if (this.accepts.includes(t)) return this.input;
+    if (this.input2 && this.accepts2.includes(t)) return this.input2;
+    return null;
+  }
+
   update(dt: number, time: number): boolean {
     this.input.update(dt, time);
     this.output.update(dt, time);
-    this.busy = this.built && this.input.count >= this.perOutput && !this.output.full;
+    if (this.input2) this.input2.update(dt, time);
+    this.busy = this.built && this.input.count >= this.perOutput && !this.output.full && (!this.input2 || this.input2.count >= 1);
     if (!this.busy) return false;
     this.progress += (dt * this.speed) / this.period;
     if (this.progress < 1) return false;
     this.progress = 0;
     for (let i = 0; i < this.perOutput; i++) this.input.take();
+    if (this.input2) this.input2.take();
     this.output.add(this.product);
     if (this.extra > 0 && !this.output.full && Math.random() < this.extra) this.output.add(this.product);
     return true;

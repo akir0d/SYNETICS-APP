@@ -442,6 +442,8 @@ export class Market {
 
   /** La route de l'est est-elle degagee ? Sinon, les clients n'arrivent que de l'ouest. */
   eastOpen = false;
+  /** Ville : les residents attirent des clients (1 = sans effet, la vallee). */
+  spawnMul = 1;
 
   private spawn(products: ItemType[]): void {
     // Le client rejoint la file la plus courte.
@@ -494,7 +496,7 @@ export class Market {
     this.spawnClock -= dt;
     if (open && waiting < room && this.spawnClock <= 0 && products.length) {
       // Deux files : les clients arrivent deux fois plus souvent.
-      this.spawnClock = 2 + Math.random() * 2.5;
+      this.spawnClock = (2 + Math.random() * 2.5) / this.spawnMul;
       this.spawn(products);
     }
 

@@ -20,7 +20,7 @@ import { Helper, type HelperCtx, type Job } from './helpers';
 import { HUNTERS, HUNTER_COST, HUNTER_LV, HUNT_RANGE, Hunter, MERC, type HuntZone, type HunterCtx } from './hunters';
 import { ITEMS, coinMesh, itemMesh, type ItemType } from './items';
 import { LOOK, box, damp, easeOutBack, glow, guardShaders, rbox } from './kit';
-import { CAMP, FARM, L, ROAD_Z, insideFarm, insideStation, placeText } from './layout';
+import { CAMP, FARM, L, ROAD_Z, insideCamp, insideFarm, insideStation, placeText } from './layout';
 import { regions, type NavState } from './nav';
 import { Palisade, TIERS, logsNeeded, stateOf, unitHp, type Section } from './palisade';
 import type { Segment } from './physics';
@@ -1398,6 +1398,62 @@ function syncStreetPads(): void {
   }
 }
 
+/** Ville : ce que demande une famille au poste de controle. */
+const FAMILY_COST: Cost = { coins: 0, soup: 3, water: 3 };
+const FAMILY_MAX = 4;
+const RESIDENTS_MAX = 16;
+
+/**
+ * Ville : une famille attend au poste de controle (de jour, une par jour) des l'objectif 32, tant
+ * qu'il reste une tente libre en plus de celles que l'equipe attend encore (Sam, Lea).
+ */
+function familyWanted(): boolean {
+  const c = save.city;
+  if (!c || save.obj < 32 || c.pop.families >= FAMILY_MAX || c.pop.familyDay === save.day) return false;
+  if (save.cycle && save.phase === 'night') return false;
+  const free = houses() - HOUSED.filter((id) => isBuilt(id)).length - c.pop.families;
+  return free >= 1 + HOUSED.filter((id) => !isBuilt(id)).length;
+}
+
+/** La famille repart au crepuscule : sa zone disparait sans etre perdue (ce qui est paye reste acquis). */
+function hideDyn(dp: DynPad): void {
+  scene.remove(dp.ring, dp.fill);
+  dp.label.remove();
+  dynPads.delete(dp.key);
+}
+
+function syncFamilyPad(): void {
+  const want = familyWanted();
+  const dp = dynPads.get('family');
+  if (want && !dp) {
+    const at = CP.checkpoint.family;
+    dynPads.set('family', makeDyn('family', at.x, at.z, FAMILY_COST, '👪', 'Accueillir une famille', familyAccepted));
+    cityGame?.showFamily(save.day * 7 + (save.city?.pop.families ?? 0), `Famille · ${ITEMS.soup.icon} ${FAMILY_COST.soup} ${ITEMS.water.icon} ${FAMILY_COST.water}`);
+  } else if (!want && dp) {
+    hideDyn(dp);
+    cityGame?.hideFamily();
+  }
+}
+
+/** Ville : les clients viennent un peu plus souvent avec chaque resident (30 % au plus). */
+function residentsSpawnMul(): number {
+  return 1 + Math.min(0.3, 0.01 * (save.city?.pop.residents ?? 0));
+}
+
+function familyAccepted(): void {
+  const c = save.city;
+  if (!c) return;
+  c.pop.families++;
+  c.pop.residents = Math.min(RESIDENTS_MAX, c.pop.residents + 4);
+  c.pop.familyDay = save.day;
+  cityGame?.hideFamily();
+  cityGame?.setResidents(c.pop.residents);
+  market.spawnMul = residentsSpawnMul();
+  toast(`👪 Une famille s’installe sous une tente du Refuge : ${c.pop.residents} résidents`);
+  sfx.sfxVictory();
+  renderObjective();
+}
+
 /** Fait correspondre les zones affichees a l'etat : une par batiment demoli, une pour le camp, un convoi. */
 function syncDynPads(): void {
   for (const e of EXT) {
@@ -1412,6 +1468,7 @@ function syncDynPads(): void {
     dynPads.set(ckey, makeDyn(ckey, L.busPad.x, L.busPad.z, convoyCost(save.convoys), '🚌', `Convoi n°${save.convoys + 1} vers la Ville`, startConvoy));
   }
   if (CITY) syncStreetPads();
+  if (CITY) syncFamilyPad();
   for (const id of save.broken) {
     const key = `fix:${id}`;
     if (dynPads.has(key)) continue;
@@ -1670,7 +1727,7 @@ const huntCtx: HunterCtx = {
   walls: world.walls, solids: world.solids, nav: navAll, duty: false, night: false,
   rest: HUNT_REST[0]!, post: postBuf, inside: inCampZone,
   target: (from, range) => horde.nearest(from, range),
-  fire: (_h, z, from) => shoot(z, from, huntDmg(), false),
+  fire: (_h, z, from) => shoot(z, from, CITY && cityGame ? huntDmg() * cityGame.dmgMul(z) : huntDmg(), false),
 };
 
 function updateHunters(dt: number): void {
@@ -2016,6 +2073,7 @@ const objCtx: CityObjCtx = {
   night: () => save.cycle && save.phase === 'night',
   sealed: (g) => save.city?.sealed.includes(g) ?? false,
   lotTarget: (id) => {
+    if (cityGame) return cityGame.lotTarget(id);
     const def = CP.lots.find((l) => l.id === id);
     if (!def) return null;
     let best = def.spots[0]!;
@@ -4215,7 +4273,9 @@ function interact(dt: number): void {
     player.faceTowards(L.fishSpot.x, L.fishSpot.z + 3, dt);
     if (CITY && fishClock <= 0) {
       // Ville : on pompe de l'eau au bout du quai (un bidon toutes les 1,6 s).
-      fishClock = 1.6 / fishOf(blvOf('dock'));
+      // Le jour, avec du courant, la motopompe va une fois et demie plus vite.
+      fishClock = 1.6 / fishOf(blvOf('dock')) / (cityGame?.pumpBoost() ?? 1);
+      cityGame?.notePump();
       const from = new THREE.Vector3(L.fishSpot.x + (Math.random() - 0.5) * 0.8, 0.4, L.fishSpot.z + 1.2);
       particles.burst(from, [0xbfe6ff, 0xffffff, 0x6fa0b0], 10, { speed: 2, up: 3, size: 0.1, life: 0.5 });
       sfx.sfxPickup(3);
@@ -4439,9 +4499,10 @@ function repairLanded(s: Section): void {
 }
 
 let wallToast = 0;
-/** Un coup de zombie sur la palissade : eclats de bois, et alerte si elle cede. */
-function onWallHit(s: Section, at: THREE.Vector3): void {
+/** Un coup de zombie sur la palissade : eclats de bois, et alerte si elle cede. Ville : la decharge. */
+function onWallHit(s: Section, at: THREE.Vector3, z?: Zombie): void {
   particles.burst(at, [0xc68a4f, 0x7a5a3a, 0xd9b07a], 5, { speed: 3, up: 2, size: 0.1, life: 0.5 });
+  if (CITY && z && cityGame) cityGame.zap(s, z);
   warn(`${s.site === 'farm' ? 'fw' : 'w'}${s.id}`, s.x, wallTop(s, 2.4, 3.6), s.z);
   // Les chasseurs de prime de cette zone accourent ; ils ne changent de troncon que si le
   // leur n'est plus frappe depuis 4 s (sinon ils courraient d'un coup a l'autre).
@@ -4486,7 +4547,7 @@ const portable = (t: ItemType) => (CITY ? (CITY_PORTABLE as ItemType[]).includes
 const helperCtx: HelperCtx = {
   beds, trees, scraps, walls: world.walls, solids: world.solids, nav: navAll, night: false, dockReady: false,
   fishVia: CITY ? { x: L.fishSpot.x, z: L.fishSpot.z - 2.5 } : undefined,
-  reachable: (x, z) => (!insideFarm(x, z) || nav.westOpen) && (!insideStation(x, z) || nav.eastOpen) && (!CITY || !cityRedAt(x, z)),
+  reachable: (x, z) => (!insideFarm(x, z) || nav.westOpen) && (!insideStation(x, z) || nav.eastOpen) && (!CITY || (!cityRedAt(x, z) && !(cityGame?.litNight() && !insideCamp(x, z)))),
   reserve: { at: reserve.zone, room: () => reserve.total + reservePending < reserve.cap, put: putInReserve },
   onHarvest: (from, _to, t) => {
     if (t === 'wheat') save.stats.wheat++;
@@ -4504,10 +4565,11 @@ const helperCtx: HelperCtx = {
       particles.burst(new THREE.Vector3(src.x, 1.0, src.z), [0xfff1a8, 0x9aa3ab], 6, { speed: 3, up: 3, size: 0.08, life: 0.4 });
     }
   },
-  get fishMul() { return fishOf(blvOf('dock')); },
+  get fishMul() { return CITY && cityGame ? fishOf(blvOf('dock')) * cityGame.pumpBoost() : fishOf(blvOf('dock')); },
   onFish: (h) => {
     // Ville : Lea pompe de l'eau a la station de pompage.
     const t: ItemType = CITY ? 'water' : 'fish';
+    if (CITY) cityGame?.notePump();
     h.stack.add(t);
     if (!h.stack.full && Math.random() < extraOf(blvOf('dock'))) h.stack.add(t);
     particles.burst(new THREE.Vector3(L.fishSpot.x, 0.3, L.fishSpot.z + 1.8), [0xbfe6ff, 0xffffff], 8, { speed: 2, up: 3, size: 0.1, life: 0.5 });
@@ -4548,6 +4610,9 @@ const cityGame: CityGame | null = CITY ? createCityGame({
   machines: { saw, cook, forge, brick }, pileRoom, putInPile, shelfRoom, putOnShelf, reserve,
   reserveRoom: () => reserve.total + reservePending < reserve.cap, sellable,
   horde, threat, isDay: () => !save.cycle || save.phase === 'day', renderObjective, warn,
+  nightSecs: () => nightLen(save.day), blv: blvOf,
+  fly: (t, from, to, done) => flyers.launch(itemMesh(t), from, () => to, done, 0.26, 1.0),
+  refreshLots: () => { applyRefugeRuins(); syncDynPads(); },
 }) : null;
 
 // ================================================================ jour / nuit et combat
@@ -4604,7 +4669,10 @@ function startDay(): void {
   save.phaseT = 0;
   sfx.sfxToggle(false);
   save.gems += 1;
-  toast(CITY ? CITY_TEXT.dawn(save.day) : `☀️ Jour ${save.day} : le camp a tenu ! +1 💎`);
+  // Ville : les residents versent leur part a l'aube, au plateau du comptoir.
+  const resPay = CITY ? Math.round((save.city?.pop.residents ?? 0) * 3 * (1 + save.day / 10)) : 0;
+  if (resPay > 0) market.addCash(resPay);
+  toast(CITY ? `${CITY_TEXT.dawn(save.day)}${resPay > 0 ? ` · 👪 ${resPay} pièces des résidents` : ''}` : `☀️ Jour ${save.day} : le camp a tenu ! +1 💎`);
   document.body.classList.remove('night');
   planDay(0);
   persist();
@@ -4920,6 +4988,8 @@ function fadeTowerFlashes(dt: number): void {
 function shoot(z: Zombie, from: THREE.Vector3, dmg: number, light = true, isTower = false): void {
   // Ville : le gilet du soldat mort encaisse la moitie des tirs des miradors.
   if (isTower && z.kind === 'armored') dmg /= 2;
+  // Ville : dans une flaque de lumiere du groupe, les miradors frappent une fois et demie plus fort.
+  if (CITY && isTower && cityGame) dmg *= cityGame.dmgMul(z);
   const hit = horde.damage(z, dmg, from);
   if (!hit) return;
   tracers.fire(from, hit.pos, isTower ? 0.14 : 0.09);
@@ -5390,6 +5460,8 @@ function applyLighting(t: number, dusk: number, time: number): void {
   for (const e of EXT_DEFS) for (const m of e.b.glowMats ?? []) m.emissiveIntensity = t * 2;
   tower.light.intensity = structAlive('tower') ? t * 45 : 0;
   player.flashlight.intensity = t * 48;
+  // Ville : flaques de lumiere, tetes des mats et halos du groupe electrogene.
+  if (CITY) cityGame?.setNight(t);
   fireflies.forEach((f) => {
     const d = f.userData as { x: number; z: number; ph: number };
     f.position.set(d.x + Math.sin(time * 0.6 + d.ph) * 1.5, 0.8 + Math.sin(time * 1.7 + d.ph) * 0.4, d.z + Math.cos(time * 0.5 + d.ph) * 1.5);
@@ -5424,10 +5496,35 @@ function renderHud(dt: number): void {
     setText(ui.clockText, `Nuit ${save.day} · 🧟 ${horde.remaining}`);
     ui.clockBar.style.width = `${Math.min(100, (save.phaseT / nightLen(save.day)) * 100)}%`;
   }
+  if (CITY) renderPowerGauge();
   const showHp = (save.cycle && save.phase === 'night') || player.hp < player.maxHp - 0.5;
   ui.hp.classList.toggle('hidden', !showHp);
   ui.hpFill.style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
   if (showHp) placeLabel(ui.hp, player.position.x, 2.7, player.position.z);
+}
+
+/** Ville : la jauge ⚡ du groupe electrogene a cote de l'horloge (orange s'il ne tient plus une nuit). */
+let powerEl: HTMLElement | null = null;
+let powerFill: HTMLElement | null = null;
+let powerKey = '';
+function renderPowerGauge(): void {
+  const g = cityGame?.gauge() ?? null;
+  if (!powerEl) {
+    if (!g) return;
+    powerEl = document.createElement('span');
+    powerEl.className = 'pgauge';
+    powerEl.innerHTML = '<b>⚡</b><i><u></u></i>';
+    // Dans l'horloge, apres le jour (la barre du temps est en position absolue).
+    $('.clock').appendChild(powerEl);
+    powerFill = powerEl.querySelector('u');
+  }
+  const key = g ? `${Math.round(g.fill * 20)}|${g.nights < 1 ? 1 : 0}` : 'off';
+  if (key === powerKey) return;
+  powerKey = key;
+  powerEl.classList.toggle('off', !g);
+  if (!g) return;
+  powerEl.classList.toggle('low', g.nights < 1);
+  powerFill!.style.width = `${Math.round(g.fill * 100)}%`;
 }
 
 // ================================================================ boucle
@@ -5498,7 +5595,7 @@ function step(dt: number, time: number): void {
   B.kitchen!.anim?.(dt, time, cook.busy);
   B.mill!.anim?.(dt, time, mill.busy);
   bus.update(dt, time);
-  cityGame?.update(dt);
+  cityGame?.update(dt, time);
   // Ville : pas de convoi (le pick-up ne part qu'a la fin du chapitre).
   if (!CITY) updateConvoy();
 
@@ -5522,7 +5619,8 @@ function step(dt: number, time: number): void {
   helperCtx.dockReady = isBuilt('dock');
   updateEvents(dt, time);
   // Abri demoli : les survivants n'ont plus de toit et restent pres du feu.
-  helperCtx.night = (save.cycle && save.phase === 'night') || isBroken('shelter');
+  // Ville : avec du courant, l'equipe continue dans le camp eclaire.
+  helperCtx.night = CITY && cityGame ? (save.cycle && save.phase === 'night' && !cityGame.litNight()) || isBroken('shelter') : (save.cycle && save.phase === 'night') || isBroken('shelter');
   const cdt = dt * crewMul();
   for (const h of helpers) {
     // Un artisan loge dans une maison amelioree travaille plus vite et porte davantage.
@@ -5829,8 +5927,10 @@ applyCampLevel(true);
   palisade.sections.forEach((s, i) => palisade.setHp(s, hp[i]!));
 }
 for (const id of save.built) applyBuild(id, true);
-// Ville : les bouchons comme on les a laisses (un passage ouvert a son bouchon remorque).
+// Ville : les bouchons comme on les a laisses (un passage ouvert a son bouchon remorque), le
+// groupe et son carburant, les terrains en ruine, les residents (et les clients qu'ils attirent).
 cityGame?.restore();
+if (CITY) market.spawnMul = residentsSpawnMul();
 // Ce que les zombies avaient demoli reste en ruine jusqu'a reparation.
 for (const id of [...save.broken]) wreck(id, true);
 // La ferme fortifiee et l'etat de ses troncons (une liste d'une autre longueur : intacte).

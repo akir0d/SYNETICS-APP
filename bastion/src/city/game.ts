@@ -1,7 +1,8 @@
 // La ville en jeu (chapitre 2) : ce que main.ts confie a la ville. Les noeuds de recuperation
 // (epaves, reservoirs, poteaux, palettes, rayons, gravats), les trois bouchons a degager, les
 // fouilles d'immeubles, le poste de controle (recrues qui attendent), les secteurs de rues et leurs
-// rodeurs de jour, les bouches de la horde et leurs condamnations. main.ts donne ses services
+// rodeurs de jour, les bouches de la horde et leurs condamnations, le groupe electrogene, les
+// terrains en ruine du Refuge, les familles et les residents. main.ts donne ses services
 // par CityHost et appelle interact / update / placeLabels / persist ; les aides (ferrailleur,
 // demolisseur) et le porteur passent par work / porterDrop / reserveTake. Rien de la vallee ici.
 
@@ -18,12 +19,15 @@ import { CITY_CREW, CITY_PORTABLE, CITY_ROLE } from '../content/city';
 import { CAMP, FARM, L, STATION, insideCamp } from '../layout';
 import { Sectors, barricadeModels } from '../sectors';
 import type { Horde, SpawnPick, Zombie } from '../zombies';
+import { Generator } from '../power';
+import type { Section } from '../palisade';
+import { refugeLampHeads } from './camp';
 import { CITY_CREW_LOOK } from './crew';
 import { LOOT_REFILL, LootSite, type LootResult } from './loot';
 import { CP } from './plan';
-import { Checkpoint } from './refugees';
+import { Checkpoint, ResidentCrowd, familyLooks } from './refugees';
 import { Mouths } from './mouths';
-import { Jam, SALVAGE, SalvageSet, type JamWreck, type SalvageNode } from './salvage';
+import { Jam, RuinLot, SALVAGE, SalvageSet, type JamWreck, type SalvageNode } from './salvage';
 import type { CitySave, CityTool, JamDef, MouthGroup, P2, SalvageKind, SectorId, Zone } from './types';
 
 /** Les services de main.ts dont la ville a besoin (aucune importation de main.ts). */
@@ -80,6 +84,15 @@ export interface CityHost {
   renderObjective(): void;
   /** Alerte ⚠️ et fleche au bord de l'ecran (bouches actives). */
   warn(key: string, x: number, y: number, z: number): void;
+  // ---- le courant, les ruines du Refuge
+  /** Duree de la nuit en cours (s), pour la jauge du groupe. */
+  nightSecs(): number;
+  /** Niveau d'un batiment a niveaux. */
+  blv(id: string): number;
+  /** Un objet vole de `from` jusqu'a `to`, puis `done`. */
+  fly(t: ItemType, from: THREE.Vector3, to: THREE.Vector3, done: () => void): void;
+  /** L'etat des terrains en ruine a change (etats montres, zone du niveau du camp). */
+  refreshLots(): void;
 }
 
 /**
@@ -131,6 +144,22 @@ const RECRUITS = ['farmer', 'lumber', 'cashier', 'porter', 'scav', 'fisher'] as 
 const FOOD: ItemType[] = ['carrot', 'tomato', 'cans'];
 /** Rayon de la zone de fouille devant un immeuble. */
 const LOOT_R = 1.3;
+/** Coups de masse d'un joueur sur un terrain en ruine (s), avant la masse lestee ; Hugo deux fois moins vite. */
+const LOT_INTERVAL = 0.5;
+/** Portee d'une place de demolition. */
+const LOT_R = 1.1;
+/** Decharge de la cloture electrifiee : chance par coup, recul (vitesse : 8 x metres). */
+const ELEC_CHANCE = 0.35;
+const ELEC_KNOCK = 1.5 * 8;
+/** Residents montres au plus (la sauvegarde en garde 16) ; leurs points de flanerie dans le camp. */
+const RESIDENT_WALK: P2[] = [
+  { x: 1.8, z: -5.0 }, { x: -1.8, z: -3.6 }, { x: 0.0, z: -2.0 }, { x: 1.8, z: 1.0 }, { x: -1.8, z: 1.6 },
+  { x: 1.6, z: 4.0 }, { x: -1.6, z: 7.4 }, { x: 1.8, z: 7.0 }, { x: -6.0, z: 2.0 },
+];
+/** Etat montre d'un terrain (0 intact .. 3 dalle propre), comme main.ts (applyRefugeRuins). */
+function lotStage(left: number, hits: number): number {
+  return left >= hits ? 0 : left <= 0 ? 3 : Math.min(2, Math.floor(4 * (1 - left / hits)));
+}
 
 /** Tache d'un aide sur un noeud de recuperation (preparee une fois). */
 class NodeWork implements HelperWork {
@@ -173,6 +202,34 @@ class CarWork implements HelperWork {
   }
 }
 
+/** Tache de Hugo sur un terrain en ruine (une par place de demolition). */
+class LotWork implements HelperWork {
+  readonly x: number;
+  readonly z: number;
+  readonly interval = LOT_INTERVAL * 2;
+  constructor(readonly lot: RuinLot, readonly stand: P2, private readonly g: CityGame) {
+    const f = lotFace(lot, stand);
+    this.x = f.x;
+    this.z = f.z;
+  }
+  ok(): boolean {
+    return this.lot.active && !this.lot.cleared;
+  }
+  act(h: Helper): void {
+    this.g.hitLot(this.lot, this.stand, h);
+  }
+}
+
+/** Le point des ruines qu'on frappe depuis une place : le bord du terrain le plus proche. */
+function lotFace(lot: RuinLot, p: P2): P2 {
+  const b = lot.def.rect;
+  const x = Math.max(b.x0, Math.min(b.x1, p.x));
+  const z = Math.max(b.z0, Math.min(b.z1, p.z));
+  // Place dans le terrain (le passage de la porte ouest) : on frappe le tas au nord.
+  if (Math.abs(x - p.x) < 0.01 && Math.abs(z - p.z) < 0.01) return { x: p.x, z: p.z - 1.5 };
+  return { x, z };
+}
+
 export class CityGame {
   readonly salvage: SalvageSet;
   readonly jams: Jam[];
@@ -199,6 +256,19 @@ export class CityGame {
   private readonly spawnedAt = new Map<string, number>();
   private clock = 0;
   private readonly target: P2 = { x: 0, z: 0 };
+  /** Le groupe electrogene, son reservoir et ses lumieres. */
+  readonly gen: Generator;
+  /** Bidons en vol vers le reservoir. */
+  private tankPending = 0;
+  private dropClock = 0;
+  /** Secondes depuis le dernier bidon d'eau pompe (le groupe aide la pompe le jour). */
+  private pumpT = 99;
+  /** Les terrains en ruine de part et d'autre du Refuge. */
+  readonly lots: RuinLot[];
+  private readonly lotWork = new Map<RuinLot, LotWork[]>();
+  /** Les residents qui flanent dans le camp (familles accueillies). */
+  readonly crowd: ResidentCrowd;
+  private familyShown = false;
 
   constructor(private readonly h: CityHost) {
     this.salvage = new SalvageSet(h.scene, CP.salvage, h.solids);
@@ -222,6 +292,14 @@ export class CityGame {
     }
     h.horde.onKill = (z) => this.onKill(z);
     h.horde.spawnPick = (p) => this.spawnPick(p);
+    // Le courant : flaques de lumiere, tetes des mats, reservoir de bidons ; les zombies ralentissent
+    // dans les flaques allumees.
+    this.gen = new Generator(h.scene, { at: CP.generator, tank: CP.tank, pools: [...CP.lights], masts: CP.masts, lampHeads: refugeLampHeads() });
+    h.horde.slow = (x, z) => this.gen.slow(x, z);
+    // Les terrains : leurs etats et collisions sont tenus par main.ts (applyRefugeRuins), d'apres save.city.lots.
+    this.lots = CP.lots.map((d) => new RuinLot(h.scene, d, [], [], []));
+    for (const l of this.lots) this.lotWork.set(l, l.def.spots.map((sp) => new LotWork(l, sp, this)));
+    this.crowd = new ResidentCrowd(h.scene);
   }
 
   private get city(): CitySave {
@@ -244,10 +322,22 @@ export class CityGame {
   restore(): void {
     for (const j of this.jams) j.restore(this.h.isBuilt(j.def.opens) ? [] : this.city.jams[j.def.id]);
     this.syncNodes();
+    // Le groupe : ce qui tient dans le moteur, le reste en bidons sur la pile du reservoir.
+    this.syncPower();
+    const total = Math.max(0, Number.isFinite(this.city.power.fuel) ? this.city.power.fuel : 0);
+    const g = this.gen;
+    g.fuel = Math.min(total, g.cap);
+    for (let left = Math.floor(total - g.fuel + 1e-6); left > 0 && g.tank.count < g.tank.cap; left--) g.tank.add('fuel');
+    for (const l of this.lots) l.restore(this.city.lots[l.def.id]);
+    this.syncLots();
+    this.crowd.setCount(this.city.pop.residents);
   }
 
   persist(): void {
     for (const j of this.jams) this.city.jams[j.def.id] = j.state();
+    // Carburant : moteur + pile + bidons en vol (ils arriveront).
+    this.city.power.fuel = Math.round((this.gen.fuel + this.gen.tank.count + this.tankPending) * 100) / 100;
+    for (const l of this.lots) if (l.hitsLeft < l.def.hits) this.city.lots[l.def.id] = l.hitsLeft;
   }
 
   /** Au retour d'une absence : tout a repousse. */
@@ -294,8 +384,30 @@ export class CityGame {
     const p = h.player.position;
     this.actClock -= dt;
     this.fullClock -= dt;
+    this.dropClock -= dt;
+    this.feedTank(settled);
     this.interactLoot(dt, settled);
     if (h.aiming()) return;
+    // Une place de demolition d'un terrain ouvert : la masse.
+    let lot: RuinLot | null = null;
+    let spot: P2 | null = null;
+    for (const l of this.lots) {
+      if (!l.active || l.cleared) continue;
+      for (const sp of l.def.spots) if (Math.hypot(sp.x - p.x, sp.z - p.z) <= LOT_R) { lot = l; spot = sp; break; }
+      if (lot) break;
+    }
+    if (lot && spot) {
+      const f = lotFace(lot, spot);
+      h.player.setTool('sledge');
+      h.player.faceTowards(f.x, f.z, dt);
+      if (this.actClock <= 0 && h.player.strike()) {
+        this.actClock = LOT_INTERVAL * (1 - 0.12 * h.axe());
+        const l = lot;
+        const sp = spot;
+        setTimeout(() => this.hitLot(l, sp, null), 140);
+      }
+      return;
+    }
     // Une voiture d'un bouchon a portee (on frappe a travers la porte fermee), sinon un noeud.
     let jam: Jam | null = null;
     let car: JamWreck | null = null;
@@ -346,6 +458,73 @@ export class CityGame {
           this.takeFrom(n);
         }
       }
+    }
+  }
+
+  /** Bidons poses par le joueur sur la pile du reservoir (groupe bati). */
+  private feedTank(settled: boolean): void {
+    const g = this.gen;
+    if (!g.built || !settled || this.dropClock > 0 || this.tankRoom() <= 0 || !this.h.near(g.tank.x, g.tank.z, 1.35)) return;
+    const item = this.h.player.stack.take((t) => t === 'fuel');
+    if (!item) return;
+    this.dropClock = 0.08;
+    this.putInTank(item.pos);
+  }
+
+  /** Places libres sur la pile du reservoir (bidons en vol compris). */
+  tankRoom(): number {
+    return this.gen.built ? this.gen.tank.cap - this.gen.tank.count - this.tankPending : 0;
+  }
+
+  /** Un bidon vole jusqu'a la pile du reservoir ; il compte quand il y est pose. */
+  putInTank(from: THREE.Vector3): void {
+    const g = this.gen;
+    const to = g.tank.slotWorld(g.tank.count + this.tankPending);
+    this.tankPending++;
+    this.h.fly('fuel', from, to, () => {
+      this.tankPending = Math.max(0, this.tankPending - 1);
+      g.tank.add('fuel');
+      this.h.save().stats.genFuel++;
+      sfx.sfxDrop(g.tank.count);
+    });
+  }
+
+  /**
+   * Un coup de masse sur un terrain en ruine (le joueur, ou Hugo s'il est donne) : 🪨, ➰ ou 🪚
+   * au sac (au depot s'il est plein ; dans les bras de Hugo), poussiere, et l'etat suivant des ruines.
+   */
+  hitLot(lot: RuinLot, spot: P2, helper: Helper | null): void {
+    const h = this.h;
+    if (!lot.active || lot.cleared) return;
+    const before = lotStage(lot.hitsLeft, lot.def.hits);
+    lot.nearestSpot(spot.x, spot.z);
+    const item = lot.hit(Math.random);
+    if (!item) return;
+    const c = this.city;
+    c.lots[lot.def.id] = lot.hitsLeft;
+    h.save().stats.demolish++;
+    const f = lotFace(lot, spot);
+    const at = this.v.set(f.x, 0.9, f.z);
+    const after = lotStage(lot.hitsLeft, lot.def.hits);
+    sfx.sfxClang();
+    h.particles.burst(at, SPARKS.rubble, after !== before ? 30 : 8, { speed: after !== before ? 5 : 3.5, up: 3, size: after !== before ? 0.3 : 0.12, life: after !== before ? 1 : 0.5 });
+    if (helper) helper.stack.add(item);
+    else {
+      h.buzz(12);
+      const from = new THREE.Vector3(f.x, 1.0, f.z);
+      if (h.freeSpace() > 0) h.giveToPlayer(item, from);
+      else h.putInReserve(item, from);
+    }
+    if (after !== before) {
+      // Un pan tombe : grosse poussiere, les ruines changent d'etat.
+      if (!helper || Math.hypot(h.player.position.x - f.x, h.player.position.z - f.z) < 14) h.shake(0.15);
+      h.refreshLots();
+    }
+    if (lot.cleared) {
+      sfx.sfxBuild();
+      h.toast(lot.def.id === 'east' ? '🏚️ Les ruines de l’est sont rasées : le Refuge peut s’agrandir (🏰)' : '🏚️ Les ruines de l’ouest sont rasées : le Refuge peut s’agrandir (🏰)');
+      h.renderObjective();
+      h.persist();
     }
   }
 
@@ -448,7 +627,8 @@ export class CityGame {
 
   // ---------------------------------------------------------------- chaque image
 
-  update(dt: number): void {
+  update(dt: number, time = this.clock): void {
+    const h = this.h;
     this.clock += dt;
     this.salvage.update(dt);
     for (const j of this.jams) j.update(dt);
@@ -459,7 +639,127 @@ export class CityGame {
       this.syncNodes();
       this.syncCheckpoint();
       this.syncStreets();
+      this.syncPower();
+      this.syncLots();
     }
+    // Le groupe : il boit la nuit (et le jour quand la pompe tourne), il tousse quand il n'a plus rien.
+    const night = !h.isDay();
+    this.pumpT += dt;
+    const { coughed } = this.gen.update(dt, night, !night && this.pumpT < 2.5, time);
+    if (coughed) h.toast('⛽ Le groupe tousse : plus de carburant !');
+    this.crowd.update(dt, RESIDENT_WALK, night);
+  }
+
+  // ---------------------------------------------------------------- le courant
+
+  /** Le groupe suit son chantier, son niveau, l'electrification et le niveau du camp. */
+  private syncPower(): void {
+    const h = this.h;
+    const g = this.gen;
+    g.built = h.isBuilt('power');
+    g.stage = Math.max(1, Math.min(5, Math.ceil(h.blv('power') / 2)));
+    g.elec = h.save().up.elec > 0;
+    g.campLv = h.save().campLv;
+  }
+
+  /** Lumieres du groupe (t : 0 jour .. 1 nuit noire). */
+  setNight(t: number): void {
+    this.gen.setNight(t);
+  }
+
+  /** La pompe du quai a pompe un bidon d'eau (le groupe tourne avec elle le jour). */
+  notePump(): void {
+    this.pumpT = 0;
+  }
+
+  /** Le jour, avec du courant, la motopompe du quai va une fois et demie plus vite. */
+  pumpBoost(): number {
+    return this.gen.on && this.h.isDay() ? 1.5 : 1;
+  }
+
+  /** Degats des miradors et des soldats sur un zombie (x 1,5 dans une flaque allumee). */
+  dmgMul(z: Zombie): number {
+    return this.gen.dmgMul(z.root.position.x, z.root.position.z);
+  }
+
+  /** La nuit avec du courant : l'equipe travaille dans le camp eclaire. */
+  litNight(): boolean {
+    return !this.h.isDay() && this.gen.on;
+  }
+
+  /** La jauge ⚡ : remplissage (0..1) et nuits que tient le carburant ; null sans groupe. */
+  gauge(): { fill: number; nights: number } | null {
+    const g = this.gen;
+    if (!g.built) return null;
+    return { fill: Math.min(1, (g.fuel + g.tank.count) / g.cap), nights: g.nightsLeft(this.h.nightSecs()) };
+  }
+
+  /**
+   * Cloture electrifiee : a chaque coup d'un zombie sur un troncon, 35 % de chances d'une decharge
+   * (recul de 1,5 m, degats 1 + menace / 4, etincelles). Il faut du courant.
+   */
+  zap(s: Section, z: Zombie): void {
+    const h = this.h;
+    const g = this.gen;
+    if (!g.elec || !g.on || Math.random() >= ELEC_CHANCE) return;
+    const q = z.root.position;
+    // Le point du troncon le plus proche : le zombie est repousse a l'oppose.
+    const sg = s.seg;
+    const dx = sg.x2 - sg.x1;
+    const dz = sg.z2 - sg.z1;
+    const len2 = dx * dx + dz * dz;
+    const k = len2 > 0 ? Math.max(0, Math.min(1, ((q.x - sg.x1) * dx + (q.z - sg.z1) * dz) / len2)) : 0;
+    const from = this.v.set(sg.x1 + dx * k, 1.1, sg.z1 + dz * k);
+    let nx = q.x - from.x;
+    let nz = q.z - from.z;
+    const n = Math.hypot(nx, nz);
+    if (n > 1e-3) { nx /= n; nz /= n; } else { nx = 0; nz = q.z < 0 ? -1 : 1; }
+    h.particles.burst(from, [0xcfeeff, 0xffffff, 0x7fc8ff], 14, { speed: 5, up: 3, size: 0.08, life: 0.35 });
+    sfx.sfxClang();
+    const hit = h.horde.damage(z, 1 + h.threat() / 4, from);
+    z.knock.x += nx * ELEC_KNOCK;
+    z.knock.z += nz * ELEC_KNOCK;
+    if (hit?.killed) {
+      h.particles.burst(hit.pos, hit.colors, 20, { speed: 5, up: 5, size: 0.2, life: 1 });
+      sfx.sfxSplat();
+      h.save().stats.kills++;
+    }
+  }
+
+  // ---------------------------------------------------------------- les terrains en ruine
+
+  /** Un terrain s'ouvre a la demolition avec son objectif. */
+  private syncLots(): void {
+    const obj = this.h.save().obj;
+    for (const l of this.lots) l.active = obj >= l.def.from;
+  }
+
+  /** La place de demolition la plus proche du joueur (cible de l'objectif) ; null si rase. */
+  lotTarget(id: 'east' | 'west'): P2 | null {
+    const l = this.lots.find((x) => x.def.id === id);
+    if (!l || l.cleared) return null;
+    const p = this.h.player.position;
+    return l.nearestSpot(p.x, p.z);
+  }
+
+  // ---------------------------------------------------------------- les familles
+
+  /** Une famille attend au poste de controle (3 ou 4 personnes, une bulle). */
+  showFamily(seed: number, html: string): void {
+    if (this.familyShown) return;
+    this.familyShown = true;
+    this.checkpoint.show('family', familyLooks(seed), html);
+  }
+
+  hideFamily(): void {
+    if (!this.familyShown) return;
+    this.familyShown = false;
+    this.checkpoint.hide('family');
+  }
+
+  /** Les residents du Refuge (6 montres au plus). */
+  setResidents(n: number): void {
+    this.crowd.setCount(n);
   }
 
   // ---------------------------------------------------------------- les rues
@@ -680,6 +980,21 @@ export class CityGame {
       const c = j?.next();
       if (c && h.reachable(c.stand.x, c.stand.z)) return this.carWork.get(c) ?? null;
     }
+    // Hugo vient abattre les ruines du Refuge des qu'un terrain est ouvert (pas la place du joueur).
+    if (helper.job === 'lumber') {
+      const pp = h.player.position;
+      let best: LotWork | null = null;
+      let bd = Infinity;
+      for (const l of this.lots) {
+        if (!l.active || l.cleared) continue;
+        for (const w of this.lotWork.get(l) ?? []) {
+          if (!h.reachable(w.stand.x, w.stand.z) || Math.hypot(w.stand.x - pp.x, w.stand.z - pp.z) < 1.2) continue;
+          const d = Math.hypot(w.stand.x - q.x, w.stand.z - q.z);
+          if (d < bd) { bd = d; best = w; }
+        }
+      }
+      if (best) return best;
+    }
     const kinds: SalvageKind[] = helper.job === 'scav' ? ['wreck', 'pole'] : h.isBuilt('quarry') ? ['rubble', 'pallet'] : ['pallet'];
     for (const kind of kinds) {
       let best: SalvageNode | null = null;
@@ -698,6 +1013,8 @@ export class CityGame {
   porterDrop(t: ItemType): { at: { x: number; z: number }; put: (t: ItemType, from: THREE.Vector3) => void } | null {
     const h = this.h;
     const m = h.machines;
+    // Le porteur fait le plein du groupe electrogene.
+    if (t === 'fuel' && this.tankRoom() > 0) return { at: CP.tank, put: (_x, from) => this.putInTank(from) };
     const conv = t === 'wire' ? m.saw : FOOD.includes(t) || t === 'water' ? m.cook : t === 'scrap' ? m.forge : t === 'stone' ? m.brick : null;
     if (conv && conv.built) {
       const pile = conv.pileFor(t);
@@ -763,6 +1080,9 @@ export class CityGame {
       jamHits: Object.fromEntries(this.jams.map((j) => [j.def.id, j.cars.map((c) => (c.state === 'stuck' ? c.hitsLeft : 0))])),
       floors: Object.fromEntries(this.sites.map((s) => [s.def.id, s.floorsLeft(this.city.lootAt[s.def.id] ?? [], now)])),
       refill: LOOT_REFILL,
+      gen: { built: this.gen.built, on: this.gen.on, fuel: this.gen.fuel, tank: this.gen.tank.count, cap: this.gen.cap, stage: this.gen.stage, elec: this.gen.elec },
+      lotHits: Object.fromEntries(this.lots.map((l) => [l.def.id, l.hitsLeft])),
+      family: this.familyShown,
     };
   }
 }

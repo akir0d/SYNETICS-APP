@@ -321,7 +321,7 @@ export class CityGame {
 
   // ---------------------------------------------------------------- chargement, sauvegarde
 
-  /** Reprend l'etat sauvegarde (bouchons) ; un passage deja ouvert a son bouchon remorque. */
+  /** Reprend l'etat sauvegarde (bouchons) ; un passage deja ouvert a son bouchon demonte. */
   restore(): void {
     for (const j of this.jams) j.restore(this.h.isBuilt(j.def.opens) ? [] : this.city.jams[j.def.id]);
     this.syncNodes();
@@ -419,7 +419,7 @@ export class CityGame {
   jamTarget(id: JamDef['id']): P2 | null {
     const j = this.jams.find((x) => x.def.id === id);
     if (!j) return null;
-    // La derniere voiture part en remorque : on garde sa place jusqu'a l'ouverture du passage.
+    // La derniere voiture s'affaisse : on garde sa place jusqu'a l'ouverture du passage.
     return j.next()?.stand ?? (this.h.isBuilt(j.def.opens) ? null : j.cars[j.cars.length - 1]!.stand);
   }
 

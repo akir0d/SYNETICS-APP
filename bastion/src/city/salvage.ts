@@ -464,23 +464,23 @@ function jamGeo(k: GeoKey): THREE.BufferGeometry {
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
-/** Une voiture d'un bouchon : on la frappe, elle se decroche, on la remorque a sa place. */
+/** Une voiture d'un bouchon : on la frappe jusqu'a la demonter, elle s'affaisse en ferraille et disparait. */
 export class JamWreck {
   /** Point d'ancrage (le test de frappe mesure la distance a ce point). */
   readonly x: number;
   readonly z: number;
   readonly stand: P2;
-  /** Cercles de collision de la voiture (pousses dans world.solids) : ils suivent le remorquage jusqu'a la place `tow`. */
+  /** Cercles de collision de la voiture (pousses dans world.solids) : coupes une fois la voiture demontee. */
   readonly solids: Circle[];
   readonly model: CarModel;
   hitsLeft: number;
-  state: 'stuck' | 'towing' | 'gone' = 'stuck';
+  state: 'stuck' | 'crushing' | 'gone' = 'stuck';
   /** Position et cap dessines. */
   px: number;
   pz: number;
   pry: number;
   shake = 0;
-  /** Avancement du remorquage (0..1). */
+  /** Avancement de l'affaissement (0..1). */
   private t = 0;
   dirty = true;
 
@@ -505,38 +505,40 @@ export class JamWreck {
     this.shake = 1;
     this.dirty = true;
     if (this.hitsLeft > 0) return false;
-    this.state = 'towing';
+    this.state = 'crushing';
     this.t = 0;
+    // La voie se libere des le dernier coup.
+    for (const o of this.solids) o.off = true;
     return true;
   }
 
-  /** Place immediatement (chargement) : coincee avec `left` coups, ou deja remorquee. */
+  /** Place immediatement (chargement) : coincee avec `left` coups, ou deja demontee. */
   place(left: number): void {
     this.shake = 0;
     if (left > 0) {
       this.state = 'stuck';
       this.hitsLeft = Math.min(this.hits, left);
       this.t = 0;
+      for (const o of this.solids) o.off = false;
       this.setPose(this.car.x, this.car.z, this.car.ry);
     } else {
       this.state = 'gone';
       this.hitsLeft = 0;
       this.t = 1;
-      this.setPose(this.car.tow.x, this.car.tow.z, this.car.tow.ry);
+      for (const o of this.solids) o.off = true;
+      this.dirty = true;
     }
   }
 
-  /** Remorquage (2 s) et secousse ; vrai si la pose a change. */
+  /** Affaissement (0,7 s) et secousse. */
   step(dt: number): void {
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 6);
       this.dirty = true;
     }
-    if (this.state !== 'towing') return;
-    this.t = Math.min(1, this.t + dt / 2);
-    const e = smooth(this.t);
-    const c = this.car;
-    this.setPose(c.x + (c.tow.x - c.x) * e, c.z + (c.tow.z - c.z) * e, c.ry + (c.tow.ry - c.ry) * e);
+    if (this.state !== 'crushing') return;
+    this.t = Math.min(1, this.t + dt / 0.7);
+    this.dirty = true;
     if (this.t >= 1) this.state = 'gone';
   }
 
@@ -550,11 +552,13 @@ export class JamWreck {
 
   write(): void {
     const jig = Math.sin(this.shake * 40) * this.shake * 0.08;
-    // Pendant le remorquage, la voiture se souleve un peu de l'avant (tiree par le cable).
-    const lift = this.state === 'towing' ? Math.sin(this.t * Math.PI) * 0.06 : 0;
+    // Demontee : la carcasse s'ecrase sur place (toit qui descend, flancs qui s'evasent), puis disparait.
+    const e = this.state === 'crushing' ? smooth(this.t) : 0;
+    const gone = this.state === 'gone';
     _p.set(this.px + jig, 0, this.pz);
-    _q.setFromEuler(_e.set(0, this.pry, lift));
-    _s.set(1, 1, 1);
+    _q.setFromEuler(_e.set(0, this.pry, this.state === 'crushing' ? Math.sin(this.t * Math.PI) * 0.05 : 0));
+    if (gone) _s.set(0, 0, 0);
+    else _s.set(1 - 0.15 * e, 1 - 0.9 * e, 1 + 0.12 * e);
     _m4.compose(_p, _q, _s);
     this.mesh.setMatrixAt(this.index, _m4);
     if (this.marks) this.marks.setMatrixAt(this.markIndex, _m4);
@@ -619,7 +623,7 @@ export class Jam {
     }
   }
 
-  /** Degage : plus aucune voiture coincee (la derniere peut finir son remorquage). */
+  /** Degage : plus aucune voiture coincee (la derniere peut finir de s'affaisser). */
   get cleared(): boolean {
     return this.cars.every((c) => c.state !== 'stuck');
   }
@@ -641,7 +645,7 @@ export class Jam {
     return best;
   }
 
-  /** Coups restants par voiture (save.city.jams[id]) ; absent : intact ; [] : tout remorque, sans animation. */
+  /** Coups restants par voiture (save.city.jams[id]) ; absent : intact ; [] : tout demonte, sans animation. */
   restore(left: number[] | undefined): void {
     this.cars.forEach((c, i) => {
       if (left === undefined) c.place(this.def.hits);
@@ -654,7 +658,7 @@ export class Jam {
     this.flush();
   }
 
-  /** Pour la sauvegarde : [] une fois degage, sinon les coups restants (0 : remorquee). */
+  /** Pour la sauvegarde : [] une fois degage, sinon les coups restants (0 : demontee). */
   state(): number[] {
     if (this.cleared) return [];
     return this.cars.map((c) => (c.state === 'stuck' ? c.hitsLeft : 0));

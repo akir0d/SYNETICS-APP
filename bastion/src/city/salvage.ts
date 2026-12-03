@@ -693,6 +693,9 @@ export class Jam {
  * nette), on passe de l'un a l'autre a 75, 50, 25 et 0 % des coups restants. Les objets d'etat et
  * leurs cercles viennent du decor du camp ; seuls les cercles de l'etat montre sont actifs.
  */
+/** Rayon des ronds de demolition (la portee du joueur est de 1,1 m). */
+const LOT_RING = 1.25;
+
 export class RuinLot {
   hitsLeft: number;
   /** Ouvert a la demolition (save.obj >= def.from). */
@@ -701,12 +704,31 @@ export class RuinLot {
   onDust: ((x: number, z: number, big: boolean) => void) | null = null;
   private shown = -1;
   private focus: P2;
+  /** Ronds blancs au sol sur les places de demolition (comme les zones de la vallee). */
+  private readonly rings: THREE.Mesh[] = [];
 
-  constructor(_scene: THREE.Scene, readonly def: LotDef, readonly stages: THREE.Object3D[], readonly stageSolids: Circle[][], solids: Circle[]) {
+  constructor(scene: THREE.Scene, readonly def: LotDef, readonly stages: THREE.Object3D[], readonly stageSolids: Circle[][], solids: Circle[]) {
     this.hitsLeft = def.hits;
     this.focus = def.spots[0] ?? { x: (def.rect.x0 + def.rect.x1) / 2, z: (def.rect.z0 + def.rect.z1) / 2 };
     for (const list of stageSolids) solids.push(...list);
+    const geo = new THREE.RingGeometry(LOT_RING - 0.22, LOT_RING, 48);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false });
+    for (const sp of def.spots) {
+      const r = new THREE.Mesh(geo, mat);
+      r.rotation.x = -Math.PI / 2;
+      r.position.set(sp.x, 0.04, sp.z);
+      r.visible = false;
+      r.name = `lot-ring-${def.id}`;
+      scene.add(r);
+      this.rings.push(r);
+    }
     this.show();
+  }
+
+  /** Les ronds se montrent tant que le terrain est ouvert et pas encore rase. */
+  syncRings(): void {
+    const on = this.active && !this.cleared;
+    for (const r of this.rings) if (r.visible !== on) r.visible = on;
   }
 
   get cleared(): boolean {
@@ -742,6 +764,7 @@ export class RuinLot {
     this.hitsLeft -= 1;
     const after = this.stage;
     if (after !== before) this.show();
+    if (this.cleared) this.syncRings();
     this.onDust?.(this.focus.x, this.focus.z, after !== before);
     return pick(this.def.yields, r) ?? null;
   }

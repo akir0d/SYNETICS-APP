@@ -722,13 +722,10 @@ export function lotStages(side: 'east' | 'west', r: () => number): { stages: THR
     if (k) { cot.rotation.z = Math.PI; cot.position.y = 0.39; } else { cot.rotation.z = 0.15; cot.position.y = 0.12; }
     st[k]!.add(at(grp(cot), s * 14.4, 0, side === 'east' ? 6.9 : 8.9, Math.PI / 2 + 0.2));
   }
-  // Etat 3 : la dalle balayee et trois restes (sans collision).
+  // Etat 3 : la dalle balayee, nette (le terrain est pret pour l'agrandissement du Refuge).
   const slab = new THREE.Group();
   slab.add(bx(rect.x1 - rect.x0 - 0.4, 0.012, rect.z1 - rect.z0 - 0.4, CONCRETE, (rect.x0 + rect.x1) / 2, 0.024, (rect.z0 + rect.z1) / 2));
   for (const z of [-6.5, 0.5, 7.0]) slab.add(bx(0.06, 0.006, 3.2, mixHex(CONCRETE, 0x000000, 0.2), sx, 0.033, z));
-  slab.add(at(flatPallet(1.2, 0.8, WOOD_DARK), sx + s * 0.8, 0, side === 'east' ? -3.0 : -6.0, 0.4));
-  const tyre = cy(0.34, 0.34, 0.2, TYRE, 10, sx - s * 0.4, 0.1, side === 'east' ? 5.0 : 6.4);
-  slab.add(tyre, at(lump(0.6, 0.18, 0.5, 0x9a917a, 4), sx, 0, side === 'east' ? 1.6 : -8.4));
   st[3]!.add(slab);
 
   // Garde-fou : tout cercle reste dans le rectangle du terrain ; a l'ouest, hors du passage.

@@ -777,7 +777,10 @@ export class CityGame {
   /** Un terrain s'ouvre a la demolition avec son objectif. */
   private syncLots(): void {
     const obj = this.h.save().obj;
-    for (const l of this.lots) l.active = obj >= l.def.from;
+    for (const l of this.lots) {
+      l.active = obj >= l.def.from;
+      l.syncRings();
+    }
   }
 
   /** La place de demolition la plus proche du joueur (cible de l'objectif) ; null si rase. */

@@ -379,7 +379,7 @@ export const CITY_PADS: CityPadDef[] = [
   { id: 'shelter', name: 'Retendre le dortoir', icon: '⛺', ...pd.shelter, site: L.shelter, cost: { coins: 940, mesh: 10, wire: 12 }, after: 18 },
   { id: 'farmer', name: 'Aïcha, jardinière', icon: '👩‍🌾', ...pd.farmer, cost: { coins: 750, soup: 6 }, after: 19 },
   { id: 'cashier', name: 'Odile, caissière', icon: '👩‍💼', ...pd.cashier, cost: { coins: 1400, soup: 10 }, after: 20, optional: true },
-  { id: 'lumber', name: 'Hugo, démolisseur', icon: '🧱', ...pd.lumber, cost: { coins: 1200, soup: 8 }, after: 21 },
+  { id: 'lumber', name: 'Hugo, démolisseur', icon: '👷', ...pd.lumber, cost: { coins: 1200, soup: 8 }, after: 21 },
   { id: 'porter', name: 'Karim, porteur', icon: '🧔', ...pd.porter, cost: { coins: 2600, soup: 12 }, after: 22, optional: true },
   { id: 'bed4', name: 'Remettre le bac à tomates en état', icon: '🍅', ...pd.bed4, site: L.beds[3]!, cost: { coins: 1700, plank: 10 }, after: 22, optional: true },
   { id: 'radio', name: 'Réparer le camion-radio', icon: '📡', ...pd.radio, site: L.radio, cost: { coins: 1150, wire: 15, scrap: 10 }, after: 25 },
@@ -739,7 +739,7 @@ export function cityObjectives(c: CityObjCtx): CityObjective[] {
     { icon: '⛺', text: 'Retends le dortoir : le poste de contrôle pourra accueillir', target: pad('shelter'), done: built('shelter') },
     { icon: '👩‍🌾', text: 'Accueille Aïcha au poste de contrôle', target: pad('farmer'), done: built('farmer') },
     { icon: '📦', text: 'Récupère sa récolte au dépôt', target: at(c.at.reserve), done: stat('chest'), crew: true },
-    { icon: '🧱', text: 'Accueille Hugo, le démolisseur', target: pad('lumber'), done: built('lumber') },
+    { icon: '👷', text: 'Accueille Hugo, le démolisseur', target: pad('lumber'), done: built('lumber') },
     // ---- acte 3 : la Rue Haute (22 a 31)
     {
       icon: '🧟', text: 'Nettoie la Rue Haute', target: () => streetTarget('rueHaute', t22),

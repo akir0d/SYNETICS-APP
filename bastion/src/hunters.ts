@@ -10,6 +10,7 @@ import { collide, slide, type Circle, type Segment } from './physics';
 import type { Zombie } from './zombies';
 import { CITY_HUNT_COST, CITY_HUNT_LV, CITY_MERC, CITY_SOLDIERS } from './content/city';
 import { LEVEL } from './level';
+import type { Cost } from './progress';
 
 const CITY = LEVEL === 'ville';
 
@@ -50,10 +51,12 @@ const VALLEY_MERC: HunterDef = {
 };
 
 /** Prix de chaque place (pieces) et niveau du camp qui l'ouvre (la 1re : l'armurerie, niv. 2). */
-/** Ville : les soldats du Refuge, soignes une fois (pieces ici ; les medicaments viendront avec I4). */
+/** Ville : les soldats du Refuge, soignes une fois (pieces et medicaments). */
 export const HUNTERS: HunterDef[] = CITY ? CITY_SOLDIERS : VALLEY_HUNTERS;
 export const MERC: HunterDef = CITY ? CITY_MERC : VALLEY_MERC;
 export const HUNTER_COST = CITY ? CITY_HUNT_COST.map((c) => c.coins) : [3000, 6500, 10000];
+/** Le prix complet de chaque place : vallee, les pieces seules ; ville, pieces et medicaments. */
+export const HUNTER_PRICE: Cost[] = CITY ? CITY_HUNT_COST.map((c) => ({ ...c })) : HUNTER_COST.map((coins) => ({ coins }));
 export const HUNTER_LV = CITY ? CITY_HUNT_LV : [2, 3, 4];
 /** Portee et cadence de tir. */
 export const HUNT_RANGE = 12;

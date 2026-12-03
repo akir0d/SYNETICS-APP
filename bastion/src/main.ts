@@ -17,7 +17,7 @@ import {
 } from './buildings';
 import { Flyers, Particles, Tracers } from './fx';
 import { Helper, type HelperCtx, type Job } from './helpers';
-import { HUNTERS, HUNTER_COST, HUNTER_LV, HUNT_RANGE, Hunter, MERC, type HuntZone, type HunterCtx } from './hunters';
+import { HUNTERS, HUNTER_COST, HUNTER_LV, HUNTER_PRICE, HUNT_RANGE, Hunter, MERC, type HuntZone, type HunterCtx } from './hunters';
 import { ITEMS, coinMesh, itemMesh, type ItemType } from './items';
 import { LOOK, box, damp, easeOutBack, glow, guardShaders, rbox } from './kit';
 import { CAMP, FARM, L, ROAD_Z, insideCamp, insideFarm, insideStation, placeText } from './layout';
@@ -53,12 +53,13 @@ import { cityBedDeco, cityBuildings, cityDepotChest, cityExt, cityLook, cityRese
 import { placeFoot, repairStand } from './city/geom';
 import { CP } from './city/plan';
 import { Pickup } from './city/pickup';
+import { Chopper } from './city/chopper';
 import { cityCaravanCart } from './city/refugees';
 import type { Box as CityBox, Disc, P2 } from './city/types';
 import {
   CITY_BLEVELS, CITY_CAMP_LEVELS, CITY_CORNER_COST, CITY_DONE, CITY_EXT, CITY_FARM_TOWER_COST, CITY_FARM_WALL, CITY_HOUSED, CITY_HOUSES,
   CITY_HOUSE_TONE, CITY_HUNT_TEXT, CITY_MATERIALS, CITY_MILESTONES, CITY_NAMES, CITY_PORTABLE, CITY_REPAIR, CITY_RES_ORDER, CITY_ROLE,
-  CITY_STRUCT_HP, CITY_TEXT, CITY_WALLS, cityLootPick, cityObjectives, cityProducts, type CityObjCtx, type CityObjective,
+  CITY_STRUCT_HP, CITY_TEXT, CITY_WALLS, cityLootPick, cityObjectives, cityProducts, heliOf, type CityObjCtx, type CityObjective,
 } from './content/city';
 import type { CityItem } from './city/types';
 import { cityNightCfg, createCityGame, type CityGame } from './city/game';
@@ -1778,7 +1779,16 @@ function updateHunters(dt: number): void {
 /** Recrute la place i (la suivante, si elle est ouverte) : paiement unique. */
 function hireHunter(i: number): boolean {
   if (i !== save.hunters.length || i >= huntSlots() || i >= HUNTERS.length) return false;
-  if (!payCoins(HUNTER_COST[i]!)) return false;
+  if (CITY) {
+    // Ville : les soins se paient en pieces et en medicaments (portes ou au depot).
+    const c = HUNTER_PRICE[i]!;
+    if (!canAfford(c)) {
+      sfx.sfxNope();
+      toast(save.coins < c.coins ? '💰 Pas assez de pièces' : `💊 Il faut ${c.meds ?? 0} médicaments (portés ou au dépôt)`);
+      return false;
+    }
+    spend(c);
+  } else if (!payCoins(HUNTER_COST[i]!)) return false;
   save.hunters.push('camp');
   const d = HUNTERS[i]!;
   const r = HUNT_REST[i]!;
@@ -1865,7 +1875,8 @@ function renderHunters(): void {
     ui.sheetBody.scrollTop = scroll;
   }
   ui.sheetBody.querySelectorAll<HTMLElement>('[data-hire]').forEach((b) => {
-    b.classList.toggle('poor', save.coins < (HUNTER_COST[Number(b.dataset.hire)] ?? 0));
+    const i = Number(b.dataset.hire);
+    b.classList.toggle('poor', CITY ? !canAfford(HUNTER_PRICE[i] ?? { coins: 0 }) : save.coins < (HUNTER_COST[i] ?? 0));
   });
   refreshBldButtons();
 }
@@ -1883,11 +1894,11 @@ function cityHuntersHtml(slots: number, on: boolean, dmg: number): string {
       h += card(d.icon, d.name, `De garde ${zoneOf(i) === 'farm' ? 'à l’hôpital' : 'au Refuge'} · dégâts ${dmg} · portée ${HUNT_RANGE} m`,
         zb('camp', T.zoneCamp, true) + zb('farm', T.zoneFarm, farmOk));
     } else if (i === save.hunters.length && i < slots) {
-      h += card(d.icon, d.name, `${T.hire} · dégâts ${dmg}`, `<button class="btn" data-hire="${i}"><span class="coin"></span>${fmt(HUNTER_COST[i]!)}</button>`);
+      h += card(d.icon, d.name, `${T.hire} · dégâts ${dmg}`, `<button class="btn" data-hire="${i}">${costIcons(HUNTER_PRICE[i]!)}</button>`);
     } else {
       const lvl = HUNTER_LV[i]!;
       h += card('🔒', d.name, i < slots ? 'Soigne d’abord le précédent' : T.lock(lvl),
-        `<button class="btn" disabled>${i < slots ? `<span class="coin"></span>${fmt(HUNTER_COST[i]!)}` : `Refuge niv. ${lvl}`}</button>`);
+        `<button class="btn" disabled>${i < slots ? costIcons(HUNTER_PRICE[i]!) : `Refuge niv. ${lvl}`}</button>`);
     }
   });
   if (!farmWall && save.hunters.length) h += `<p class="note">🏥 La cour de l’hôpital pourra être gardée une fois clôturée.</p>`;
@@ -3032,6 +3043,7 @@ function grantChest(): void {
   gainGems(3);
   grantCoins(chestReward(), above(), 14);
   toast(`🎁 Coffre : ${chestReward()} pièces et 3 💎`);
+  if (CITY) fauconFlyover();
   persist();
 }
 
@@ -4699,6 +4711,91 @@ const dropLabel = evLabel('drop');
 const caravanLabel = evLabel('caravan');
 const rescueLabel = evLabel('rescue');
 
+// ---- Ville : Faucon, l'helicoptere de l'helistation. Chaque matin (et des que la dalle est remise
+// en service), il passe au-dessus de la cour de l'hopital et largue une caisse sur la dalle. Sa
+// caisse est une deuxieme instance de largage, creee au demarrage : un ravitaillement au hasard et
+// celui de Faucon peuvent etre au sol en meme temps.
+const chopper = CITY ? new Chopper(scene) : null;
+const faucon = CITY ? new Airdrop(scene) : null;
+const fauconLabel = CITY ? evLabel('drop') : null;
+/** Faucon arrive du nord-est (hors champ) et repart vers le sud-ouest. */
+const HELI_FROM: P2 = { x: 62, z: -58 };
+const HELI_TO: P2 = { x: -86, z: 44 };
+/** Altitude de la caisse quand elle quitte l'helicoptere (il descend un peu au-dessus de la dalle). */
+const HELI_DROP_Y = 11;
+let fauconSmoke = 0;
+/** Ce que contient la caisse de Faucon (avant le bonus de l'helistation). */
+const FAUCON_LOAD: [ItemType, number][] = [['meds', 2], ['cans', 3], ['fuel', 4], ['mesh', 6]];
+
+/** Un largage de Faucon est du : dalle en service, de jour, pas encore recupere aujourd'hui. */
+function fauconDue(): boolean {
+  if (!chopper || !faucon || !save.city || !isBuilt('helipad')) return false;
+  if (save.cycle && save.phase !== 'day') return false;
+  return save.city.dropDay < save.day && !chopper.active && !faucon.active;
+}
+
+function fauconFly(): void {
+  if (!chopper || !faucon) return;
+  const f = faucon;
+  chopper.fly(HELI_FROM, CP.helipad, HELI_TO, () => {
+    f.drop(CP.helipad.x, CP.helipad.z);
+    // La caisse part de l'helicoptere, pas du haut du ciel (le largage tombe de 26 m a 4,5 m/s).
+    (f as unknown as { t: number }).t = (26 - HELI_DROP_Y) / 4.5;
+    f.root.position.y = HELI_DROP_Y;
+    toast('🚁 Faucon largue une caisse sur l’hélistation !');
+  });
+  sfx.sfxObjective();
+  toast('🚁 Faucon arrive au-dessus de l’hôpital');
+}
+
+/** Un passage pour rien (coffre des 4 h) : Faucon survole le Refuge, sans caisse. */
+function fauconFlyover(): void {
+  if (!chopper || chopper.active || (save.cycle && save.phase !== 'day')) return;
+  chopper.fly(HELI_FROM, { x: 0, z: 2 }, HELI_TO);
+}
+
+/** La caisse de Faucon ramassee : medicaments, conserves, bidons, grillage, pieces et un 💎. */
+function fauconPickup(): void {
+  if (!faucon || !save.city) return;
+  const at = new THREE.Vector3(faucon.x, 1.0, faucon.z);
+  const k = 1 + heliOf(blvOf('helipad'));
+  let i = 0;
+  for (const [t, n] of FAUCON_LOAD) {
+    for (let j = 0; j < Math.round(n * k); j++, i++) {
+      const from = at.clone().setY(1.0 + 0.1 * (i % 12));
+      if (freeSpace() > 0) giveToPlayer(t, from);
+      else putInReserve(t, from);
+    }
+  }
+  const coins = Math.round(0.3 * packCoins() * k);
+  if (coins > 0) grantCoins(coins, at, 10);
+  gainGems(1);
+  save.city.dropDay = save.day;
+  faucon.hide();
+  particles.burst(at, [0xffd84a, 0xffffff, 0x8be36b], 40, { speed: 5, up: 6, size: 0.15, life: 0.9 });
+  sfx.sfxBuild();
+  toast(`🚁 Caisse de Faucon : ${coins} pièces, ${i} objets, 1 💎`);
+  persist();
+}
+
+/** Chaque image (ville) : le vol, la chute, la fumee verte, la caisse ramassee. */
+function updateFaucon(dt: number, time: number, settled: boolean): void {
+  if (!chopper || !faucon) return;
+  chopper.update(dt, time);
+  if (fauconDue()) fauconFly();
+  if (faucon.update(dt, time)) {
+    shake = Math.max(shake, 0.15);
+    particles.burst(new THREE.Vector3(faucon.x, 0.5, faucon.z), [0xb9a58a, 0x9a8a72], 30, { speed: 5, up: 3, size: 0.3, life: 1 });
+  }
+  if (!faucon.active || !faucon.landed) return;
+  fauconSmoke -= dt;
+  if (fauconSmoke <= 0) {
+    fauconSmoke = 0.16;
+    particles.burst(new THREE.Vector3(faucon.x + 0.6, 1.1, faucon.z), [0x8be36b, 0x6fd36a, 0xc8f0b0], 2, { speed: 0.6, up: 4, size: 0.4, life: 2.2, gravity: -1 });
+  }
+  if (settled && near(faucon.x, faucon.z, 1.7)) fauconPickup();
+}
+
 /** Ce que la journee reserve, en fraction de sa duree (tire au lever du jour). */
 const plan = { drop: -1, caravan: -1, rescue: -1 };
 interface Offer { want: ItemType; need: number; got: number; pay: number; gems: number }
@@ -4897,6 +4994,9 @@ function placeEventLabels(): void {
   }
   if (best) { cacheLabel.textContent = '🔍 Fouiller'; placeLabel(cacheLabel, best.spot.x, 1.2, best.spot.z); } else cacheLabel.classList.add('off');
   if (airdrop.active) { dropLabel.textContent = airdrop.landed ? '🪂 Ravitaillement' : '🪂'; placeLabel(dropLabel, airdrop.x, airdrop.root.position.y + 2.2, airdrop.z); } else dropLabel.classList.add('off');
+  if (faucon && fauconLabel) {
+    if (faucon.active) { fauconLabel.textContent = faucon.landed ? '🚁 Caisse de Faucon' : '🚁'; placeLabel(fauconLabel, faucon.x, faucon.root.position.y + 2.2, faucon.z); } else fauconLabel.classList.add('off');
+  }
   if (caravan.active && offer) {
     const html = `🛒 ${ITEMS[offer.want].icon} ${offer.got}/${offer.need} → <span class="coin"></span>${offer.pay}`;
     if (caravanLabel.innerHTML !== html) caravanLabel.innerHTML = html;
@@ -5618,6 +5718,7 @@ function step(dt: number, time: number): void {
   nav.northOpen = isBuilt('gate');
   helperCtx.dockReady = isBuilt('dock');
   updateEvents(dt, time);
+  if (CITY) updateFaucon(dt, time, still >= SETTLE);
   // Abri demoli : les survivants n'ont plus de toit et restent pres du feu.
   // Ville : avec du courant, l'equipe continue dans le camp eclaire.
   helperCtx.night = CITY && cityGame ? (save.cycle && save.phase === 'night' && !cityGame.litNight()) || isBroken('shelter') : (save.cycle && save.phase === 'night') || isBroken('shelter');
@@ -5980,7 +6081,7 @@ requestAnimationFrame(frame);
   player, save: () => save, SIM, market, beds, pads, horde, trees, scraps, helpers, saw, cook, palisade,
   renderer, reserve, pumps, fields, mill,
   farm: () => farmWall, farmTowers,
-  hunters, merc: () => merc, hireHunter, setHuntZone, huntPost, huntDmg, renderHunters,
+  hunters, merc: () => merc, faucon: () => faucon, chopper: () => chopper, hireHunter, setHuntZone, huntPost, huntDmg, renderHunters,
   give: (n: number) => { save.coins += n; },
   build: (id: string) => { const p = pads.find((x) => x.def.id === id); if (p) { save.paid[id] = { ...p.def.cost }; build(p); } },
   setObj: (n: number) => { save.obj = n; renderObjective(); },

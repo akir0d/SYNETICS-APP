@@ -168,6 +168,8 @@ const BEANIE: Profile = [
 ];
 const CAP_DOME: Profile = [[0.312, 0.1], [0.302, 0.17], [0.262, 0.27], [0.17, 0.34], [0, 0.37]];
 const CAP_BRIM: Profile = [[0, -0.016], [0.22, -0.016], [0.236, 0], [0.22, 0.016], [0, 0.016]];
+/** Casque de soldat (ville) : calotte ronde qui descend sur les oreilles, petit rebord. */
+const HELMET: Profile = [[0.352, 0.03], [0.356, 0.06], [0.33, 0.08], [0.322, 0.16], [0.29, 0.27], [0.2, 0.36], [0.1, 0.4], [0, 0.41]];
 
 /** Sur la face avant du torse ovale (rayon r a cette hauteur) : position z et angle pour suivre la courbe. */
 export function onFront(x: number, r: number, depth = TORSO_Z): { z: number; ry: number } {
@@ -186,7 +188,7 @@ export interface HeadOpts {
   hair: number;
   /** 0 courts, 1 boucles, 2 chignon, 3 ras + barbe. */
   hairStyle: number;
-  /** Couvre-chef : 0 chapeau a bord, 1 bonnet, 2 casquette. */
+  /** Couvre-chef : 0 chapeau a bord, 1 bonnet, 2 casquette, 3 casque (soldats de la ville). */
   hat?: { tint: Tint; style: number };
 }
 
@@ -245,6 +247,9 @@ export function headParts(o: HeadOpts): THREE.Group {
     const t = o.hat.tint;
     if (o.hat.style === 0) {
       g.add(lathe(HAT_BRIM, t, 0, 0, -0.01, 16));
+    } else if (o.hat.style === 3) {
+      // Casque : calotte et petit rebord d'une seule piece.
+      g.add(lathe(HELMET, t, 0, 0, -0.02, 16));
     } else if (o.hat.style === 1) {
       g.add(lathe(BEANIE, t, 0, 0, -0.01, 16));
       g.add(tone(blob(0.075, t, 0, 0.42, -0.01), 1.18));

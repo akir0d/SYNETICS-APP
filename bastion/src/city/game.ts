@@ -256,6 +256,8 @@ export class CityGame {
   private readonly spawnedAt = new Map<string, number>();
   private clock = 0;
   private readonly target: P2 = { x: 0, z: 0 };
+  /** L'endroit ou le sac plein se vide (cible gardee tant qu'il reste a y poser). */
+  private unloading: P2 | null = null;
   /** Le groupe electrogene, son reservoir et ses lumieres. */
   readonly gen: Generator;
   /** Bidons en vol vers le reservoir. */
@@ -311,8 +313,9 @@ export class CityGame {
     return id === null || this.city.sectors[id]?.green === true;
   }
 
-  /** Noeud ouvert : sa zone est ouverte et sa rue tenue (ou hors des rues). */
+  /** Noeud ouvert : sa zone est ouverte et sa rue tenue (ou hors des rues) ; les gravats, avec le chantier de demolition. */
   nodeOpen(n: SalvageNode): boolean {
+    if (n.kind === 'rubble' && !this.h.isBuilt('quarry')) return false;
     return this.h.zoneOpen(n.def.zone) && this.sectorGreen(n.def.sector);
   }
 
@@ -349,8 +352,13 @@ export class CityGame {
 
   /** La place debout du noeud ouvert le plus proche de (x, z) avec au moins une unite. */
   nearestNode(kind: SalvageKind, x: number, z: number, notZone?: Zone): P2 | null {
-    // Sac plein : d'abord le vider au depot (le noeud ne donnerait rien).
-    if (this.h.freeSpace() <= 0) return this.h.reserve.zone;
+    // Sac plein : d'abord le vider (le noeud ne donnerait rien) ; on y reste tant qu'il y a a poser.
+    if (this.h.freeSpace() <= 0) return (this.unloading = this.unloadTarget());
+    if (this.unloading) {
+      const u = this.unloading;
+      if (this.h.near(u.x, u.z, 1.6) && this.unloadUseful(u)) return u;
+      this.unloading = null;
+    }
     let best: P2 | null = null;
     let bd = Infinity;
     for (const n of this.salvage.nodes) {
@@ -367,6 +375,32 @@ export class CityGame {
       }
     }
     return best;
+  }
+
+  /**
+   * Ou vider un sac plein : au depot ; depot plein, a l'atelier (fil de fer) ou a la fonderie
+   * (ferraille) qui en font quelque chose, sinon au comptoir (ce qui se vend).
+   */
+  /** Ce que le sac peut encore poser a cet endroit de dechargement. */
+  private unloadUseful(u: P2): boolean {
+    const h = this.h;
+    const m = h.machines;
+    const bag = h.player.stack;
+    if (u === h.reserve.zone) return bag.count > 0 && h.reserveRoom();
+    if (u === m.saw.input) return bag.has('wire') && h.pileRoom(m.saw, m.saw.input) > 0;
+    if (u === m.forge.input) return bag.has('scrap') && h.pileRoom(m.forge, m.forge.input) > 0;
+    return bag.slots.some((sl) => ITEMS[sl.type].price > 0 && h.sellable(sl.type) && h.shelfRoom(sl.type) > 0);
+  }
+
+  private unloadTarget(): P2 {
+    const h = this.h;
+    if (h.reserveRoom()) return h.reserve.zone;
+    const m = h.machines;
+    const bag = h.player.stack;
+    if (m.saw.built && bag.has('wire') && h.pileRoom(m.saw, m.saw.input) > 0) return m.saw.input;
+    if (m.forge.built && bag.has('scrap') && h.pileRoom(m.forge, m.forge.input) > 0) return m.forge.input;
+    for (const sl of bag.slots) if (ITEMS[sl.type].price > 0 && h.sellable(sl.type) && h.shelfRoom(sl.type) > 0) return L.shelf;
+    return h.reserve.zone;
   }
 
   /** La place de la premiere voiture encore coincee du bouchon, dans l'ordre de la liste. */

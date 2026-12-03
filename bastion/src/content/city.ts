@@ -19,8 +19,8 @@ export interface CityItemDef { name: string; icon: string; price: number; h: num
 
 /** Objets de la ville (bois, ble, pain et poisson gardent leur fiche de la vallee, jamais produits ici). */
 export const CITY_ITEMS: Record<CityItem, CityItemDef> = {
-  wire: { name: 'Fil de fer', icon: '➰', price: 0, h: 0.14 },
-  mesh: { name: 'Grillage', icon: '⛓️', price: 0, h: 0.2 },
+  wire: { name: 'Fil de fer', icon: '➰', price: 3, h: 0.14 },
+  mesh: { name: 'Grillage', icon: '⛓️', price: 8, h: 0.2 },
   cans: { name: 'Conserves', icon: '🥫', price: 6, h: 0.2 },
   water: { name: 'Eau potable', icon: '💧', price: 6, h: 0.3 },
   meds: { name: 'Médicaments', icon: '💊', price: 0, h: 0.16 },
@@ -36,7 +36,7 @@ export const CITY_ITEMS: Record<CityItem, CityItemDef> = {
 };
 
 /** Bacs du comptoir du troc. */
-export const CITY_BIN_TYPES: CityItem[] = ['carrot', 'tomato', 'cans', 'water', 'soup', 'plank', 'scrap', 'stone', 'metal', 'fuel'];
+export const CITY_BIN_TYPES: CityItem[] = ['carrot', 'tomato', 'cans', 'water', 'soup', 'wire', 'mesh', 'plank', 'scrap', 'stone', 'metal', 'fuel'];
 /** Ordre d'affichage du depot. */
 export const CITY_RES_ORDER: CityItem[] = ['wire', 'mesh', 'plank', 'scrap', 'stone', 'brick', 'metal', 'fuel', 'water', 'cans', 'carrot', 'tomato', 'soup', 'meds'];
 /** Materiaux (gardes pour les chantiers quand un chantier en a besoin). */
@@ -51,6 +51,8 @@ export const CITY_PORTABLE: CityItem[] = ['carrot', 'tomato', 'cans', 'water', '
 export function cityProducts(built: (id: string) => boolean, stat: (k: string) => number): CityItem[] {
   const list: CityItem[] = ['cans', 'carrot'];
   if (stat('scrap') > 0) list.push('scrap');
+  if (stat('wire') > 0) list.push('wire');
+  if (built('sawmill')) list.push('mesh');
   if (stat('planks') > 0) list.push('plank');
   if (built('dock')) list.push('water');
   if (built('bed3')) list.push('tomato');

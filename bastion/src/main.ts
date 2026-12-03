@@ -20,7 +20,7 @@ import { Helper, type HelperCtx, type Job } from './helpers';
 import { HUNTERS, HUNTER_COST, HUNTER_LV, HUNTER_PRICE, HUNT_RANGE, Hunter, MERC, type HuntZone, type HunterCtx } from './hunters';
 import { ITEMS, coinMesh, itemMesh, type ItemType } from './items';
 import { LOOK, box, damp, easeOutBack, glow, guardShaders, rbox } from './kit';
-import { CAMP, FARM, L, ROAD_Z, insideCamp, insideFarm, insideStation, placeText } from './layout';
+import { BLOCKS, CAMP, FARM, L, ROAD_Z, insideCamp, insideFarm, insideStation, placeText as placeWords } from './layout';
 import { regions, type NavState } from './nav';
 import { Palisade, TIERS, logsNeeded, stateOf, unitHp, type Section } from './palisade';
 import type { Segment } from './physics';
@@ -68,6 +68,52 @@ import { CITY_CREW_LOOK, cityCrewTool } from './city/crew';
 
 /** Ville (chapitre 2) : tout ce qui differe de la vallee passe par ce drapeau ou une table par carte. */
 const CITY = LEVEL === 'ville';
+
+/**
+ * Ville : un vieux telephone sans ➰ ni ⛓️ dans sa police d'emoji les verrait en carres vides. Test au
+ * demarrage (on dessine le caractere sur un petit canevas) ; s'il manque, 🔗 le remplace partout.
+ * Un canevas inutilisable (rien ne se dessine, meme « A ») ne prouve rien : on garde les emoji.
+ */
+function emojiFallback(): [RegExp, string][] {
+  const out: [RegExp, string][] = [];
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 24;
+    const g = c.getContext('2d', { willReadFrequently: true } as CanvasRenderingContext2DSettings) as CanvasRenderingContext2D | null;
+    if (!g) return out;
+    const shot = (ch: string): string => {
+      g.clearRect(0, 0, 24, 24);
+      g.fillStyle = '#000';
+      g.textBaseline = 'top';
+      g.font = '20px sans-serif';
+      g.fillText(ch, 2, 2);
+      const d = g.getImageData(0, 0, 24, 24).data;
+      let key = '';
+      let ink = 0;
+      for (let i = 3; i < d.length; i += 4) {
+        if (d[i]! > 0) ink++;
+        key += d[i]! > 96 ? '1' : '0';
+      }
+      return ink > 0 ? key : '';
+    };
+    if (!shot('A')) return out;
+    // Un caractere prive : la police n'a rien, c'est le dessin d'un glyphe manquant (carre ou vide).
+    const none = shot('\u{10FFFD}');
+    for (const [ch, re] of [['➰', /➰/g], ['⛓️', /⛓️?/g]] as [string, RegExp][]) {
+      const k = shot(ch);
+      if (!k || k === none) out.push([re, '🔗']);
+    }
+  } catch { /* pas de canevas : on garde les emoji */ }
+  return out;
+}
+const EMOJI_FIX: [RegExp, string][] = CITY ? emojiFallback() : [];
+function fixEmoji(s: string): string {
+  for (const [re, to] of EMOJI_FIX) s = s.replace(re, to);
+  return s;
+}
+if (CITY && EMOJI_FIX.length) for (const t of Object.keys(ITEMS) as ItemType[]) ITEMS[t].icon = fixEmoji(ITEMS[t].icon);
+/** Ville : les mots du Refuge (layout.ts) et les emoji de repli ; vallee : identite. */
+const placeText = (s: string): string => (CITY ? fixEmoji(placeWords(s)) : s);
 
 // ================================================================ rendu
 
@@ -516,7 +562,7 @@ function totalCost(c: Cost): number {
 
 function renderPad(p: Pad): void {
   const rem = remaining(p);
-  p.label.innerHTML = `<span class="pl-icon">${p.def.icon}</span><span class="pl-name">${placeText(p.def.name)}</span><span class="pl-cost">${costIcons(rem)}</span>`;
+  p.label.innerHTML = `<span class="pl-icon">${fixEmoji(p.def.icon)}</span><span class="pl-name">${placeText(p.def.name)}</span><span class="pl-cost">${costIcons(rem)}</span>`;
   const done = 1 - totalCost(rem) / Math.max(1, totalCost(p.def.cost));
   p.fill.scale.setScalar(Math.max(0.001, done));
 }
@@ -607,7 +653,10 @@ function applyBuild(id: string, instant: boolean): void {
     case 'helipad': if (B.helipad) restoreBuilding(id, B.helipad, instant); break;
     case 'pickup1': bus.setStage(1); break;
     case 'pickup2': bus.setStage(2); break;
-    case 'pickup3': bus.setStage(3); break;
+    case 'pickup3':
+      bus.setStage(3);
+      if (!instant && save.cycle && save.phase === 'night') toast('🌙 Ton pick-up partira au lever du jour');
+      break;
     case 'bus1': bus.setStage(1); break;
     case 'bus2': bus.setStage(2); break;
     case 'bus3': bus.setStage(3); if (!instant) startVictory(); break;
@@ -1091,6 +1140,11 @@ function applyMerge(instant: boolean): void {
   if (merged || save.campLv < 5 || !farmWall) return;
   merged = true;
   nav.merged = true;
+  // Ville (zone verte) : le passage entre le Refuge et l'hopital est clos au nord et au sud. Dehors,
+  // on le contourne comme un ilot (sans ce bloc, route() y mene et bute sur le mur de liaison). Le
+  // bloc s'arrete 1 m avant le mur sud : son coin de navigation sud-est (-17,4 ; 11,6) evite ainsi la
+  // pile de palettes au pied du mur (-17,6 ; 12,8), et le chemin longe le mur a 0,6 m.
+  if (CITY) BLOCKS.push({ x0: FARM.maxX, x1: CAMP.minX, z0: CAMP.minZ, z1: CAMP.maxZ - 1 });
   joinCampWalls();
   farmWall.joinCamp();
   // Une seule palissade : la ferme prend le materiau et la solidite du camp.
@@ -1277,7 +1331,7 @@ function dynRemaining(dp: DynPad): Cost {
 
 function renderDyn(dp: DynPad): void {
   const rem = dynRemaining(dp);
-  const html = `<span class="pl-icon">${dp.icon}</span><span class="pl-name">${sink(dp.title)}</span><span class="pl-cost">${costIcons(rem)}</span>`;
+  const html = `<span class="pl-icon">${fixEmoji(dp.icon)}</span><span class="pl-name">${sink(dp.title)}</span><span class="pl-cost">${costIcons(rem)}</span>`;
   if (dp.label.innerHTML !== html) dp.label.innerHTML = html;
   dp.fill.scale.setScalar(Math.max(0.001, 1 - totalCost(rem) / Math.max(1, totalCost(dp.cost))));
 }
@@ -2140,7 +2194,9 @@ function cityFetch(p: P2 | null): P2 | null {
   for (const [at, items] of CITY_INPUTS) {
     if (at.x !== p.x || at.z !== p.z) continue;
     if (items.some((t) => player.stack.has(t))) return p;
-    return items.some((t) => (reserve.counts.get(t) ?? 0) > 0) ? reserve.zone : p;
+    if (!items.some((t) => (reserve.counts.get(t) ?? 0) > 0)) return p;
+    // Sac plein (et rien pour la machine dedans) : le vider d'abord, la ou ca sert.
+    return freeSpace() <= 0 && cityGame ? cityGame.unloadAim() : reserve.zone;
   }
   return p;
 }
@@ -2248,7 +2304,7 @@ function renderObjective(): void {
   ui.objective.classList.toggle('off', !o);
   if (!o) return;
   const b = objectiveBlock();
-  ui.objIcon.textContent = b ? b.icon : o.icon;
+  ui.objIcon.textContent = fixEmoji(b ? b.icon : o.icon);
   objProg = !b && o.progress ? o.progress() : '';
   ui.objText.textContent = placeText(b ? b.text : o.text) + (objProg ? ` ${objProg}` : '');
   objBlocked = b ? b.text : '';
@@ -4424,6 +4480,7 @@ function interact(dt: number): void {
   }
 
   interactEvents(dt, settled);
+  if (CITY) updateHomeZone(dt, settled);
   // Reparations et niveau du camp : memes regles que les chantiers.
   syncDynPads();
   for (const dp of dynPads.values()) {
@@ -5245,6 +5302,167 @@ function showVictory(): void {
   for (let i = 0; i < 3; i++) setTimeout(() => particles.burst(player.position.clone().setY(3), [0xffd84a, 0xff8fb1, 0x8be36b, 0x6fd3ff], 60, { speed: 8, up: 9, size: 0.2, life: 1.6 }), i * 300);
 }
 
+// ---- Ville : la fin du chapitre 2. Le pick-up repare (troisieme chantier) part au matin suivant,
+// ou tout de suite s'il fait jour : la caravane repart, les clients s'en vont comme au soir, le pick-up
+// sort vers l'ouest par la voie express (z 18) et la camera le suit, puis la fenetre de fin. Ensuite
+// il est de retour a sa place et une zone permanente devant lui propose de rentrer a la vallee.
+
+/** Les chapitres termines : leur propre cle (le profil est reecrit a chaque sauvegarde). */
+const CHAPTERS_KEY = 'dernier-bastion.chapitres';
+const CITY_HOME_LINE = 'La route du retour vers la ville passera par le garage de la vallée, dans la prochaine version. Ta partie en ville reste sauvegardée.';
+/** Le depart : jusqu'a x -52 en 6 s, sur la voie (z 18). */
+const CITY_DRIVE = { toX: -52, secs: 6, z: 18 };
+/** > 0 : le pick-up roule (secondes ecoulees). */
+let cityWinT = 0;
+/** Attente avant le depart (le chantier vient de se terminer, ou le jeu vient de demarrer). */
+let cityWinWait = 0;
+
+function markChapter(id: string): void {
+  try {
+    const raw = localStorage.getItem(CHAPTERS_KEY);
+    const v: unknown = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    if (!list.includes(id)) list.push(id);
+    localStorage.setItem(CHAPTERS_KEY, JSON.stringify(list));
+  } catch { /* stockage indisponible : la partie, elle, garde save.won */ }
+}
+
+/** Une fenetre a plusieurs boutons (le premier en grand, les autres discrets). */
+function choiceModal(html: string, buttons: { label: string; act?: () => void }[]): void {
+  html = sink(html);
+  ui.modal.innerHTML = `<div class="modal-card">${html}${buttons.map((b, i) => `<button class="btn ${i === 0 ? 'big' : 'ghost'}" data-choice="${i}">${sink(b.label)}</button>`).join('')}</div>`;
+  ui.modal.classList.add('show');
+  buttons.forEach((b, i) => {
+    ui.modal.querySelector(`[data-choice="${i}"]`)?.addEventListener('click', () => {
+      ui.modal.classList.remove('show');
+      b.act?.();
+    }, { once: true });
+  });
+}
+
+function goValley(): void {
+  persist();
+  travelTo('vallee');
+}
+
+function startCityVictory(): void {
+  save.won = true;
+  save.wonDay = save.day;
+  markChapter('ch2');
+  // Comme au soir : la caravane repart, les clients quittent le comptoir (market ferme pendant le depart).
+  endDayEvents();
+  (bus as Pickup).drive(CITY_DRIVE.toX, CITY_DRIVE.secs);
+  for (const c of busSolids) c.off = true;
+  cityWinT = 0.001;
+  sfx.sfxVictory();
+  toast('🚙 Ton pick-up démarre !');
+  persist();
+}
+
+/** Le pick-up revient a sa place (apres le depart, ou au chargement). */
+function parkPickup(): void {
+  bus.driving = 0;
+  bus.root.position.set(L.bus.x, 0, L.bus.z);
+  for (const c of busSolids) c.off = false;
+}
+
+function showCityVictory(): void {
+  if (!save.seen.includes('ch2-fin')) save.seen.push('ch2-fin');
+  parkPickup();
+  const mins = Math.max(1, Math.round(save.playTime / 60));
+  const people = save.city?.pop.residents ?? 0;
+  choiceModal(`
+    <div class="modal-big">🚙</div>
+    <h2>Chapitre 2 terminé !</h2>
+    <p>Ton pick-up roule à nouveau, et le Refuge tient debout au milieu de la ville.</p>
+    <div class="stats">
+      <div><b>${save.stats.nights}</b><span>nuits tenues</span></div>
+      <div><b>${save.stats.kills}</b><span>zombies</span></div>
+      <div><b>${people}</b><span>résidents</span></div>
+      <div><b>${mins} min</b><span>de jeu</span></div>
+    </div>
+    <p class="muted">${CITY_HOME_LINE}</p>`, [{ label: '🏡 Retour à la vallée', act: goValley }, { label: 'Rester en ville' }]);
+  sfx.sfxVictory();
+  for (let i = 0; i < 3; i++) setTimeout(() => particles.burst(player.position.clone().setY(3), [0xffd84a, 0xff8fb1, 0x8be36b, 0x6fd3ff], 60, { speed: 8, up: 9, size: 0.2, life: 1.6 }), i * 300);
+  persist();
+}
+
+/** Ville, a chaque image : depart au matin, camera sur le pick-up, fenetre de fin. */
+function updateCityVictory(dt: number): void {
+  const day = !save.cycle || save.phase === 'day';
+  const modal = ui.modal.classList.contains('show');
+  if (cityWinT > 0) {
+    cityWinT += dt;
+    // Le pick-up rejoint la voie (z 18) en sortant de sa place, puis file vers l'ouest.
+    const p = bus.root.position;
+    p.z += (CITY_DRIVE.z - p.z) * Math.min(1, dt * 1.6);
+    // Vu de trois quarts, comme le jeu : la camera le suit (et le reprend le temps de la fenetre).
+    camFocus.x = p.x;
+    camFocus.z = p.z;
+    camFocus.t = 0.4;
+    if (cityWinT > CITY_DRIVE.secs + 0.9 && !modal) {
+      cityWinT = 0;
+      showCityVictory();
+    }
+    return;
+  }
+  if (save.won) {
+    // Fenetre jamais vue (jeu ferme pendant le depart) : on la montre au retour.
+    if (!save.seen.includes('ch2-fin') && !modal) showCityVictory();
+    return;
+  }
+  if (!isBuilt('pickup3') || !day || modal) {
+    cityWinWait = 0;
+    return;
+  }
+  cityWinWait += dt;
+  if (cityWinWait > 2) startCityVictory();
+}
+
+/** Ville, apres la victoire : la zone 🏡 devant le pick-up (rester 1 s dessus, puis confirmer). */
+const homeZone = CITY ? (() => {
+  const ring = new THREE.Mesh(PAD_RING, ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(L.busPad.x, 0.05, L.busPad.z);
+  const fill = new THREE.Mesh(PAD_FILL, fillMat);
+  fill.rotation.x = -Math.PI / 2;
+  fill.position.set(L.busPad.x, 0.045, L.busPad.z);
+  ring.visible = fill.visible = false;
+  scene.add(ring, fill);
+  const label = document.createElement('div');
+  label.className = 'pad-label off';
+  label.innerHTML = `<span class="pl-icon">🏡</span><span class="pl-name">Retour à la vallée</span>`;
+  labels.appendChild(label);
+  return { ring, fill, label, t: 0, armed: false, on: false };
+})() : null;
+
+function updateHomeZone(dt: number, settled: boolean): void {
+  const z = homeZone;
+  if (!z) return;
+  const on = save.won && cityWinT === 0 && save.seen.includes('ch2-fin');
+  if (on !== z.on) {
+    z.on = on;
+    z.ring.visible = z.fill.visible = on;
+    z.label.classList.toggle('off', !on);
+    // Pas de fenetre si on s'y tient deja en arrivant : il faut en sortir d'abord.
+    z.armed = false;
+    z.t = 0;
+  }
+  if (!on) return;
+  const here = near(L.busPad.x, L.busPad.z, 1.45);
+  if (!here) z.armed = true;
+  if (!here || !z.armed || !settled || ui.modal.classList.contains('show')) z.t = 0;
+  else z.t += dt;
+  z.fill.scale.setScalar(Math.max(0.001, Math.min(1, z.t)));
+  if (z.t >= 1) {
+    z.t = 0;
+    z.armed = false;
+    choiceModal(`<div class="modal-big">🏡</div><h2>Retour à la vallée</h2>
+      <p>Ton pick-up est prêt à repartir vers le camp de la vallée.</p>
+      <p class="muted">${CITY_HOME_LINE}</p>`, [{ label: '🏡 Retour à la vallée', act: goValley }, { label: 'Rester en ville' }]);
+  }
+}
+
 // ---- hors ligne : une simulation de la production, pas un forfait (voir offline.ts)
 
 /** Absence comptee au plus : 2 h, +1 h par niveau de contremaitre, +2 h avec l'entrepot, +1 h par relais radio, +15 min par niveau de reserve. */
@@ -5699,7 +5917,8 @@ function step(dt: number, time: number): void {
   // Ville : pas de convoi (le pick-up ne part qu'a la fin du chapitre).
   if (!CITY) updateConvoy();
 
-  const open = !save.cycle || save.phase === 'day';
+  // Ville : pendant le depart du pick-up, les clients s'en vont comme au soir.
+  const open = (!save.cycle || save.phase === 'day') && cityWinT === 0;
   const sales = market.update(dt, open, productsList(), (from, to, t) => {
     flyers.launch(itemMesh(t), from, () => to, () => undefined, 0.3, 0.8);
   });
@@ -5765,6 +5984,7 @@ function step(dt: number, time: number): void {
     victoryT += dt;
     if (victoryT > 3.2) { victoryT = 0; showVictory(); }
   }
+  if (CITY) updateCityVictory(dt);
 }
 
 const clock = new THREE.Clock();
@@ -5964,6 +6184,7 @@ function drawFrame(): void {
   placeHunters(dt);
   cityGame?.placeLabels(dt);
   for (const dp of dynPads.values()) placeLabel(dp.label, dp.x, 0.3, dp.z - 1.4);
+  if (homeZone?.on) placeLabel(homeZone.label, L.busPad.x, 0.3, L.busPad.z - 1.4);
   // Palissade : une seule etiquette, celle du troncon abime le plus proche.
   let wallLabel: Section | null = repairTarget;
   const wl = allWalls();
@@ -6093,6 +6314,8 @@ requestAnimationFrame(frame);
   bState, bLevelUp, depositInto, openBld, residents, bName, bBonus, upPadAt, upPads, testMode, toggleTestMode, applyLook, blvOf, wlvOf, renderBld, panel: () => panel, tapPanel: () => tapPanel,
   // Harnais de progression (ville) : objectifs, cible, objets donnes, ameliorations de materiaux.
   objectives: OBJECTIVES, objTarget: () => objectiveBlock()?.at ?? currentObjective()?.target() ?? null, objectiveBlock, dynPads, renderSheet, renderReserve,
+  /** Ville : la fin du chapitre (depart en cours, zone de retour affichee). */
+  cityWin: () => ({ t: cityWinT, home: !!homeZone?.on, homeT: homeZone?.t ?? 0 }),
   /** Donne n objets : dans le sac tant qu'il y a de la place, puis au depot. */
   giveItem: (t: ItemType, n: number) => {
     for (let i = 0; i < n; i++) {

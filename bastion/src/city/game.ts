@@ -350,6 +350,15 @@ export class CityGame {
 
   // ---------------------------------------------------------------- cibles des objectifs
 
+  /**
+   * Sac plein, quand la cible voudrait qu'on prenne quelque chose au depot : d'abord le vider
+   * (meme regle que pour les noeuds ; on reste au dechargement tant qu'il y a a y poser).
+   */
+  unloadAim(): P2 {
+    if (this.h.freeSpace() <= 0) return (this.unloading = this.unloadTarget());
+    return this.unloading ?? this.h.reserve.zone;
+  }
+
   /** La place debout du noeud ouvert le plus proche de (x, z) avec au moins une unite. */
   nearestNode(kind: SalvageKind, x: number, z: number, notZone?: Zone): P2 | null {
     // Sac plein : d'abord le vider (le noeud ne donnerait rien) ; on y reste tant qu'il y a a poser.
@@ -389,7 +398,9 @@ export class CityGame {
     if (u === h.reserve.zone) return bag.count > 0 && h.reserveRoom();
     if (u === m.saw.input) return bag.has('wire') && h.pileRoom(m.saw, m.saw.input) > 0;
     if (u === m.forge.input) return bag.has('scrap') && h.pileRoom(m.forge, m.forge.input) > 0;
-    return bag.slots.some((sl) => ITEMS[sl.type].price > 0 && h.sellable(sl.type) && h.shelfRoom(sl.type) > 0);
+    // Au comptoir : ce qui se vend, ou en dernier recours un materiau qui a un prix (on le vend en
+    // restant immobile, le comptoir le dit) ; sinon sac plein et depot plein ne menent nulle part.
+    return bag.slots.some((sl) => ITEMS[sl.type].price > 0 && h.shelfRoom(sl.type) > 0);
   }
 
   private unloadTarget(): P2 {
@@ -400,6 +411,7 @@ export class CityGame {
     if (m.saw.built && bag.has('wire') && h.pileRoom(m.saw, m.saw.input) > 0) return m.saw.input;
     if (m.forge.built && bag.has('scrap') && h.pileRoom(m.forge, m.forge.input) > 0) return m.forge.input;
     for (const sl of bag.slots) if (ITEMS[sl.type].price > 0 && h.sellable(sl.type) && h.shelfRoom(sl.type) > 0) return L.shelf;
+    for (const sl of bag.slots) if (ITEMS[sl.type].price > 0 && h.shelfRoom(sl.type) > 0) return L.shelf;
     return h.reserve.zone;
   }
 

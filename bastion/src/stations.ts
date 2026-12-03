@@ -532,7 +532,8 @@ export class Market {
               sales.push({ pay, at: h.root.position.clone().setY(1.6), vip: c.vip });
               c.happy = 1;
               this.leave(c);
-            } else if (c.wait > (c.got === 0 && this.bins.countOf(c.want) === 0 ? 8 : 25)) {
+            } else if (c.wait > (this.bins.countOf(c.want) === 0 ? (c.got === 0 ? 8 : CITY ? 3 : 25) : 25)) {
+              // Ville : le bac est vide et il a deja pris quelque chose, il paie presque tout de suite.
               // Lasse d'attendre : il paie ce qu'il a deja pris et s'en va.
               if (c.got > 0) sales.push({ pay: c.got * ITEMS[c.want].price * (c.vip ? 3 : 1), at: h.root.position.clone().setY(1.6), vip: c.vip });
               c.sad = true;

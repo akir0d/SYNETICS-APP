@@ -3,7 +3,7 @@
 // parfois une embuscade). Les etages reviennent 12 min plus tard. Le site ne garde aucun etat
 // persistant : les heures de retour vivent dans le tableau de l'appelant (save.city.lootAt[id]).
 // Visuel partage par tous les sites : un rideau de fer ondule (instancie, un appel de dessin),
-// un cercle vert peint au sol quand tout est fouille, des planches clouees quand c'est barricade.
+// un cercle peint au sol (clair a fouiller, vert quand tout est fouille), des planches clouees quand c'est barricade.
 
 import * as THREE from 'three';
 import { mergeColored } from '../bake';
@@ -24,6 +24,8 @@ const CAP = 16;
 /** Haut du rideau (comme les devantures de city/build.ts) et hauteur de la baie. */
 const TOP = 2.75;
 const DOOR_H = 2.6;
+/** Teinte du cercle au sol par etat : (cache), a fouiller (blanc casse), vide (vert). */
+const CIRCLE_TONE = [0, 0xf1ede2, 0x3fa05a];
 
 interface Shared {
   shutters: THREE.InstancedMesh;
@@ -72,9 +74,9 @@ function plankGeo(): THREE.BufferGeometry {
   return geoOf(g).geo;
 }
 
-/** Cercle peint au sol (vert : « deja fouille »), plat, 40 triangles. */
+/** Cercle peint au sol (blanc, teinte par instance : clair a fouiller, vert vide), plat, 40 triangles. */
 function circleGeo(): THREE.BufferGeometry {
-  const r = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.3, 20), mat(0x3fa05a));
+  const r = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.3, 20), mat(0xffffff));
   r.rotation.x = -Math.PI / 2;
   r.position.y = 0.04;
   return geoOf(group(r)).geo;
@@ -139,7 +141,8 @@ export class LootSite {
   /** Ouverture dessinee du rideau (0 ferme .. 1 leve). */
   private open = 0;
   private drawnOpen = -1;
-  private circleOn = false;
+  /** 0 cache (barricade), 1 a fouiller (clair), 2 vide (vert). */
+  private circleOn = 0;
   private plankOn = false;
 
   constructor(scene: THREE.Scene, def: LootDef) {
@@ -171,8 +174,11 @@ export class LootSite {
       this.iPlank = -1;
     }
     s.circles.setMatrixAt(this.iCircle, _m4.compose(_p.set(def.x, 0, def.z), _q.identity(), _s.set(0, 0, 0)));
+    s.circles.setColorAt(this.iCircle, _c.setHex(CIRCLE_TONE[1]));
     s.circles.instanceMatrix.needsUpdate = true;
+    if (s.circles.instanceColor) s.circles.instanceColor.needsUpdate = true;
     bound(s);
+    this.setCircle(1);
   }
 
   /** Etages encore a fouiller : floors moins les retours encore a venir (> now). */
@@ -206,7 +212,7 @@ export class LootSite {
     this.open += (want - this.open) * Math.min(1, dt * 8);
     if (Math.abs(want - this.open) < 0.002) this.open = want;
     this.drawShutter();
-    this.setCircle(left <= 0);
+    this.setCircle(this.barricaded ? 0 : left <= 0 ? 2 : 1);
     this.setPlanks(this.barricaded && this.def.door !== null);
     return out;
   }
@@ -273,13 +279,17 @@ export class LootSite {
     this.door(this.iShutter + 1, 0.07, 1 - 0.88 * this.open, 1, 0xffffff, TOP);
   }
 
-  private setCircle(on: boolean): void {
-    if (on === this.circleOn) return;
-    this.circleOn = on;
+  private setCircle(state: number): void {
+    if (state === this.circleOn) return;
     const s = this.sh;
-    s.circlesOn += on ? 1 : -1;
-    s.circles.setMatrixAt(this.iCircle, _m4.compose(_p.set(this.x, 0, this.z), _q.identity(), _s.setScalar(on ? 1 : 0)));
+    s.circlesOn += (state > 0 ? 1 : 0) - (this.circleOn > 0 ? 1 : 0);
+    this.circleOn = state;
+    s.circles.setMatrixAt(this.iCircle, _m4.compose(_p.set(this.x, 0, this.z), _q.identity(), _s.setScalar(state > 0 ? 1 : 0)));
     s.circles.instanceMatrix.needsUpdate = true;
+    if (state > 0) {
+      s.circles.setColorAt(this.iCircle, _c.setHex(CIRCLE_TONE[state]!));
+      if (s.circles.instanceColor) s.circles.instanceColor.needsUpdate = true;
+    }
     s.circles.visible = s.circlesOn > 0;
   }
 

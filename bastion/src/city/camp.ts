@@ -6,9 +6,11 @@
 // chantier et leur toile brise-vue sont au depot. Les seuls obstacles sont ceux du plan
 // (CP.anchors, CP.masts, le mess) ; tout le reste est bas et sans collision.
 //
-// Les terrains en ruine (est et ouest du Refuge, CP.lots) : quatre etats, des rangees de
-// tentes kaki debout mais dechirees jusqu'a la dalle balayee. Ils montrent le camp de
-// refugies avant le niveau 2 ; on les demolit a la masse pour agrandir le camp.
+// Les terrains en ruine (est et ouest du Refuge, CP.lots) : quatre etats, de petites
+// constructions en parpaings brulees (murs debout aux cretes dentelees, toit effondre, porte
+// calcinee) puis abattues, en tas de gravats, jusqu'a la dalle balayee. On les demolit a la masse
+// pour agrandir le camp ; chaque place de demolition (CP.lots[].spots) fait face a un poteau de
+// beton, puis a un tas.
 //
 // Tout est fusionne (mergeColored) ; seules les pieces de plus de 0,6 m portent une ombre.
 
@@ -81,7 +83,6 @@ export const REFUGE_DECOR_SOLIDS: Circle[] = decorSolids(refugeDecorPlan());
 const OLIVE = 0x5a6e3a;
 const OLIVE_DARK = 0x46562e;
 const KHAKI = 0x8a8a5a;
-const KHAKI_DARK = 0x77774c;
 const KHAKI_PALE = 0x9e9c6c;
 const CANVAS = 0xe8e2d4;
 const MAST_YELLOW = 0xf2c14e;
@@ -89,9 +90,6 @@ const STEEL = 0x7d8790;
 const STEEL_DARK = 0x4a5056;
 const TYRE = 0x262626;
 const SCREEN = 0x3f6a4a;
-const WIRE = 0x9aa1a6;
-const RUST = 0x8a4a30;
-const INSIDE = 0x2b2a24;
 const WOOD = 0xb08a5a;
 const WOOD_DARK = 0x8a6a42;
 const CONCRETE = 0xbdb6a8;
@@ -462,194 +460,116 @@ export function supplyTentRuin(): THREE.Object3D {
 
 // ---------------------------------------------------------------- terrains en ruine
 
-/** Toit arrondi d'une tente (demi-cylindre, axe z) : `t0..t1` de l'egout ouest (0) a l'egout est (1). */
-function roofPiece(R: number, len: number, t0: number, t1: number, color: number, y: number, z: number): THREE.Mesh {
-  const seg = Math.max(2, Math.round((t1 - t0) * 10));
-  const g = cached(`roof${R},${len},${t0},${t1}`, () => {
-    const c = new THREE.CylinderGeometry(R, R, len, seg, 1, true, -Math.PI / 2 + t0 * Math.PI, (t1 - t0) * Math.PI);
-    c.rotateX(-Math.PI / 2);
-    return c;
-  });
-  return mesh(g, mat(color), 0, y, z);
+// Les ruines en dur : parpaings gris chaud (tranches claires), briques, suie, fers a beton rouilles.
+const BLOCK = 0x9a9387;
+const BLOCK_PALE = 0xc9c1b2;
+const SOOT_WALL = 0x6f675d;
+const BRICK = 0xa8553b;
+const SLAB = 0xb5ad9e;
+const SCORCH = 0x2f2b28;
+const CHAR = 0x4a443e;
+const REBAR = 0x6e4632;
+const DUST = 0x8e877c;
+
+/** Arrondi a 5 cm (les boites partagent leur geometrie). */
+const q5 = (v: number) => Math.max(0.05, Math.round(v * 20) / 20);
+
+/**
+ * Un mur de parpaings le long de x (z = `c`) ou de z (x = `c`), de `a0` a `a1` (a0 < a1), coupe en
+ * troncons de hauteurs `hs` (0 : abattu) : la crete dentelee se lit d'en haut. `holes[i]` = [y0, y1] :
+ * trou (fenetre, porte si y0 = 0) dans le troncon i. Les troncons voisins de meme hauteur sont fondus.
+ */
+function blockWall(axis: 'x' | 'z', a0: number, a1: number, c: number, hs: number[], t: number, color: number, holes: Record<number, [number, number]> = {}): THREE.Group {
+  const g = new THREE.Group();
+  const n = hs.length;
+  const w = (a1 - a0) / n;
+  const put = (from: number, to: number, y0: number, y1: number) => {
+    if (y1 - y0 < 0.05) return;
+    const len = (to - from) * w;
+    const mid = a0 + ((from + to) / 2) * w;
+    const h = q5(y1 - y0);
+    g.add(axis === 'x' ? bx(q5(len), h, t, color, mid, y0 + h / 2, c) : bx(t, h, q5(len), color, c, y0 + h / 2, mid));
+  };
+  for (let i = 0; i < n; ) {
+    const h = hs[i]!;
+    const hole = holes[i];
+    if (hole) {
+      put(i, i + 1, 0, Math.min(h, hole[0]));
+      if (h > hole[1]) put(i, i + 1, hole[1], h);
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    while (j < n && hs[j] === h && !holes[j]) j++;
+    if (h > 0) put(i, j, 0, h);
+    i = j;
+  }
+  return g;
 }
 
-/** Pignon arrondi (demi-disque) face a +z (ou -z si `back`). */
-function gable(R: number, color: number, y: number, z: number, back: boolean): THREE.Mesh {
-  const m = mesh(cached(`gable${R}`, () => new THREE.CircleGeometry(R, 9, 0, Math.PI)), mat(color), 0, y, z);
-  if (back) m.rotation.y = Math.PI;
+/** Un bloc de beton arrache (boite un peu de travers). */
+function chunk(w: number, h: number, d: number, color: number, x: number, y: number, z: number, r: () => number): THREE.Mesh {
+  const m = bx(q5(w), q5(h), q5(d), color, x, y, z);
+  m.rotation.set((r() - 0.5) * 0.7, r() * 3, (r() - 0.5) * 0.7);
   return m;
 }
 
-/** Arceau du toit (visible par les dechirures). */
-function rib(R: number, y: number, z: number): THREE.Mesh {
-  return mesh(cached(`rib${R}`, () => new THREE.TorusGeometry(R, 0.03, 3, 9, Math.PI)), mat(STEEL_DARK), 0, y, z);
-}
-
-/**
- * Une tente militaire a toit arrondi, debout mais dechiree (axe le long de z, 3 x 2,6 m,
- * 2,2 m de haut). `v` : 0 toit creve au sud, 1 pan est effondre, 2 lambeaux et porte arrachee.
- */
-function tornTent(v: number, r: () => number): THREE.Group {
-  const L2 = 1.5;
-  const R = 1.3;
-  const hw = 0.9;
-  const tone = [KHAKI, KHAKI_DARK, mixHex(KHAKI, KHAKI_PALE, 0.5)][v % 3]!;
-  const roof = mixHex(tone, 0x000000, 0.08);
-  const g = new THREE.Group();
-  // L'interieur sombre (ce qu'on voit par les trous).
-  g.add(bx(2.2, 1.5, 2.8, INSIDE, 0, 0.75, 0));
-  // Murs bas : le mur est a une dechirure.
-  g.add(bx(0.04, hw, 3.0, tone, -R, hw / 2, 0));
-  if (v === 1) g.add(bx(0.04, hw, 1.6, tone, R, hw / 2, -0.7), bx(0.04, hw * 0.5, 0.8, tone, R, hw * 0.75, 1.1));
-  else g.add(bx(0.04, hw, 1.1, tone, R, hw / 2, -0.95), bx(0.04, hw, 1.1, tone, R, hw / 2, 0.95));
-  // Le toit, en pans, avec des trous.
-  if (v === 0) {
-    g.add(roofPiece(R, 1.8, 0, 1, roof, hw, -0.6));
-    g.add(roofPiece(R, 1.2, 0, 0.42, roof, hw, 0.9), roofPiece(R, 1.2, 0.74, 1, roof, hw, 0.9));
-    g.add(rib(R, hw, 0.95));
-  } else if (v === 1) {
-    g.add(roofPiece(R, 3.0, 0, 0.55, roof, hw, 0));
-    g.add(roofPiece(R, 1.4, 0.55, 1, roof, hw, -0.8));
-    g.add(rib(R, hw, 0.4), rib(R, hw, 1.2));
-    // Le pan est effondre dans la tente.
-    const sag = bx(1.3, 0.03, 1.5, roof, 0.75, 1.15, 0.75);
-    sag.rotation.z = -0.55;
-    g.add(sag);
-  } else {
-    g.add(roofPiece(R, 3.0, 0, 0.3, roof, hw, 0), roofPiece(R, 3.0, 0.62, 1, roof, hw, 0));
-    g.add(roofPiece(R, 1.1, 0.3, 0.62, roof, hw, -0.95));
-    g.add(rib(R, hw, 0.2), rib(R, hw, 1.1));
-  }
-  // Pignons : le sud a sa porte (ouverte ou arrachee), le nord est entier.
-  g.add(gable(R, tone, hw, L2 + 0.01, false), gable(R, tone, hw, -L2 - 0.01, true));
-  g.add(bx(2.6, hw, 0.03, tone, 0, hw / 2, -L2));
-  g.add(bx(0.85, hw, 0.03, tone, -0.87, hw / 2, L2), bx(0.85, hw, 0.03, tone, 0.87, hw / 2, L2));
-  g.add(bx(0.9, 1.5, 0.02, INSIDE, 0, 0.75, L2 + 0.025));
-  if (v !== 2) {
-    const flap = bx(0.5, 1.4, 0.03, mixHex(tone, 0xffffff, 0.1), -0.62, 0.72, L2 + 0.18);
-    flap.rotation.y = 0.7;
-    g.add(flap);
-  } else {
-    const fallen = bx(0.9, 0.03, 1.2, tone, 0.1, 0.03, L2 + 0.7);
-    fallen.rotation.y = 0.25;
-    g.add(fallen);
-  }
-  // Lambeaux qui pendent des egouts.
-  for (let i = 0; i < 2; i++) {
-    const s = i ? 1 : -1;
-    const tat = bx(0.03, 0.5, 0.45, mixHex(tone, 0xffffff, 0.15), s * (R + 0.04), hw - 0.1, -0.6 + r() * 1.2);
-    tat.rotation.x = (r() - 0.5) * 0.5;
-    g.add(tat);
-  }
-  // Piquets et cordes du cote du camp.
-  for (const z of [-1.1, 1.1]) g.add(bar(-R, hw, z, -R - 0.55, 0.02, z, 0.015, 0x3a3a3a), bx(0.05, 0.14, 0.05, WOOD_DARK, -R - 0.55, 0.07, z));
-  return g;
-}
-
-/** Tente effondree sur son plancher : toile affaissee, un arceau encore a moitie debout (<= 1,3 m). */
-function downTent(v: number, r: () => number): THREE.Group {
-  const tone = [KHAKI, KHAKI_DARK, KHAKI_PALE][v % 3]!;
-  const g = grp(lump(1.45, 0.8, 1.6, tone, v + 1), lump(0.8, 0.5, 0.7, mixHex(tone, 0x000000, 0.12), v + 4, 0.5, 0.7));
-  const a = new THREE.Group();
-  a.add(rib(1.2, 0, 0));
-  a.rotation.x = -0.9 - r() * 0.3;
-  a.position.set(0, 0.05, -0.75);
-  g.add(a);
-  g.add(bar(-1.3, 0.02, -1.4, -1.35, 0.02, 1.4, 0.04, STEEL_DARK));
-  return g;
-}
-
-/** Conteneur de 10 pieds couche sur le flanc (axe z, 2,6 x 2,45 x 3 m), rouille, portes au sud. */
-function toppledContainer(r: () => number): THREE.Group {
-  const c = 0x6b7448;
-  const g = grp(
-    bx(2.58, 2.42, 3.0, c, 0, 1.21, 0),
-    bx(2.5, 0.05, 2.9, mixHex(c, 0x000000, 0.15), 0, 2.44, 0),
-    bx(0.03, 2.2, 1.1, mixHex(c, 0x000000, 0.25), 0, 1.21, 1.505),
-    bx(2.4, 0.08, 0.03, 0x3a3d40, 0, 0.8, 1.52),
-    bx(2.4, 0.08, 0.03, 0x3a3d40, 0, 1.6, 1.52),
-  );
-  // Ondulations sur le dessus (l'ancien flanc).
-  for (let i = 0; i < 6; i++) g.add(bx(2.5, 0.04, 0.12, mixHex(c, 0xffffff, 0.08), 0, 2.44, -1.25 + i * 0.5));
-  // Plaques de rouille, une porte arrachee posee contre.
-  for (let i = 0; i < 3; i++) g.add(bx(0.5 + r() * 0.5, 0.02, 0.4 + r() * 0.4, RUST, (r() - 0.5) * 1.6, 2.45, (r() - 0.5) * 2.2));
-  // Une porte arrachee, appuyee contre le bout du conteneur (reste dans son terrain).
-  const door = bx(1.2, 2.2, 0.05, mixHex(c, 0x000000, 0.1), 0.55, 1.08, 1.68);
-  door.rotation.x = -0.12;
-  g.add(door);
-  g.rotation.z = 0.03;
-  return g;
-}
-
-/** Panneau de grillage casse : poteaux, lisse, losanges en barres fines (pas de texture). */
-function brokenLink(len: number, h: number, r: () => number, torn: boolean): THREE.Group {
-  const g = new THREE.Group();
-  g.add(cy(0.04, 0.045, h + 0.1, STEEL, 5, -len / 2, (h + 0.1) / 2, 0), cy(0.04, 0.045, h + 0.1, STEEL, 5, len / 2, (h + 0.1) / 2, 0));
-  g.add(bx(len, 0.04, 0.04, STEEL, 0, h, 0));
-  const step = 0.42;
-  for (const dir of [1, -1]) {
-    // Droites x = c + y (dir 1) ou x = c - y (dir -1), coupees au cadre 0..len x 0..h.
-    for (let c = dir > 0 ? -h + step / 2 : step / 2; c < (dir > 0 ? len : len + h); c += step) {
-      const ya = dir > 0 ? Math.max(0, -c) : Math.max(0, c - len);
-      const yb = dir > 0 ? Math.min(h, len - c) : Math.min(h, c);
-      if (yb - ya < 0.1) continue;
-      if (torn && r() < 0.3) continue;
-      const xa = c + dir * ya;
-      const xb = c + dir * yb;
-      const cut = torn && r() < 0.35 ? 0.55 : 1;
-      g.add(bar(xa - len / 2, ya + 0.06, 0, xa + (xb - xa) * cut - len / 2, ya + (yb - ya) * cut + 0.06, 0, 0.018, WIRE));
-    }
-  }
-  return g;
-}
-
-/** Sacs epars au pied d'un muret tombe. */
-function bagSpill(n: number, len: number, r: () => number): THREE.Group {
-  const g = new THREE.Group();
+/** Des fers a beton qui depassent de (x, y, z), penches au hasard. */
+function rebars(g: THREE.Group, n: number, x: number, y: number, z: number, len: number, r: () => number): void {
   for (let i = 0; i < n; i++) {
-    const b = bagWall(0.6, 1, 0, r, 0);
-    b.position.set((r() - 0.5) * len, -0.02, (r() - 0.5) * 1.2);
-    b.rotation.set((r() - 0.5) * 0.5, r() * 3, (r() - 0.5) * 0.3);
-    g.add(b);
+    const ox = (r() - 0.5) * 0.3;
+    const oz = (r() - 0.5) * 0.3;
+    g.add(bar(x + ox, y - 0.05, z + oz, x + ox + (r() - 0.5) * 0.5, y + len * (0.6 + r() * 0.4), z + oz + (r() - 0.5) * 0.5, 0.05, REBAR));
   }
-  return g;
 }
 
-/** Tas de debris bas (toiles, perches, toles) : <= 0,8 m. */
-function heap(kind: 'canvas' | 'sheet' | 'bags', seed: number, r: () => number): THREE.Group {
-  const g = new THREE.Group();
-  if (kind === 'canvas') {
-    g.add(lump(1.1, 0.6, 0.95, KHAKI, seed), lump(0.6, 0.45, 0.5, KHAKI_DARK, seed + 2, -0.4, 0.4));
-    for (let i = 0; i < 4; i++) g.add(bar(-0.9 + r() * 0.4, 0.1 + i * 0.12, -0.6 + r() * 1.2, 0.9 - r() * 0.4, 0.12 + i * 0.1, -0.6 + r() * 1.2, 0.045, STEEL_DARK));
-  } else if (kind === 'sheet') {
-    g.add(lump(1.0, 0.35, 1.2, 0x8a8478, seed));
-    for (let i = 0; i < 5; i++) {
-      const s = bx(1.4, 0.03, 0.9, i % 2 ? 0x6b7448 : RUST, (r() - 0.5) * 0.5, 0.2 + i * 0.1, (r() - 0.5) * 0.8);
-      s.rotation.set((r() - 0.5) * 0.4, r() * 3, (r() - 0.5) * 0.3);
-      g.add(s);
-    }
-  } else {
-    g.add(lump(0.7, 0.3, 0.7, 0xb8ad94, seed), bagSpill(5, 0.9, r));
+/** Tas de gravats (<= 0,8 m) : poussiere de beton, blocs, briques, fers tordus, une plaque cassee. */
+function rubbleHeap(g: THREE.Group, x: number, z: number, sc: number, seed: number, r: () => number): void {
+  g.add(lump(0.95 * sc, 0.5 * sc, 0.85 * sc, DUST, seed, x, z));
+  const tones = [BLOCK, BLOCK_PALE, SOOT_WALL, BLOCK, BRICK, BRICK];
+  for (let i = 0; i < tones.length; i++) {
+    const a = (i / tones.length) * Math.PI * 2 + r() * 0.6;
+    const d = (0.25 + r() * 0.45) * sc;
+    const y = 0.5 * sc * Math.sqrt(Math.max(0, 1 - (d / (0.9 * sc)) ** 2));
+    const brick = tones[i] === BRICK;
+    g.add(chunk(brick ? 0.42 : 0.3 + r() * 0.3, brick ? 0.14 : 0.18 + r() * 0.14, brick ? 0.24 : 0.25 + r() * 0.25, tones[i]!, x + Math.cos(a) * d * 0.95, y, z + Math.sin(a) * d * 0.85, r));
   }
-  return g;
+  const slab = bx(q5(0.95 * sc), 0.1, q5(0.7 * sc), SLAB, x - 0.15 * sc, 0.3 * sc, z + 0.2 * sc);
+  slab.rotation.set(0.45, r() * 3, 0.25);
+  g.add(slab);
+  rebars(g, 2, x, 0.35 * sc, z, 0.55, r);
 }
 
-interface LotPiece { kind: 'tent' | 'container' | 'bags' | 'link' | 'crates'; z: number; v: number; ry?: number; len?: number }
+interface RuinUnit {
+  /** Etendue le long de la bande. */
+  z0: number;
+  z1: number;
+  /** Les places de demolition cote rue (z) : un poteau de beton debout en face, puis un tas. */
+  spots: number[];
+  /** Couleur de la facade sud (celle que voit la camera). */
+  facade: number;
+  /** Ouest, bloc nord : la place du passage de la porte frappe sa facade sud. */
+  passage?: boolean;
+}
 
 /**
- * Plan de chaque terrain (z le long de la bande ; x sur l'axe de la bande, a 16,5 du centre).
- * Ouest : le passage de la porte (|z| < 3,4) reste vide ; les murets et grillages longent le
- * cote de l'allee (x -18,2).
+ * Plan de chaque terrain : des petites constructions en parpaings (atelier, garages) brulees, le long
+ * de la bande (x 15,5 .. 18,4 depuis le centre). L'allee le long du mur du camp (x 13,4 .. 15,3)
+ * reste libre, comme les ruelles de 1,6 m entre les blocs (on passe de l'allee a la rue) ; a
+ * l'ouest, le passage de la porte (|z| < 3,4) aussi.
  */
-const LOT_PLAN: Record<'east' | 'west', LotPiece[]> = {
+const RUIN_U0 = 15.5;
+const RUIN_U1 = 18.4;
+const RUIN_WT = 0.24;
+const RUIN_PLAN: Record<'east' | 'west', RuinUnit[]> = {
   east: [
-    { kind: 'tent', z: -8.6, v: 0 }, { kind: 'tent', z: -5.2, v: 1 }, { kind: 'tent', z: -1.8, v: 2 },
-    { kind: 'crates', z: 0.4, v: 0 }, { kind: 'container', z: 3.4, v: 0 },
-    { kind: 'bags', z: 6.6, v: 0, len: 3.0 }, { kind: 'link', z: 9.0, v: 0, len: 2.8 },
+    { z0: -10.3, z1: -4.2, spots: [-7.0], facade: BLOCK },
+    { z0: -2.6, z1: 2.6, spots: [0], facade: BRICK },
+    { z0: 4.2, z1: 10.3, spots: [7.0], facade: BLOCK },
   ],
   west: [
-    { kind: 'tent', z: -8.7, v: 1 }, { kind: 'tent', z: -5.3, v: 2 }, { kind: 'bags', z: -7.0, v: 1, len: 4.6 },
-    { kind: 'tent', z: 5.3, v: 0 }, { kind: 'link', z: 5.3, v: 1, len: 2.8 }, { kind: 'container', z: 8.6, v: 0 },
+    { z0: -10.3, z1: -3.65, spots: [-7.0], facade: BLOCK, passage: true },
+    { z0: 3.65, z1: 10.3, spots: [7.0], facade: BRICK },
   ],
 };
 
@@ -658,70 +578,178 @@ export function lotStages(side: 'east' | 'west', r: () => number): { stages: THR
   const s = side === 'east' ? 1 : -1;
   const def = CP.lots.find((l) => l.id === side)!;
   const rect = def.rect;
-  // L'axe des tentes : une allee libre reste le long du mur du camp (x 13,4 .. 15,3).
   const sx = s * 16.5;
-  const edge = s * 18.2;
   const st: THREE.Group[] = [0, 1, 2, 3].map(() => new THREE.Group());
   const sol: Circle[][] = [[], [], [], []];
   const circ = (k: number, x: number, z: number, rad: number) => sol[k]!.push({ x, z, r: rad, off: k !== 0 });
+  const U0 = RUIN_U0;
+  const U1 = RUIN_U1;
+  const WT = RUIN_WT;
+  const uc = (U0 + U1) / 2;
+  const X = (u: number) => s * u;
+  const xa = Math.min(X(U0), X(U1));
+  const xb = Math.max(X(U0), X(U1));
+  // Mur le long de z (a la distance u du centre).
+  const wallZ = (g: THREE.Group, u: number, z0: number, z1: number, hs: number[], color: number, holes: Record<number, [number, number]> = {}) =>
+    g.add(blockWall('z', z0, z1, X(u), hs, WT, color, holes));
+  // Mur en travers (z fixe) : profil et trous donnes du cote du camp vers la rue.
+  const wallX = (g: THREE.Group, z: number, hs: number[], color: number, holes: Record<number, [number, number]> = {}) => {
+    if (s > 0) return g.add(blockWall('x', xa, xb, z, hs, WT, color, holes));
+    const n = hs.length;
+    const hr: Record<number, [number, number]> = {};
+    for (const [i, v] of Object.entries(holes)) hr[n - 1 - +i] = v;
+    return g.add(blockWall('x', xa, xb, z, [...hs].reverse(), WT, color, hr));
+  };
+  const jag = (n: number, lo: number, hi: number, cut = 0) => Array.from({ length: n }, () => {
+    const h = lo + r() * (hi - lo);
+    return h < cut ? 0 : Math.round(h * 20) / 20;
+  });
+  // Rangee de cercles sur l'emprise d'un bloc (le bloc entier est plein ; les bouts affleurent ses
+  // murs, pour laisser libres l'allee du camp et les ruelles entre les blocs).
+  const row = (k: number, z0: number, z1: number, rad: number) => {
+    const a = z0 + rad;
+    const b = z1 - rad;
+    const n = Math.max(1, Math.ceil((b - a) / 1.5));
+    for (let i = 0; i <= n; i++) circ(k, X(uc), a + ((b - a) * i) / n, rad);
+  };
 
-  for (const p of LOT_PLAN[side]) {
-    const jy = (r() - 0.5) * 0.08;
-    if (p.kind === 'tent') {
-      st[0]!.add(at(tornTent(p.v, r), sx, 0, p.z, jy + (s < 0 ? Math.PI : 0)));
-      for (const dz of [-0.75, 0.75]) circ(0, sx, p.z + dz, 1.1);
-      st[1]!.add(at(downTent(p.v, r), sx, 0, p.z, jy));
-      for (const dz of [-0.6, 0.6]) circ(1, sx, p.z + dz, 0.95);
-      st[2]!.add(at(heap('canvas', p.v + 7, r), sx, 0, p.z, r() * 3));
-      circ(2, sx, p.z, 0.9);
-    } else if (p.kind === 'container') {
-      const c = toppledContainer(r);
-      st[0]!.add(at(c, sx - s * 0.1, 0, p.z, jy));
-      st[1]!.add(at(c.clone(), sx - s * 0.1, 0, p.z, jy));
-      for (const k of [0, 1]) for (const dz of [-0.6, 0.6]) circ(k, sx - s * 0.1, p.z + dz, 1.05);
-      st[2]!.add(at(heap('sheet', 3, r), sx, 0, p.z, r() * 3));
-      circ(2, sx, p.z, 0.95);
-    } else if (p.kind === 'bags') {
-      const len = p.len ?? 3;
-      if (side === 'east') {
-        // Muret en travers de la bande, a moitie tombe.
-        st[0]!.add(at(bagWall(len, 3, 0, r, 0.35), sx + 0.3, 0, p.z, 0), at(bagSpill(4, len, r), sx + 0.3, 0, p.z + 0.7, 0));
-        for (const dx of [-0.9, 0, 0.9]) circ(0, sx + 0.3 + dx, p.z, 0.45);
-      } else {
-        // Muret le long de l'allee, du cote de l'ouest.
-        st[0]!.add(at(bagWall(len, 2, 0, r, 0.3), edge, 0, p.z, Math.PI / 2));
-        for (const dz of [-1.6, -0.55, 0.55, 1.6]) circ(0, edge, p.z + dz, 0.3);
-      }
-      st[1]!.add(at(bagSpill(7, len, r), side === 'east' ? sx + 0.3 : edge - s * 0.8, 0, p.z, side === 'east' ? 0 : Math.PI / 2));
-      st[2]!.add(at(heap('bags', 5, r), side === 'east' ? sx + 0.4 : sx - s * 0.6, 0, p.z, 0));
-    } else if (p.kind === 'link') {
-      const len = p.len ?? 2.8;
-      // Un panneau encore debout (toile verte en lambeaux), un penche, un a terre.
-      const standing = brokenLink(len * 0.5, 1.8, r, true);
-      standing.add(bx(len * 0.3, 0.7, 0.02, SCREEN, -len * 0.08, 0.75, 0.03));
-      const leaning = brokenLink(len * 0.5, 1.8, r, true);
-      leaning.rotation.x = 0.35;
-      const lx = side === 'east' ? s * 17.9 : edge;
-      st[0]!.add(at(grp(at(standing, -len * 0.25, 0, 0), at(grp(leaning), len * 0.25, 0, 0)), lx, 0, p.z, Math.PI / 2));
-      const flat = brokenLink(len * 0.55, 1.8, r, true);
-      flat.rotation.x = -Math.PI / 2;
-      st[0]!.add(at(grp(flat), sx - s * 0.6, 0.05, p.z + 0.3, 0.3));
-      const down = brokenLink(len * 0.5, 1.8, r, true);
-      down.rotation.x = -Math.PI / 2;
-      // Couche vers le camp (jamais sur l'allee exterieure).
-      st[1]!.add(at(grp(down), lx - s * 0.6, 0.05, p.z, s * Math.PI / 2 + 0.2));
-    } else {
-      st[0]!.add(at(grp(ammoCrate(), at(ammoCrate(0.7, 0.38, 0.38), 0.1, 0.42, 0, 0.4)), sx + s * 0.6, 0, p.z, 0.3));
-      st[1]!.add(at(ammoCrate(), sx + s * 0.4, 0, p.z, 1.2));
+  const units = RUIN_PLAN[side];
+  units.forEach((u, ui) => {
+    const len = u.z1 - u.z0;
+    const zc = (u.z0 + u.z1) / 2;
+    const nS = Math.max(4, Math.round(len / 0.55));
+    const wS = len / nS;
+    const nearSpot = (z: number) => u.spots.some((sp) => Math.abs(z - sp) < wS * 0.9);
+    // La dalle de toit effondree (etat 0), dans la moitie du bloc loin de la place.
+    const sl = Math.min(2.2, len * 0.36);
+    const far = u.passage ? -1 : u.spots[0]! > zc ? -1 : 1;
+    const slz = zc + far * (len / 2 - WT - 0.1 - sl / 2);
+    const sooty = SOOT_WALL;
+    for (const k of [0, 1, 2]) {
+      // Le sol de la piece, noirci (le contour du bloc se lit sur le sol clair) ; suie au sol.
+      st[k]!.add(bx(q5(U1 - U0 + 0.1), 0.05, q5(len + 0.1), CHAR, X(uc), 0.025, zc));
+      if (k < 2) st[k]!.add(bx(1.4, 0.012, 1.7, SCORCH, X(uc - 0.35), 0.056, zc - far * len * 0.18));
     }
-  }
-  // Debris bas des etats 0 et 1 : caisses, un lit de camp renverse, un bidon.
-  for (const k of [0, 1]) {
-    const cot = grp(bx(1.8, 0.05, 0.65, OLIVE, 0, 0.36, 0), bx(0.05, 0.36, 0.6, STEEL_DARK, -0.8, 0.18, 0), bx(0.05, 0.36, 0.6, STEEL_DARK, 0.8, 0.18, 0));
-    // Etat 0 : un pied replie ; etat 1 : renverse, pieds en l'air.
-    if (k) { cot.rotation.z = Math.PI; cot.position.y = 0.39; } else { cot.rotation.z = 0.15; cot.position.y = 0.12; }
-    st[k]!.add(at(grp(cot), s * 14.4, 0, side === 'east' ? 6.9 : 8.9, Math.PI / 2 + 0.2));
-  }
+
+    // ---- Etat 0 : murs debout, cretes dentelees, toit tombe en appui, porte brulee.
+    {
+      const g = st[0]!;
+      // Mur de rue : un poteau de beton entier en face de chaque place, une breche ailleurs.
+      const hs: number[] = [];
+      let breach = -1;
+      let bd = 0.3;
+      for (let i = 1; i < nS - 2; i++) {
+        const z = u.z0 + (i + 1) * wS;
+        const d = Math.min(...u.spots.map((sp) => Math.abs(z - sp)), Math.abs(z - slz) - sl / 2 - 0.3);
+        if (d > bd) { bd = d; breach = i; }
+      }
+      for (let i = 0; i < nS; i++) {
+        const z = u.z0 + (i + 0.5) * wS;
+        let h = i === 0 || i === nS - 1 ? 2.25 + r() * 0.25 : 0.9 + r() * 1.3;
+        if (Math.abs(z - slz) < sl / 2 + 0.1) h = Math.max(h, 2.05);
+        if (nearSpot(z)) h = 2.3;
+        if (i === breach || i === breach + 1) h = 0.35 + r() * 0.2;
+        hs.push(Math.round(h * 20) / 20);
+      }
+      const win = hs.findIndex((h, i) => h > 1.9 && i > 0 && i < nS - 1 && !nearSpot(u.z0 + (i + 0.5) * wS));
+      wallZ(g, U1 - WT / 2, u.z0, u.z1, hs, BLOCK, win >= 0 ? { [win]: [0.95, 1.55] } : {});
+      for (const sp of u.spots) {
+        // Poteau et bout de poutre arraches (le T clair se lit d'en haut), fers a nu.
+        g.add(bx(0.46, 2.4, 0.46, BLOCK_PALE, X(U1 - 0.23), 1.2, sp));
+        g.add(bx(0.5, 0.36, 1.4, BLOCK_PALE, X(U1 - 0.25), 2.58, sp - 0.15));
+        rebars(g, 2, X(U1 - 0.25), 2.76, sp - 0.85, 0.5, r);
+        rebars(g, 2, X(U1 - 0.25), 2.76, sp + 0.55, 0.4, r);
+        // Des blocs tombes au pied du poteau, cote rue : c'est la qu'on frappe.
+        g.add(chunk(0.4, 0.22, 0.32, BLOCK, X(U1 - 0.15), 0.1, sp + 0.55, r), chunk(0.34, 0.2, 0.3, BLOCK_PALE, X(U1 - 0.15), 0.1, sp - 0.6, r));
+      }
+      // Cote camp : des moignons (on voit dans la ruine depuis l'allee).
+      wallZ(g, U0 + WT / 2, u.z0, u.z1, jag(Math.max(4, Math.round(len / 0.8)), 0, 1.1, 0.3), sooty);
+      // Mur du fond (sa face interieure, noircie, face a la camera), une fenetre crevee.
+      wallX(g, u.z0 + WT / 2, [0.8 + r() * 0.4, 1.4 + r() * 0.4, 1.95, 2.3, 2.45], sooty, { 2: [1.0, 1.6] });
+      rebars(g, 2, X(U1 - 0.35), 2.45, u.z0 + WT / 2, 0.45, r);
+      // Facade sud : porte brulee (trou, linteau, suie au-dessus), cretes inegales.
+      const fh = [1.3 + r() * 0.4, 2.3, 2.3, 1.9 + r() * 0.3, 2.45];
+      wallX(g, u.z1 - WT / 2, fh, u.facade, { 1: [0, 1.95], 2: [0, 1.95] });
+      const wX = (U1 - U0) / 5;
+      g.add(bx(1.3, 0.7, 0.03, SCORCH, X(U0 + wX * 2), 1.95, u.z1 + 0.015));
+      g.add(bx(1.15, 0.03, 0.05, SCORCH, X(U0 + wX * 2), 0.6, u.z1 + 0.015));
+      rebars(g, 2, X(U1 - 0.3), 2.45, u.z1 - WT / 2, 0.45, r);
+      // Porte calcinee tombee dans la piece.
+      const door = bx(0.9, 0.05, 1.8, SCORCH, X(U0 + wX * 2), 0.09, u.z1 - 1.25);
+      door.rotation.y = 0.2;
+      g.add(door);
+      // Cloison interieure a moitie tombee dans les longs blocs.
+      if (len > 5) {
+        const ch = jag(5, 0.5, 1.7);
+        ch[1] = 0;
+        wallX(g, zc, ch, BLOCK);
+      }
+      // La dalle du toit tombee : appuyee sur le mur de rue, l'autre bout au sol (cote camp).
+      const roof = bx(2.95, 0.16, q5(sl), SLAB, X(uc), 1.15, slz);
+      roof.rotation.z = s * 0.64;
+      g.add(roof);
+      for (const dz of [-0.5, 0.4]) g.add(bar(X(U0 + 0.3), 0.3, slz + dz, X(U0 - 0.05), 0.2, slz + dz + 0.15, 0.05, REBAR));
+      rebars(g, 2, X(U1 - 0.25), 2.1, slz + sl * 0.3, 0.4, r);
+      // Gravats au pied des murs.
+      for (let i = 0; i < 4; i++) {
+        const z = u.z0 + 0.6 + r() * (len - 1.2);
+        g.add(chunk(0.3 + r() * 0.25, 0.2, 0.3 + r() * 0.2, i % 2 ? BLOCK : BRICK, X(U0 + 0.5 + r() * 1.8), 0.1, z, r));
+      }
+      row(0, u.z0, u.z1, 1.45);
+    }
+
+    // ---- Etat 1 : murs abattus, moignons a mi-hauteur, pans couches sur le sol.
+    {
+      const g = st[1]!;
+      const hs = jag(nS, 0.35, 0.85).map((h, i) => (nearSpot(u.z0 + (i + 0.5) * wS) ? 1.1 : h));
+      wallZ(g, U1 - WT / 2, u.z0, u.z1, hs, BLOCK);
+      for (const sp of u.spots) {
+        g.add(bx(0.44, 1.15, 0.44, BLOCK_PALE, X(U1 - 0.22), 0.575, sp));
+        rebars(g, 3, X(U1 - 0.22), 1.15, sp, 0.5, r);
+        g.add(chunk(0.45, 0.25, 0.35, BLOCK_PALE, X(U1 - 0.18), 0.12, sp + 0.6, r), chunk(0.4, 0.2, 0.3, BLOCK, X(U1 - 0.15), 0.1, sp - 0.55, r));
+      }
+      wallZ(g, U0 + WT / 2, u.z0, u.z1, jag(Math.max(4, Math.round(len / 0.9)), 0, 0.5, 0.25), sooty);
+      wallX(g, u.z0 + WT / 2, [0.3, 0.55, 0.8, 1.0, 0.85], sooty);
+      // Facade : une breche, mais jamais en face de la place du passage (on frappe un moignon, pas le vide).
+      wallX(g, u.z1 - WT / 2, u.passage ? [0.6, 0.85, 0.7, 0, 0.9] : [0.6, 0, 0, 0.7, 0.9], u.facade);
+      // Les pans tombes dans la piece : le haut du mur du fond, celui de la facade.
+      const back = bx(2.3, 0.2, 1.3, sooty, X(uc), 0.32, u.z0 + 0.95);
+      back.rotation.x = 0.3;
+      const front = bx(2.2, 0.2, 1.2, u.facade, X(uc + 0.1), 0.3, u.z1 - 0.95);
+      front.rotation.set(-0.3, 0.12, 0);
+      g.add(back, front);
+      // La dalle du toit a plat, de travers, ses fers a nu.
+      const roof = bx(2.3, 0.16, 1.6, SLAB, X(uc - 0.1), 0.4, zc + far * 0.9);
+      roof.rotation.set(0.1, far * 0.15, s * 0.22);
+      const half = bx(1.3, 0.16, 1.0, SLAB, X(uc + 0.3), 0.3, zc - far * 0.7);
+      half.rotation.set(-0.35, 0.5, s * 0.1);
+      g.add(roof, half);
+      rebars(g, 3, X(U0 + 0.5), 0.2, zc + far * 0.9, 0.4, r);
+      for (let i = 0; i < 6; i++) {
+        const z = u.z0 + 0.5 + r() * (len - 1.0);
+        g.add(chunk(0.3 + r() * 0.3, 0.2 + r() * 0.1, 0.3 + r() * 0.25, [BLOCK, BRICK, BLOCK_PALE][i % 3]!, X(U0 + 0.4 + r() * 2.1), 0.12, z, r));
+      }
+      row(1, u.z0, u.z1, 1.4);
+    }
+
+    // ---- Etat 2 : des tas de gravats (un devant chaque place, un au fond du bloc).
+    {
+      const g = st[2]!;
+      for (const sp of u.spots) {
+        rubbleHeap(g, X(17.45), sp, 1.15, ui * 2 + 1, r);
+        circ(2, X(17.45), sp, 0.95);
+      }
+      const bz = zc + far * (len / 2 - 1.2);
+      rubbleHeap(g, X(16.4), bz, 1.0, ui * 2 + 2, r);
+      circ(2, X(16.4), bz, 0.85);
+      if (u.passage) {
+        // La place du passage de la porte : un tas contre la facade, cote passage.
+        rubbleHeap(g, X(16.6), u.z1 - 0.75, 0.9, 5, r);
+        circ(2, X(16.6), u.z1 - 0.75, 0.8);
+      }
+      for (let i = 0; i < 3; i++) g.add(chunk(0.28, 0.16, 0.24, i % 2 ? BRICK : BLOCK, X(U0 + 0.3 + r() * 2.2), 0.08, u.z0 + 0.5 + r() * (len - 1), r));
+    }
+  });
   // Etat 3 : la dalle balayee, nette (le terrain est pret pour l'agrandissement du Refuge).
   const slab = new THREE.Group();
   slab.add(bx(rect.x1 - rect.x0 - 0.4, 0.012, rect.z1 - rect.z0 - 0.4, CONCRETE, (rect.x0 + rect.x1) / 2, 0.024, (rect.z0 + rect.z1) / 2));

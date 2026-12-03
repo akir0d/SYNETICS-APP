@@ -347,12 +347,12 @@ const SECTORS: SectorDef[] = [
 const LOTS: LotDef[] = [
   {
     id: 'east', rect: { x0: 13.4, x1: 18.6, z0: -10.6, z1: 10.6 },
-    spots: [{ x: 20.6, z: -6.0 }, { x: 20.6, z: 0.0 }, { x: 20.6, z: 6.0 }], hits: 40, from: 30,
+    spots: [{ x: 19.5, z: -7.0 }, { x: 19.5, z: 0.0 }, { x: 19.5, z: 7.0 }], hits: 40, from: 30,
     yields: [['stone', 60], ['wire', 20], ['plank', 20]],
   },
   {
     id: 'west', rect: { x0: -18.6, x1: -13.4, z0: -10.6, z1: 10.6 },
-    spots: [{ x: -20.6, z: -8.6 }, { x: -20.6, z: 6.0 }, { x: -16.0, z: -0.4 }], hits: 50, from: 37,
+    spots: [{ x: -19.5, z: -7.0 }, { x: -19.5, z: 7.0 }, { x: -16.6, z: -2.4 }], hits: 50, from: 37,
     yields: [['stone', 60], ['wire', 20], ['plank', 20]],
   },
 ];

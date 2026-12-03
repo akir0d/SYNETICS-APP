@@ -943,6 +943,16 @@ export class CityGame {
     for (const n of this.salvage.nodes) n.enabled = this.nodeOpen(n);
   }
 
+  /** Ou attend cette recrue au poste de controle (sa silhouette), ou null. L'aide payee part de la. */
+  recruitSpot(id: string): P2 | null {
+    for (const [slot, w] of this.waiting) {
+      if (w !== id) continue;
+      const sp = CP.checkpoint.spots[slot];
+      return sp ? { x: sp.x, z: sp.z + 1.0 } : null;
+    }
+    return null;
+  }
+
   /** Chaque recrue dont la zone est ouverte attend sur sa place du poste de controle. */
   private syncCheckpoint(): void {
     const h = this.h;

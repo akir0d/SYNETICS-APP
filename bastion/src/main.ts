@@ -617,7 +617,7 @@ function applyBuild(id: string, instant: boolean): void {
     case 'shelter': restoreBuilding(id, B.shelter!, instant); break;
     case 'farmer': case 'lumber': case 'scav': case 'fisher': case 'porter': case 'cashier':
       // Ville : l'equipe du Refuge (tenues, outils, point d'attente du plan).
-      helpers.push(CITY ? new Helper(scene, id as Job, { look: CITY_CREW_LOOK[id as Job], tool: cityCrewTool(id), home: CP.crewHome }) : new Helper(scene, id as Job));
+      helpers.push(CITY ? new Helper(scene, id as Job, { look: CITY_CREW_LOOK[id as Job], tool: cityCrewTool(id), home: CP.crewHome, from: instant ? null : cityGame?.recruitSpot(id) }) : new Helper(scene, id as Job));
       break;
     case 'westRoad':
       world.locks.west.off = true;

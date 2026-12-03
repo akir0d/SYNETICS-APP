@@ -28,7 +28,11 @@ export interface HelperWork {
 }
 
 /** Ville : apparence, outil et point de repos propres (la vallee garde les siens). */
-export interface HelperLook { look: HumanLook; tool: THREE.Object3D; home: { x: number; z: number } }
+export interface HelperLook {
+  look: HumanLook; tool: THREE.Object3D; home: { x: number; z: number };
+  /** Ville : la recrue sort d'ici (sa place au poste de controle) au lieu d'apparaitre au point de repos. */
+  from?: { x: number; z: number } | null;
+}
 
 export interface HelperCtx {
   beds: Bed[];
@@ -104,7 +108,8 @@ export class Helper {
       this.human.hand.add(city.tool);
       this.stack.root.position.set(0, 1.32, -0.42);
       this.human.body.add(this.stack.root);
-      this.human.root.position.set(city.home.x, 0, city.home.z);
+      const from = city.from ?? city.home;
+      this.human.root.position.set(from.x, 0, from.z);
       scene.add(this.human.root);
       return;
     }

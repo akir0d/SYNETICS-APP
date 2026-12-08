@@ -119,6 +119,15 @@ function valley() {
     },
     bus: { x: -14, z: 19.4 },
     busPad: { x: -14, z: 15.7 },
+    /**
+     * Le garage de la ferme (l'ancienne maison restauree) : place du pick-up (capot vers l'est, sous
+     * la porte), sa zone (chantiers puis voyage, a cote de la porte), la sortie (est, porte sud de la
+     * ferme, route de l'ouest) et l'arrivee de jour (hors de l'anneau).
+     */
+    garage: { x: -41.7, z: 8.5, ry: Math.PI },
+    garagePad: { x: -36.8, z: 8.5 },
+    garageDrive: [{ x: -41.7, z: 8.5 }, { x: -36.4, z: 8.5 }, { x: -34.0, z: 10.4 }, { x: -34.0, z: 14.2 }, { x: -35.6, z: 18.6 }, { x: -56, z: 19.0 }] as { x: number; z: number }[],
+    tripSpawn: { x: -36.8, z: 5.8 },
     forest: { minX: -21, maxX: 21, minZ: -44, maxZ: -13.5 },
     scrap: [
       { x: 13.5, z: 19.6, ry: -0.3, kind: 'car' as const },
@@ -163,7 +172,7 @@ function valley() {
     /** Caches a fouiller, largages, survivants coinces (zone : null, 'farm' ou 'station'). */
     spots: {
       cache: [
-        { x: 25.5, z: -4.6, zone: null }, { x: -21.4, z: -0.6, zone: null }, { x: -41, z: 8.6, zone: 'farm' },
+        { x: 25.5, z: -4.6, zone: null }, { x: -21.4, z: -0.6, zone: null }, { x: -46.2, z: 4.4, zone: 'farm' },
         { x: 41, z: 9.3, zone: 'station' }, { x: -9, z: -24, zone: null }, { x: 10, z: -32, zone: null },
         { x: -15, z: -37, zone: null }, { x: 9.5, z: 30.4, zone: null }, { x: -30, z: 22.8, zone: null },
         { x: -12, z: 30, zone: null }, { x: 23, z: -13.5, zone: null }, { x: -17.5, z: 23.4, zone: null },

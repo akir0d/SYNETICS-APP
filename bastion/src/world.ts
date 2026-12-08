@@ -34,6 +34,8 @@ export interface World {
   campGround: THREE.Mesh;
   /** Le vieux pylone (la ruine de l'antenne radio). */
   radioRuin: THREE.Object3D;
+  /** La maison effondree de la ferme (la ruine du garage). */
+  farmhouseRuin: THREE.Object3D;
   /** L'immeuble effondre sous la carriere (la ruine de la fonderie de pierre). */
   ruinBlock: THREE.Object3D;
   bounds: number;
@@ -61,6 +63,7 @@ export function newWorld(): World {
     keep: new Set(),
     ruinBlock: new THREE.Group(),
     radioRuin: new THREE.Group(),
+    farmhouseRuin: new THREE.Group(),
     campGround: new THREE.Mesh(),
     bounds: 54,
     locks: { west: { x1: 0, z1: 0, x2: 0, z2: 0 }, east: { x1: 0, z1: 0, x2: 0, z2: 0 }, dock: { x1: 0, z1: 0, x2: 0, z2: 0 } },
@@ -1134,7 +1137,11 @@ function farmZone(scene: THREE.Scene, w: World, r: () => number): void {
   const beam = plank(2.8, 0.18, 0.18, C.bark, 0.6, 0.45, 0.4);
   beam.rotation.set(0, 0.5, 0.3);
   house.add(beam, blob(0.45, lime, 1.4, 0.15, 0.9), blob(0.32, mixHex(lime, C.concreteDark, 0.4), 1.0, 0.1, 1.3));
-  scene.add(shadow(at(house, hx, 0, hz)));
+  // Hors du decor fige (elle s'efface quand on restaure le garage), mais fusionnee : un seul dessin.
+  const houseMesh = mergeColored(house);
+  scene.add(shadow(at(houseMesh, hx, 0, hz)));
+  w.keep.add(houseMesh);
+  w.farmhouseRuin = houseMesh;
   w.walls.push({ x1: hx - 2.5, z1: hz - 1.8, x2: hx + 2.5, z2: hz - 1.8 }, { x1: hx - 2.5, z1: hz - 1.8, x2: hx - 2.5, z2: hz + 1.8 },
     { x1: hx + 2.5, z1: hz - 1.8, x2: hx + 2.5, z2: hz + 1.8 }, { x1: hx - 2.5, z1: hz + 1.8, x2: hx, z2: hz + 1.8 });
   // Meules de foin, epouvantail, abreuvoir, tracteur rouille.
@@ -1176,8 +1183,12 @@ function farmZone(scene: THREE.Scene, w: World, r: () => number): void {
   // Le tracteur rouille au bord de la route, devant la ferme.
   scene.add(shadow(at(tractor, -44.0, 0, 14.6, 0.3)));
   w.solids.push({ x: -44.0, z: 14.6, r: 1.4 });
-  scene.add(shadow(at(group(rbox(1.6, 0.5, 0.6, 0x7d8790, 0.06, 0, 0.25, 0), box(1.42, 0.05, 0.42, 0x4f8fa0, 0, 0.48, 0)), -38.5, 0, 9.5, 0.2)));
-  w.solids.push({ x: -38.5, z: 9.5, r: 0.8 });
+  // L'abreuvoir, contre le mur nord de la maison (le devant du garage reste libre).
+  scene.add(shadow(at(group(rbox(1.6, 0.5, 0.6, 0x7d8790, 0.06, 0, 0.25, 0), box(1.42, 0.05, 0.42, 0x4f8fa0, 0, 0.48, 0)), -42.4, 0, 5.6, 0)));
+  w.solids.push({ x: -42.4, z: 5.6, r: 0.8 });
+  // Vieux pneus empiles contre le mur ouest de la maison (le futur garage).
+  scene.add(shadow(at(tireStack(3, 19), -44.95, 0, 7.4)));
+  w.solids.push({ x: -44.95, z: 7.4, r: 0.45 });
 }
 
 /** La station-service, a l'est : auvent, pompes, boutique pillee. */

@@ -61,6 +61,12 @@ const VALLEY_PADS: PadDef[] = [
   { id: 'bus1', name: 'Bus : moteur', icon: '🔧', ...L.busPad, site: L.bus, cost: { coins: 13500, scrap: 40, metal: 10 }, after: 42 },
   { id: 'bus2', name: 'Bus : carrosserie', icon: '🚌', ...L.busPad, site: L.bus, cost: { coins: 18000, plank: 50, stone: 40, scrap: 20 }, after: 43 },
   { id: 'bus3', name: 'Bus : plein et provisions', icon: '⛽', ...L.busPad, site: L.bus, cost: { coins: 20000, fuel: 20, metal: 20, bread: 20, fish: 20 }, after: 44 },
+  // ---- le garage de la ferme et le pick-up blinde (apres le bus : objectifs 45 a 49, ajoutes a la fin)
+  { id: 'garage', name: 'Restaurer le garage de la ferme', icon: '🏚️', ...L.garagePad, site: L.garage, cost: { coins: 16000, plank: 40, brick: 30, scrap: 20 }, after: 45 },
+  { id: 'truck1', name: 'Pick-up : moteur', icon: '🔧', ...L.garagePad, site: L.garage, cost: { coins: 18000, scrap: 40, metal: 15 }, after: 46 },
+  { id: 'truck2', name: 'Pick-up : roues et carrosserie', icon: '🛞', ...L.garagePad, site: L.garage, cost: { coins: 21000, scrap: 30, plank: 20, metal: 15 }, after: 47 },
+  { id: 'truck3', name: 'Pick-up : blindage', icon: '🛡️', ...L.garagePad, site: L.garage, cost: { coins: 15000, metal: 70, scrap: 20 }, after: 48 },
+  { id: 'truck4', name: 'Pick-up : plein et provisions', icon: '⛽', ...L.garagePad, site: L.garage, cost: { coins: 26000, fuel: 25, bread: 25, fish: 25, soup: 15 }, after: 49 },
 ];
 
 /** Les chantiers de la carte (la ville a les siens, payes en materiaux de la ville). */
@@ -224,9 +230,9 @@ export interface OfflineReport {
   eff: number;
 }
 
-/** Nouvelle cle : la vallee est un nouveau niveau, l'ancienne partie du camp n'est pas reprise. */
 /** Une sauvegarde par carte (la vallee garde sa cle d'origine). */
-const KEY = LEVEL === 'ville' ? 'dernier-bastion.ville.v3' : 'dernier-bastion.vallee.v1';
+export const SAVE_KEYS = { vallee: 'dernier-bastion.vallee.v1', ville: 'dernier-bastion.ville.v3' } as const;
+const KEY = SAVE_KEYS[LEVEL];
 /** Le profil partage entre les cartes : gemmes, tenues, armes et leurs niveaux, son. */
 const PROFILE = 'dernier-bastion.profil.v1';
 type Profile = Pick<Save, 'gems' | 'outfits' | 'outfit' | 'weapons' | 'weapon' | 'wlv' | 'muted'>;

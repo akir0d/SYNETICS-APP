@@ -11,7 +11,7 @@ import {
   type BDef,
 } from './blevels';
 import {
-  Bus, armory, brickworks, cabin, dock, foundry, radioMast, infirmary, kitchen, quarryShed, reserveDeco, sawmill, shelter, stallStand, towerSkin, warehouse, watchTower, windmill,
+  Bus, armory, brickworks, cabin, dock, foundry, garage, radioMast, infirmary, kitchen, quarryShed, reserveDeco, sawmill, shelter, stallStand, towerSkin, warehouse, watchTower, windmill,
   workbench,
   type Building,
 } from './buildings';
@@ -47,12 +47,14 @@ import { BIN_CAP, CoinDrops, Converter, Market, Reserve, type Pile } from './sta
 import { buildWorld, campGroundGeo } from './world';
 import { CITY_LOTS, buildCityWorld } from './city/world';
 import { updateCuts } from './city/cutaway';
-import { LEVEL, travelTo } from './level';
+import { LEVEL, travelTo, type Level } from './level';
 import { Horde, type Structure, type Zombie } from './zombies';
 import { cityBedDeco, cityBuildings, cityDepotChest, cityExt, cityLook, cityReserveDeco, cityRuins, type CityAnchors } from './city/buildings';
 import { placeFoot, repairStand } from './city/geom';
 import { CP } from './city/plan';
 import { Pickup } from './city/pickup';
+import { GarageLid } from './garage';
+import { departTo, markChapter, pickupReady, takeArrival } from './trip';
 import { Chopper } from './city/chopper';
 import { cityCaravanCart } from './city/refugees';
 import type { Box as CityBox, Disc, P2 } from './city/types';
@@ -221,7 +223,10 @@ const ANCHORS: CityAnchors = {
   foundry: L.foundry, stall: L.stall, brickworks: L.brickworks, radio: L.radio, tower: L.tower, mill: CP.helipad,
   power: CP.generator, helipad: CP.helipad, windsock: CP.windsock,
 };
+/** Vallee : l'ancienne maison de la ferme restauree en garage (cachee jusqu'a la restauration). */
+const garageB = CITY ? null : garage();
 const B: Record<string, Building> = CITY ? { ...cityBuildings(ANCHORS) } : {
+  garage: garageB!,
   bench: workbench(), sawmill: sawmill(), kitchen: kitchen(), shelter: shelter(), mill: windmill(), dock: dock(),
   quarry: quarryShed(), foundry: foundry(),
   // L'etal (toujours la, encastre dans la palissade sud) : son aspect suit son niveau.
@@ -239,6 +244,22 @@ const bus: Vehicle = CITY ? new Pickup(scene, { x: L.bus.x, z: L.bus.z, ry: 0 },
 const busSolids: (Disc & { off?: boolean })[] = CITY ? (bus as Pickup).solids()
   : [{ x: L.bus.x - 2, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x + 2, z: L.bus.z, r: 1.4, off: false }];
 world.solids.push(...busSolids);
+/**
+ * Vallee : le pick-up du garage de la ferme (cache tant que le garage n'est pas restaure). Pas de
+ * collision propre : les murs du garage et le disque de son nez, qui depasse de la porte.
+ */
+const truck: Pickup | null = CITY ? null : new Pickup(scene, L.garage, [], 'valley');
+if (truck) truck.root.visible = false;
+/** Le bout de mur sud que la ruine n'avait plus, et le nez du pick-up : allumes a la restauration. */
+const garageWall: Segment = { x1: -42, z1: 10.3, x2: -39.5, z2: 10.3, off: true };
+const truckNose = { x: -39.35, z: 8.5, r: 0.95, off: true };
+if (!CITY) {
+  world.walls.push(garageWall);
+  world.solids.push(truckNose);
+}
+/** Le toit du garage se replie (joueur a moins de 9 m, pick-up qui roule) ; actif une fois restaure. */
+const garageLid = garageB ? new GarageLid(garageB.lid, L.farmhouse.x, L.farmhouse.z) : null;
+let garageReady = false;
 
 /** Ville : les cercles d'une emprise du plan (CP.foot) poses a l'ancre. */
 const footAt = (id: string, p: { x: number; z: number }, ry = 0): Disc[] => placeFoot(CP.foot[id] ?? [], p.x, p.z, ry);
@@ -451,6 +472,11 @@ function costIcons(c: Cost): string {
 
 let save: Save = loadSave();
 const isBuilt = (id: string) => save.built.includes(id);
+/**
+ * L'objectif qui regle l'economie : la vallee s'arrete a 45 (le bus pret). Le garage et le pick-up
+ * (45 a 50) ne durcissent pas les nuits et ne gonflent ni coffres, ni bonus, ni plafond hors ligne.
+ */
+const ecoObj = () => (CITY ? save.obj : Math.min(save.obj, 45));
 /** Les potagers puis les champs, dans l'ordre du tableau `beds`. */
 const BED_IDS = ['bed1', 'bed2', 'bed3', 'bed4', 'field1', 'field2', 'field3'] as const;
 /** Niveau (1 a 10) d'un batiment qui s'ameliore lui-meme, et d'une arme. */
@@ -657,6 +683,20 @@ function applyBuild(id: string, instant: boolean): void {
       bus.setStage(3);
       if (!instant && save.cycle && save.phase === 'night') toast('🌙 Ton pick-up partira au lever du jour');
       break;
+    case 'garage':
+      if (!truck || !garageB) break;
+      garageWall.off = false;
+      truckNose.off = false;
+      restoreBuilding(id, garageB, instant, () => {
+        garageReady = true;
+        truck.root.visible = true;
+        truck.setStage(['truck1', 'truck2', 'truck3', 'truck4'].filter(isBuilt).length);
+      });
+      break;
+    case 'truck1': case 'truck2': case 'truck3': case 'truck4':
+      truck?.setStage(+id.slice(5));
+      if (id === 'truck4' && !instant) toast('🚙 Ton pick-up est prêt : arrête-toi devant lui pour partir en ville');
+      break;
     case 'bus1': bus.setStage(1); break;
     case 'bus2': bus.setStage(2); break;
     case 'bus3': bus.setStage(3); if (!instant) startVictory(); break;
@@ -722,6 +762,8 @@ const DONE: Record<string, string> = CITY ? CITY_DONE : {
   field1: 'Champ remis en culture', field2: 'Champ remis en culture', field3: 'Champ remis en culture',
   mill: 'Le moulin tourne', dock: 'Ponton réparé',
   bus1: 'Le moteur tousse', bus2: 'Carrosserie retapée', bus3: 'Plein fait',
+  garage: 'Le garage est debout', truck1: 'Le moteur du pick-up tousse', truck2: 'Roues et carrosserie remontées',
+  truck3: 'Pick-up blindé', truck4: 'Plein fait : le pick-up est prêt',
 };
 
 // ---------------------------------------------------------------- demolitions, reparations, niveau du camp
@@ -733,6 +775,8 @@ if (!CITY) {
   RUINS.brickworks = world.ruinBlock;
   // Le vieux pylone s'efface quand on monte l'antenne radio a sa place.
   RUINS.radio = world.radioRuin;
+  // La maison effondree de la ferme s'efface quand on restaure le garage.
+  RUINS.garage = world.farmhouseRuin;
 }
 RUINS.bed1.visible = false;
 
@@ -2252,7 +2296,15 @@ const OBJECTIVES: Objective[] = CITY ? cityObjectives(objCtx).map(wrapCity) : [
   { icon: '🏰', text: 'Fais du camp un bastion (niv. 4)', target: () => new THREE.Vector3(CAMP_PAD.x, 0, CAMP_PAD.z), done: () => save.campLv >= 4 },
   { icon: '🔧', text: 'Répare le moteur du bus', target: padPos('bus1'), done: () => isBuilt('bus1') },
   { icon: '🚌', text: 'Retape la carrosserie du bus', target: padPos('bus2'), done: () => isBuilt('bus2') },
-  { icon: '⛽', text: 'Fais le plein et quitte la vallée', target: padPos('bus3'), done: () => isBuilt('bus3') },
+  { icon: '⛽', text: 'Fais le plein du bus', target: padPos('bus3'), done: () => isBuilt('bus3') },
+  // ---- l'appel du Refuge : le garage de la ferme et le pick-up blinde (45 a 50, ajoutes a la fin :
+  // les index des parties existantes ne bougent pas)
+  { icon: '🏚️', text: 'Restaure la vieille maison de la ferme : ce sera ton garage', target: padPos('garage'), done: () => isBuilt('garage') },
+  { icon: '🔧', text: 'Répare le moteur du pick-up, au garage', target: padPos('truck1'), done: () => isBuilt('truck1') },
+  { icon: '🛞', text: 'Remonte les roues et la carrosserie du pick-up', target: padPos('truck2'), done: () => isBuilt('truck2') },
+  { icon: '🛡️', text: 'Blinde le pick-up au métal', target: padPos('truck3'), done: () => isBuilt('truck3') },
+  { icon: '⛽', text: 'Fais le plein du pick-up et charge les provisions', target: padPos('truck4'), done: () => isBuilt('truck4') },
+  { icon: '🌆', text: 'Pars pour la ville : arrête-toi devant ton pick-up', target: at(L.garagePad), done: () => save.seen.includes('trip:ville') },
 ];
 
 function currentObjective(): Objective | null {
@@ -2841,14 +2893,14 @@ const boostRoom = (id: BoostId, max: number) => (save.boosts[id] ?? 0) + 30 <= m
 
 /** Pieces d'un coffre : quelques minutes de revenu, a la mesure de la progression. */
 /** Coffre gratuit (toutes les 4 h, calendrier) : un coup de pouce de 2 a 3 minutes de jeu, pas plus. */
-const chestCoins = () => Math.round((60 + 7 * Math.pow(save.obj, 1.4)) / 10) * 10;
+const chestCoins = () => Math.round((60 + 7 * Math.pow(ecoObj(), 1.4)) / 10) * 10;
 /** Ce que donne vraiment un coffre (contrat « ravitailleur fidele »). */
 const chestReward = () => Math.round((chestCoins() * (1 + 0.5 * ct('chest'))) / 10) * 10;
 /**
  * Valeur de reference des recompenses achetees ou rares (sacs de pieces en gemmes, pack de
  * depart, caches, largages, plafond hors ligne) : l'ancien coffre, qu'on ne baisse pas.
  */
-const packCoins = () => Math.round((100 + 12 * Math.pow(save.obj, 1.5)) / 10) * 10;
+const packCoins = () => Math.round((100 + 12 * Math.pow(ecoObj(), 1.5)) / 10) * 10;
 
 function gainGems(n: number): void {
   save.gems += n;
@@ -2896,7 +2948,7 @@ function ensureQuests(): void {
   save.quests.list = save.quests.list.filter((q) => QUESTS.some((d) => d.id === q.id));
   if (save.quests.key === key && save.quests.list.length) return;
   // Les objectifs suivent la menace (donc la progression), plafonnes : une journee reste faisable.
-  save.quests = { key, list: rollQuests(key, save.obj, Math.min(20, threat()), save.stats) };
+  save.quests = { key, list: rollQuests(key, ecoObj(), Math.min(20, threat()), save.stats) };
 }
 
 function questProgress(q: { id: string; base: number; goal: number }): number {
@@ -4481,6 +4533,7 @@ function interact(dt: number): void {
 
   interactEvents(dt, settled);
   if (CITY) updateHomeZone(dt, settled);
+  updateTripZone(dt, settled);
   // Reparations et niveau du camp : memes regles que les chantiers.
   syncDynPads();
   for (const dp of dynPads.values()) {
@@ -4701,7 +4754,7 @@ let ko = 0;
 function threat(): number {
   const after = save.won ? Math.floor(Math.max(0, save.day - save.wonDay) / 3) : 0;
   // Ville : +3, on arrive avec les armes du profil.
-  return Math.max(1, Math.min(save.day, 6 + Math.floor(save.obj / 2)) + after) + (CITY ? 3 : 0);
+  return Math.max(1, Math.min(save.day, 6 + Math.floor(ecoObj() / 2)) + after) + (CITY ? 3 : 0);
 }
 
 /** Ville : la horde de la nuit sort de ses bouches (front du soir, bouches condamnees, coureurs, soldats morts). */
@@ -5286,17 +5339,20 @@ function showVictory(): void {
   const mins = Math.max(1, Math.round(save.playTime / 60));
   showModal(`
     <div class="modal-big">🚌</div>
-    <h2>Camp 1 terminé !</h2>
-    <p>Le bus quitte la Clairière avec tes survivants. Prochaine étape : la Ville.</p>
+    <h2>Le bus roule !</h2>
+    <p>Le bus part chercher des provisions pour le camp.</p>
     <div class="stats">
       <div><b>${save.stats.nights}</b><span>nuits tenues</span></div>
       <div><b>${save.stats.kills}</b><span>zombies</span></div>
       <div><b>${save.stats.earned}</b><span>pièces gagnées</span></div>
       <div><b>${mins} min</b><span>de jeu</span></div>
     </div>
-    <p class="muted">Le camp continue : envoie des convois vers la Ville depuis l’arrêt du bus. Chacun rapporte des gemmes et de la renommée (+3 % sur les ventes).</p>`, () => {
+    <p class="muted">Envoie des convois depuis l’arrêt du bus : chacun rapporte des gemmes et de la renommée (+3 % sur les ventes). Et garde l’oreille sur la radio…</p>`, () => {
     bus.driving = 0;
     bus.root.position.set(L.bus.x, 0, L.bus.z);
+    // L'appel du Refuge (objectif 45) passe des que la fenetre se ferme, si l'antenne capte.
+    playRadio();
+    persist();
   });
   sfx.sfxVictory();
   for (let i = 0; i < 3; i++) setTimeout(() => particles.burst(player.position.clone().setY(3), [0xffd84a, 0xff8fb1, 0x8be36b, 0x6fd3ff], 60, { speed: 8, up: 9, size: 0.2, life: 1.6 }), i * 300);
@@ -5307,8 +5363,6 @@ function showVictory(): void {
 // sort vers l'ouest par la voie express (z 18) et la camera le suit, puis la fenetre de fin. Ensuite
 // il est de retour a sa place et une zone permanente devant lui propose de rentrer a la vallee.
 
-/** Les chapitres termines : leur propre cle (le profil est reecrit a chaque sauvegarde). */
-const CHAPTERS_KEY = 'dernier-bastion.chapitres';
 const CITY_HOME_LINE = 'La route du retour vers la ville passera par le garage de la vallée, dans la prochaine version. Ta partie en ville reste sauvegardée.';
 /** Le depart : jusqu'a x -52 en 6 s, sur la voie (z 18). */
 const CITY_DRIVE = { toX: -52, secs: 6, z: 18 };
@@ -5316,16 +5370,6 @@ const CITY_DRIVE = { toX: -52, secs: 6, z: 18 };
 let cityWinT = 0;
 /** Attente avant le depart (le chantier vient de se terminer, ou le jeu vient de demarrer). */
 let cityWinWait = 0;
-
-function markChapter(id: string): void {
-  try {
-    const raw = localStorage.getItem(CHAPTERS_KEY);
-    const v: unknown = raw ? JSON.parse(raw) : [];
-    const list = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-    if (!list.includes(id)) list.push(id);
-    localStorage.setItem(CHAPTERS_KEY, JSON.stringify(list));
-  } catch { /* stockage indisponible : la partie, elle, garde save.won */ }
-}
 
 /** Une fenetre a plusieurs boutons (le premier en grand, les autres discrets). */
 function choiceModal(html: string, buttons: { label: string; act?: () => void }[]): void {
@@ -5461,6 +5505,157 @@ function updateHomeZone(dt: number, settled: boolean): void {
       <p>Ton pick-up est prêt à repartir vers le camp de la vallée.</p>
       <p class="muted">${CITY_HOME_LINE}</p>`, [{ label: '🏡 Retour à la vallée', act: goValley }, { label: 'Rester en ville' }]);
   }
+}
+
+// ---- Les allers-retours en pick-up. Vallee : une fois le pick-up du garage repare (truck4), une zone
+// 🌆 devant lui ; s'y tenir 1 s immobile (de jour) propose de partir. Le pick-up sort du garage, traverse
+// la ferme et file par la route de l'ouest, la camera le suit, puis la carte change (travelTo). Chaque
+// carte garde sa sauvegarde ; l'etat du voyage a sa propre cle (trip.ts).
+// Ville : la meme zone remplacera homeZone (🏡 Retour a la vallee) avec le garage du Refuge.
+
+/** Duree de la sortie du pick-up (s). */
+const TRIP_SECS = CITY ? 6 : 6.5;
+/** Le vehicule du voyage : le pick-up du garage de la ferme, ou celui du Refuge. */
+const tripCar: Pickup | null = CITY ? (bus as Pickup) : truck;
+/** > 0 : le pick-up sort (secondes ecoulees). */
+let tripT = 0;
+
+function makeTripZone(at: { x: number; z: number }, icon: string, name: string) {
+  const ring = new THREE.Mesh(PAD_RING, ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(at.x, 0.05, at.z);
+  const fill = new THREE.Mesh(PAD_FILL, fillMat);
+  fill.rotation.x = -Math.PI / 2;
+  fill.position.set(at.x, 0.045, at.z);
+  ring.visible = fill.visible = false;
+  scene.add(ring, fill);
+  const label = document.createElement('div');
+  label.className = 'pad-label off';
+  label.innerHTML = `<span class="pl-icon">${icon}</span><span class="pl-name">${name}</span>`;
+  labels.appendChild(label);
+  return { at, ring, fill, label, t: 0, armed: false, on: false };
+}
+// Ville : branchee avec le garage du Refuge (elle remplacera homeZone, meme place et etiquette).
+const tripZone = CITY ? null : makeTripZone(L.garagePad, '🌆', 'Partir pour la ville');
+
+/** La zone de voyage est-elle ouverte ? (vallee : pick-up repare et garage remonte). */
+function tripReady(): boolean {
+  if (tripT !== 0) return false;
+  return CITY ? save.won && cityWinT === 0 && save.seen.includes('ch2-fin') : isBuilt('truck4') && garageReady;
+}
+
+/** Meme regle que les autres zones : armee apres en etre sorti, 1 s immobile, aucune fenetre ouverte. */
+function updateTripZone(dt: number, settled: boolean): void {
+  const z = tripZone;
+  if (!z) return;
+  const on = tripReady();
+  if (on !== z.on) {
+    z.on = on;
+    z.ring.visible = z.fill.visible = on;
+    z.label.classList.toggle('off', !on);
+    // Pas de fenetre si on s'y tient deja quand elle apparait : il faut en sortir d'abord.
+    z.armed = false;
+    z.t = 0;
+  }
+  if (!on) return;
+  const here = near(z.at.x, z.at.z, 1.45);
+  if (!here) z.armed = true;
+  if (!here || !z.armed || !settled || ui.modal.classList.contains('show')) z.t = 0;
+  else z.t += dt;
+  z.fill.scale.setScalar(Math.max(0.001, Math.min(1, z.t)));
+  const s = 1 + (here ? 0.05 : 0);
+  z.ring.scale.set(s, s, s);
+  if (z.t >= 1) {
+    z.t = 0;
+    z.armed = false;
+    askTrip();
+  }
+}
+
+function askTrip(): void {
+  if (save.cycle && save.phase === 'night') {
+    toast('🌙 La route est trop dangereuse la nuit : reviens au lever du jour');
+    return;
+  }
+  if (CITY) {
+    const note = pickupReady('vallee')
+      ? 'Ta partie en ville reste sauvegardée, gains hors ligne compris. Ton pick-up te ramènera au Refuge quand tu voudras.'
+      : 'Ta partie en ville reste sauvegardée, gains hors ligne compris.';
+    choiceModal(`<div class="modal-big">🏡</div><h2>Retour à la vallée ?</h2>
+      <p>Ton pick-up est prêt à reprendre la route vers le camp de la vallée.</p>
+      <p class="muted">${note}</p>`, [{ label: '🏡 Retour à la vallée', act: startTrip }, { label: 'Rester' }]);
+    return;
+  }
+  const note = pickupReady('ville')
+    ? 'Ta partie de la vallée reste sauvegardée, gains hors ligne compris. Tu pourras revenir quand tu veux.'
+    : 'Ta partie de la vallée reste sauvegardée, gains hors ligne compris. En ville, ton pick-up devra être réparé au garage du Refuge avant de pouvoir revenir.';
+  choiceModal(`<div class="modal-big">🚙</div><h2>Partir pour la ville ?</h2>
+    <p>Ton pick-up blindé t’attend au garage. La route de l’ouest mène au Refuge.</p>
+    <p class="muted">${note}</p>`, [{ label: '🌆 Partir pour la ville', act: startTrip }, { label: 'Rester' }]);
+}
+
+/** Le depart : la partie est ecrite d'abord (fermer l'appli pendant la sortie ne perd rien). */
+function startTrip(): void {
+  if (!tripCar || tripT > 0) return;
+  persist();
+  if (tripZone) {
+    tripZone.on = false;
+    tripZone.ring.visible = tripZone.fill.visible = false;
+    tripZone.label.classList.add('off');
+  }
+  truckNose.off = true;
+  tripCar.drivePath(L.garageDrive, TRIP_SECS);
+  tripT = 0.001;
+  sfx.sfxVictory();
+  toast('🚙 En route !');
+}
+
+/** A chaque image : la camera suit le pick-up qui sort, puis la carte du chapitre ou le depart. */
+function updateTrip(dt: number): void {
+  if (tripT <= 0 || !tripCar) return;
+  tripT += dt;
+  const p = tripCar.root.position;
+  camFocus.x = p.x;
+  camFocus.z = p.z;
+  camFocus.t = 0.4;
+  if (tripT > TRIP_SECS + 0.6 && !ui.modal.classList.contains('show')) finishTrip();
+}
+
+function finishTrip(): void {
+  tripT = -1;
+  if (CITY || save.seen.includes('trip:ville')) {
+    goTrip();
+    return;
+  }
+  // Premier depart de la vallee : la fin du chapitre 1.
+  const mins = Math.max(1, Math.round(save.playTime / 60));
+  showModal(`
+    <div class="modal-big">🚙</div>
+    <h2>Chapitre 1 terminé !</h2>
+    <p>Ton pick-up blindé quitte la vallée par la route de l’ouest. Direction : le Refuge.</p>
+    <div class="stats">
+      <div><b>${save.stats.nights}</b><span>nuits tenues</span></div>
+      <div><b>${save.stats.kills}</b><span>zombies</span></div>
+      <div><b>${save.stats.earned}</b><span>pièces gagnées</span></div>
+      <div><b>${mins} min</b><span>de jeu</span></div>
+    </div>
+    <p class="muted">Ta partie de la vallée reste sauvegardée : tu la retrouveras en revenant avec le pick-up.</p>`, goTrip);
+  sfx.sfxVictory();
+}
+
+/** On part : la carte quittee est sauvegardee (gains hors ligne comptes a son prochain lancement). */
+function goTrip(): void {
+  const dest: Level = CITY ? 'vallee' : 'ville';
+  const key = CITY ? 'trip:vallee' : 'trip:ville';
+  if (!save.seen.includes(key)) save.seen.push(key);
+  if (!CITY) markChapter('ch1');
+  advanceObjectives();
+  persist();
+  departTo(dest);
+  // Le rechargement suit ; si le stockage refuse, on reste : le pick-up revient a sa place.
+  tripT = 0;
+  tripCar?.park();
+  if (!CITY && isBuilt('garage')) truckNose.off = false;
 }
 
 // ---- hors ligne : une simulation de la production, pas un forfait (voir offline.ts)
@@ -5913,6 +6108,9 @@ function step(dt: number, time: number): void {
   B.kitchen!.anim?.(dt, time, cook.busy);
   B.mill!.anim?.(dt, time, mill.busy);
   bus.update(dt, time);
+  if (truck?.root.visible) truck.update(dt, time);
+  // Le toit du garage se replie quand on s'approche, et pendant que le pick-up sort.
+  if (garageLid && garageReady) garageLid.update(dt, player.position.x, player.position.z, tripT > 0);
   cityGame?.update(dt, time);
   // Ville : pas de convoi (le pick-up ne part qu'a la fin du chapitre).
   if (!CITY) updateConvoy();
@@ -5985,6 +6183,7 @@ function step(dt: number, time: number): void {
     if (victoryT > 3.2) { victoryT = 0; showVictory(); }
   }
   if (CITY) updateCityVictory(dt);
+  updateTrip(dt);
 }
 
 const clock = new THREE.Clock();
@@ -6185,6 +6384,7 @@ function drawFrame(): void {
   cityGame?.placeLabels(dt);
   for (const dp of dynPads.values()) placeLabel(dp.label, dp.x, 0.3, dp.z - 1.4);
   if (homeZone?.on) placeLabel(homeZone.label, L.busPad.x, 0.3, L.busPad.z - 1.4);
+  if (tripZone?.on) placeLabel(tripZone.label, tripZone.at.x, 0.3, tripZone.at.z - 1.4);
   // Palissade : une seule etiquette, celle du troncon abime le plus proche.
   let wallLabel: Section | null = repairTarget;
   const wl = allWalls();
@@ -6278,6 +6478,13 @@ refreshTravel();
 try { restoreStock(); } catch (err) { console.error(err); }
 player.hp = player.maxHp;
 player.position.set(L.spawn.x, 0, L.spawn.z);
+// Arrivee en pick-up (vallee ; la ville suivra avec son garage) : de jour, devant le garage si la
+// partie existait ; le pick-up est gare. Rien d'autre ne change (hors ligne, quetes, nuit en cours).
+if (!CITY && takeArrival()) {
+  if (save.playTime > 0 && (!save.cycle || save.phase === 'day')) player.position.set(L.tripSpawn.x, 0, L.tripSpawn.z);
+  truck?.park();
+  toast('🚙 De retour à la vallée : ton pick-up est au garage');
+}
 const camTarget = player.position.clone();
 sfx.setMuted(save.muted);
 ui.sound.textContent = save.muted ? '🔇 Son coupé' : '🔊 Son activé';
@@ -6295,6 +6502,23 @@ boot('gains hors ligne');
 offlineGains();
 boot('shaders');
 precompile();
+// Vallee : un appel radio en attente (le Refuge, une fois le bus pret) passe peu apres le lancement :
+// une partie deja a l'objectif 45 n'en avancerait aucun pour l'entendre. Une fenetre ouverte
+// (gains hors ligne) le fait attendre un peu.
+function radioSoon(tries: number): void {
+  try {
+    if (ui.modal.classList.contains('show') && tries > 0) {
+      window.setTimeout(() => radioSoon(tries - 1), 3000);
+      return;
+    }
+    const n = save.radio.length;
+    playRadio();
+    if (save.radio.length !== n) persist();
+  } catch (err) { console.error(err); }
+}
+if (!CITY) {
+  try { window.setTimeout(() => radioSoon(20), 4000); } catch (err) { console.error(err); }
+}
 requestAnimationFrame(frame);
 
 // Acces pour les tests automatiques.
@@ -6316,6 +6540,9 @@ requestAnimationFrame(frame);
   objectives: OBJECTIVES, objTarget: () => objectiveBlock()?.at ?? currentObjective()?.target() ?? null, objectiveBlock, dynPads, renderSheet, renderReserve,
   /** Ville : la fin du chapitre (depart en cours, zone de retour affichee). */
   cityWin: () => ({ t: cityWinT, home: !!homeZone?.on, homeT: homeZone?.t ?? 0 }),
+  /** Le voyage en pick-up : sortie en cours, zone affichee, zone ouverte. */
+  trip: () => ({ t: tripT, on: !!tripZone?.on, ready: tripReady(), armed: !!tripZone?.armed, zt: tripZone?.t ?? 0 }),
+  truck, garageLid, garageReady: () => garageReady, threat: () => threat(),
   /** Donne n objets : dans le sac tant qu'il y a de la place, puis au depot. */
   giveItem: (t: ItemType, n: number) => {
     for (let i = 0; i < n; i++) {

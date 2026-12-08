@@ -1,5 +1,7 @@
-// Ton pick-up en ville (chapitre 2) : demoli pendant la chute du Refuge, il se repare en trois
-// chantiers (moteur ; roues et blindage ; plein et provisions) puis te ramene a la vallee.
+// Ton pick-up : en ville (chapitre 2), demoli pendant la chute du Refuge, il se repare en trois
+// chantiers (moteur ; roues et blindage ; plein et provisions) ; dans la vallee (chaine 'valley'),
+// l'epave du garage de la ferme se repare en quatre (moteur ; roues et carrosserie ; blindage au
+// metal ; plein et provisions). Il fait ensuite la navette entre les deux cartes (drivePath).
 // Meme surface que le Bus de la vallee (root, stage, driving, setStage, update, lights) pour que
 // main.ts les traite pareil. Kaki delave, sans logo ni inscription.
 // Quatre maillages : la carrosserie (fixe), l'aspect de l'etape (geometrie echangee a chaque
@@ -125,9 +127,28 @@ function cargo(g: THREE.Group): void {
   );
 }
 
-function stageParts(stage: number): THREE.Object3D {
+/** Quelle chaine de chantiers : la ville (3 etapes) ou le garage de la vallee (4 etapes). */
+export type PickupChain = 'city' | 'valley';
+
+/** L'aspect d'une etape : capot ouvert, epave, blindage, chargement, phares (table du contrat). */
+interface Look { open: boolean; wreck: boolean; armour: boolean; cargo: boolean; lights: boolean }
+
+function lookOf(chain: PickupChain, stage: number): Look {
+  if (chain === 'valley') {
+    // 0 epave, 1 moteur, 2 roues et carrosserie (propre), 3 blindage, 4 plein et provisions.
+    return { open: stage === 0, wreck: stage <= 1, armour: stage >= 3, cargo: stage >= 4, lights: stage >= 4 };
+  }
+  // 0 epave, 1 moteur, 2 roues et blindage, 3 plein.
+  return { open: stage === 0, wreck: stage <= 1, armour: stage >= 2, cargo: stage >= 3, lights: stage >= 3 };
+}
+
+/** La derniere etape de chaque chaine. */
+export const PICKUP_LAST: Record<PickupChain, number> = { city: 3, valley: 4 };
+
+function stageParts(chain: PickupChain, stage: number): THREE.Object3D {
+  const k = lookOf(chain, stage);
   const g = new THREE.Group();
-  if (stage === 0) {
+  if (k.open) {
     // Capot ouvert (charniere a l'arriere), moteur a nu.
     const lid = lpBox(1.22, 0.05, 1.74, KHAKI_LIGHT, -0.61, 0, 0);
     const hinge = group(lid);
@@ -137,9 +158,9 @@ function stageParts(stage: number): THREE.Object3D {
   } else {
     g.add(closedBonnet());
   }
-  if (stage <= 1) wreckBits(g);
-  else armour(g);
-  if (stage >= 3) cargo(g);
+  if (k.wreck) wreckBits(g);
+  if (k.armour) armour(g);
+  if (k.cargo) cargo(g);
   return g;
 }
 
@@ -171,8 +192,12 @@ export class Pickup {
   private readonly look: THREE.Mesh;
   private readonly wheels: THREE.InstancedMesh;
   private readonly smoke: THREE.Mesh;
-  private readonly geos: (THREE.BufferGeometry | null)[] = [null, null, null, null];
+  private readonly geos: (THREE.BufferGeometry | null)[];
   private spin = 0;
+  /** Le trace suivi par drivePath (vide : pas de trace) et ses longueurs cumulees. */
+  private path: { x: number; z: number }[] = [];
+  private cum: number[] = [];
+  private walked = 0;
   private fromX = 0;
   private toX = 0;
   private secs = 0;
@@ -184,10 +209,14 @@ export class Pickup {
    * `at` : emplacement de l'epave ; le modele a l'avant vers -x, donc ry = 0 : face a l'ouest.
    * `foot` : son emprise (CP.foot.bus), rendue par solids().
    */
-  constructor(scene: THREE.Scene, private readonly at: { x: number; z: number; ry: number }, private readonly foot: Foot = FOOT_DEFAULT) {
+  constructor(
+    scene: THREE.Scene, private readonly at: { x: number; z: number; ry: number }, private readonly foot: Foot = FOOT_DEFAULT,
+    readonly chain: PickupChain = 'city',
+  ) {
     const g = this.root;
+    this.geos = Array.from({ length: PICKUP_LAST[chain] + 1 }, () => null);
     g.add(fuse(bodyParts()));
-    this.look = fuse(stageParts(0));
+    this.look = fuse(stageParts(chain, 0));
     this.geos[0] = this.look.geometry;
     g.add(this.look);
     const w = fuse(wheelParts());
@@ -212,31 +241,67 @@ export class Pickup {
     scene.add(g);
   }
 
-  /** 0 epave (pneus a plat, grille arrachee, toles tordues), 1 moteur (capot ferme, fumee), 2 roues et blindage, 3 plein (phares). */
+  /**
+   * Ville : 0 epave (pneus a plat, grille arrachee, toles tordues), 1 moteur (capot ferme, fumee),
+   * 2 roues et blindage, 3 plein (phares). Vallee : 0 epave, 1 moteur, 2 roues et carrosserie,
+   * 3 blindage au metal, 4 plein et provisions (phares).
+   */
   setStage(stage: number): void {
-    const s = Math.max(0, Math.min(3, Math.floor(stage)));
+    const s = Math.max(0, Math.min(PICKUP_LAST[this.chain], Math.floor(stage)));
     if (s !== this.stage && s >= 1) this.puff = 5;
     this.stage = s;
     let geo = this.geos[s];
     if (!geo) {
-      geo = fuse(stageParts(s)).geometry;
+      geo = fuse(stageParts(this.chain, s)).geometry;
       this.geos[s] = geo;
     }
     this.look.geometry = geo;
+    const lit = lookOf(this.chain, s).lights;
     for (const l of this.lights) {
-      l.visible = s >= 3;
-      (l.material as THREE.SpriteMaterial).opacity = s >= 3 ? 0.9 : 0;
+      l.visible = lit;
+      (l.material as THREE.SpriteMaterial).opacity = lit ? 0.9 : 0;
     }
     this.placeWheels();
   }
 
   /** Le depart : de sa place jusqu'a x = toX en `secs` secondes (demarrage doux, puis lancee). */
   drive(toX: number, secs: number): void {
+    this.path = [];
     this.fromX = this.root.position.x;
     this.toX = toX;
     this.secs = Math.max(0.1, secs);
     this.aimed = true;
     this.driving = 0.001;
+  }
+
+  /**
+   * Suit un trace (sortie du garage, route) en `secs` secondes : meme loi de vitesse que drive()
+   * (demarrage doux sur 40 %, puis vitesse constante), cap tourne en douceur vers la tangente,
+   * roues qui tournent. Le pick-up reste au dernier point a la fin.
+   */
+  drivePath(path: readonly { x: number; z: number }[], secs: number): void {
+    if (path.length < 2) return;
+    this.path = path.map((p) => ({ x: p.x, z: p.z }));
+    this.cum = [0];
+    for (let i = 1; i < this.path.length; i++) {
+      const a = this.path[i - 1]!, b = this.path[i]!;
+      this.cum.push(this.cum[i - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
+    }
+    this.walked = 0;
+    this.secs = Math.max(0.1, secs);
+    this.aimed = true;
+    this.driving = 0.001;
+    this.root.position.set(this.path[0]!.x, 0, this.path[0]!.z);
+  }
+
+  /** De retour a sa place, immobile (apres un depart, ou au chargement). */
+  park(): void {
+    this.path = [];
+    this.aimed = false;
+    this.driving = 0;
+    this.root.position.set(this.at.x, 0, this.at.z);
+    this.root.rotation.y = this.at.ry;
+    this.placeWheels();
   }
 
   /** Les cercles de collision de l'epave a sa place (CP.foot.bus). */
@@ -259,6 +324,10 @@ export class Pickup {
     }
     this.driving += dt;
     const p = this.root.position;
+    if (this.path.length >= 2) {
+      this.followPath(dt);
+      return;
+    }
     const x0 = p.x;
     if (this.aimed) {
       const t = Math.min(1, this.driving / this.secs);
@@ -273,6 +342,32 @@ export class Pickup {
     const local = (p.x - x0) * Math.cos(this.root.rotation.y);
     if (local !== 0) {
       this.spin -= local / WHEEL_R;
+      this.placeWheels();
+    }
+  }
+
+  /** Une image de drivePath : abscisse curviligne, position sur le trace, cap lisse, roues. */
+  private followPath(dt: number): void {
+    const total = this.cum[this.cum.length - 1]!;
+    const t = Math.min(1, this.driving / this.secs);
+    const a = 0.4;
+    const e = (t < a ? (t * t) / (2 * a) : t - a / 2) / (1 - a / 2);
+    const s = total * e;
+    let i = 1;
+    while (i < this.cum.length - 1 && this.cum[i]! < s) i++;
+    const pa = this.path[i - 1]!, pb = this.path[i]!;
+    const len = this.cum[i]! - this.cum[i - 1]! || 1;
+    const k = Math.max(0, Math.min(1, (s - this.cum[i - 1]!) / len));
+    this.root.position.set(pa.x + (pb.x - pa.x) * k, 0, pa.z + (pb.z - pa.z) * k);
+    // Avant du modele vers -x : ry = atan2(dz, -dx). Plus court chemin, sans saut aux coins.
+    const want = Math.atan2(pb.z - pa.z, -(pb.x - pa.x));
+    let d = want - this.root.rotation.y;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.root.rotation.y += d * Math.min(1, dt * 8);
+    const ds = s - this.walked;
+    this.walked = s;
+    if (ds !== 0) {
+      this.spin += ds / WHEEL_R;
       this.placeWheels();
     }
   }

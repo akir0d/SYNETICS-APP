@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { mergeColored } from './bake';
 import {
   C, at, blob, box, cone, corrugated, cyl, glow, group, lathe, mat, mixHex, paint, pill, plank, puff, rbox, rcone, rcyl, rng, shadow, sphere,
-  torus, uniqueMat, type Profile,
+  torus, uniqueMat, vgrad, type Profile,
 } from './kit';
 import { L } from './layout';
 import { LEVEL } from './level';
@@ -17,7 +17,7 @@ import { cityTowerSkin } from './city/towers';
 
 /** Ville : les tours de guet sont des miradors d'acier (echafaudage, toles, sacs de sable). */
 const CITY = LEVEL === 'ville';
-import { concertina, crate, drum, gasBottle, paintedBoard, sandbags, sheet, tarp } from './props';
+import { concertina, crate, drum, gasBottle, jerrycan, paintedBoard, sandbags, sheet, tarp } from './props';
 
 export interface Building {
   group: THREE.Group;
@@ -1986,6 +1986,95 @@ export function warehouse(x: number, z: number): Building {
 // ---------------------------------------------------------------- le bus
 
 /** Le bus : epave rouillee au depart, il se refait une beaute a chaque etape. */
+// ---------------------------------------------------------------- le garage de la ferme
+
+/**
+ * L'ancienne maison de la ferme restauree en garage (meme emprise que la ruine : 5 x 3,6 m,
+ * centre L.farmhouse, x vers l'est). Murs nord et ouest pleins (la cheminee de la maison est
+ * gardee), muret bas au sud (cote camera), porte basculante ouverte a l'est, etabli, lampe
+ * baladeuse, bidons. Le toit (`lid`) est fusionne a part, origine a l'egout (y 2,3) : il se
+ * replie quand le joueur approche (garage.ts).
+ */
+export function garage(): Building & { lid: THREE.Object3D } {
+  const g = new THREE.Group();
+  const lime = 0xd8cfc0;
+  const wallM = (m: THREE.Mesh) => vgrad(m, mixHex(lime, 0x8a7a66, 0.25), 0xe3dacb);
+  const wood = C.woodDark;
+  // Dalle de beton, tache d'huile sous le moteur.
+  g.add(part(0,
+    box(4.7, 0.04, 3.3, mixHex(C.concrete, 0x6f685c, 0.2), 0, 0.02, 0),
+    cyl(0.75, 0.75, 0.01, 0x3a3833, 12, 1.4, 0.045, 0.1), cyl(0.35, 0.35, 0.01, 0x2f2d2a, 10, 1.9, 0.05, -0.35),
+  ));
+  // Mur nord plein et la cheminee de brique de la maison (on reconnait l'ancienne ferme).
+  g.add(part(0.1,
+    wallM(box(5, 2.7, 0.3, lime, 0, 1.35, -1.8)),
+    rbox(0.6, 3.3, 0.6, C.brick, 0.06, -1.9, 1.65, -1.75), plank(0.72, 0.12, 0.72, mixHex(C.brick, 0x000000, 0.2), -1.9, 3.32, -1.75),
+    plank(0.34, 2.8, 0.34, wood, -2.5, 1.4, -1.8), plank(0.34, 2.8, 0.34, wood, 2.5, 1.4, -1.8),
+  ));
+  // Mur ouest plein.
+  g.add(part(0.12, wallM(box(0.3, 2.7, 3.6, lime, -2.5, 1.35, 0)), plank(0.34, 2.8, 0.34, wood, -2.5, 1.4, 1.8)));
+  // Muret sud (h 1,0), appui de briques : la camera voit dedans.
+  g.add(part(0.05,
+    wallM(box(5, 1.0, 0.3, lime, 0, 0.5, 1.8)),
+    plank(5.1, 0.1, 0.4, C.brick, 0, 1.05, 1.8),
+  ));
+  // La porte, a l'est : deux montants, linteau, porte basculante ouverte a l'horizontale.
+  const door = 0x3f5a3a;
+  g.add(part(0.2,
+    plank(0.24, 2.5, 0.24, wood, 2.5, 1.25, -1.65), plank(0.24, 2.5, 0.24, wood, 2.5, 1.25, 1.65),
+    plank(0.3, 0.2, 3.6, wood, 2.5, 2.55, 0),
+  ));
+  g.add(part(2.4,
+    box(0.7, 0.06, 3.0, door, 2.85, 2.45, 0),
+    ...[-1, 0, 1].map((i) => box(0.66, 0.03, 0.08, mixHex(door, 0x000000, 0.25), 2.85, 2.495, i * 0.95)),
+    box(0.06, 0.05, 3.0, mixHex(door, 0xffffff, 0.12), 3.2, 2.45, 0),
+  ));
+  // Etabli contre le mur nord (a cote de la cheminee) : plateau, pieds, etagere, etau, outils.
+  const bx0 = -1.45;
+  const bx1 = 0.15;
+  const bxc = (bx0 + bx1) / 2;
+  g.add(part(0.3,
+    plank(bx1 - bx0, 0.08, 0.45, BOARD, bxc, 0.86, -1.325),
+    ...[bx0 + 0.06, bx1 - 0.06].flatMap((x) => [plank(0.07, 0.82, 0.07, BOARD2, x, 0.41, -1.5), plank(0.07, 0.82, 0.07, BOARD2, x, 0.41, -1.15)]),
+    plank(bx1 - bx0 - 0.1, 0.05, 0.38, BOARD3, bxc, 0.25, -1.325),
+    box(0.16, 0.12, 0.14, 0x6e7378, bx1 - 0.22, 0.96, -1.2), box(0.04, 0.04, 0.22, 0x4a4f54, bx1 - 0.22, 0.98, -1.06),
+    box(0.3, 0.04, 0.05, 0x3a3d40, bxc - 0.2, 0.92, -1.25), box(0.06, 0.06, 0.08, 0x3a3d40, bxc - 0.06, 0.93, -1.25),
+    box(0.26, 0.025, 0.07, 0x8a8f91, bxc + 0.25, 0.915, -1.4),
+    at(crate(0.4, C.woodLight), bx0 + 0.3, 0.27, -1.33),
+  ));
+  // Lampe baladeuse accrochee au mur nord : cage jaune, cable noir qui pend (pas de lumiere).
+  const lamp = group(
+    rcyl(0.07, 0.07, 0.2, C.bulb, 0.3, 0, 0, 0),
+    ...[0, 1, 2, 3].map((i) => box(0.012, 0.22, 0.012, 0x3a3a36, Math.cos(i * Math.PI / 2) * 0.08, 0, Math.sin(i * Math.PI / 2) * 0.08)),
+    cyl(0.035, 0.035, 0.14, 0x2b2b2b, 6, 0, 0.16, 0),
+  );
+  lamp.position.set(0.5, 1.9, -1.55);
+  g.add(part(1.6, lamp, cyl(0.012, 0.012, 1.0, 0x1f1f1f, 4, 0.55, 1.28, -1.6), box(0.06, 0.06, 0.04, 0x3a3d40, 0.5, 2.1, -1.64)));
+  // Bidons rouges contre le muret sud, a l'interieur.
+  g.add(part(0.2, ...[-1.6, -1.25, -0.9].map((x, i) => at(jerrycan(), x, 0.04, 1.5, i === 1 ? 0.08 : -0.05))));
+  // Le toit : tole ondulee galvanisee mono-pente (2,9 au nord, 2,35 au sud), plaques de rouille,
+  // chevrons, gouttiere. Fusionne a part ; ses pieces sont placees par rapport a l'egout (y 2,3).
+  const Y0 = 2.3;
+  const roof = new THREE.Group();
+  const sheetRoof = tinRoof(5.6, 4.24, 0x9aa0a4, C.rust);
+  sheetRoof.position.set(0, 2.625 - Y0 + 0.03, 0);
+  sheetRoof.rotation.x = Math.atan2(0.55, 4.2);
+  roof.add(sheetRoof);
+  const rustPatch = box(1.0, 0.02, 0.9, mixHex(C.rust, 0x9aa0a4, 0.35), -1.6, 2.86 - Y0, -1.2);
+  rustPatch.rotation.x = Math.atan2(0.55, 4.2);
+  roof.add(rustPatch);
+  for (const x of [-2.4, -0.8, 0.8, 2.4]) {
+    const raf = plank(0.12, 0.14, 4.2, wood, x, 2.56 - Y0, 0);
+    raf.rotation.x = Math.atan2(0.55, 4.2);
+    roof.add(raf);
+  }
+  roof.add(along(cyl(0.07, 0.07, 5.7, 0x7d8378, 8, 0, 2.33 - Y0, 2.12), 'x'));
+  const lid = mergeColored(roof);
+  lid.position.set(0, Y0, 0);
+  g.add(lid);
+  return { group: hidden(g, L.farmhouse.x, L.farmhouse.z), live: [lid], lid };
+}
+
 export class Bus {
   readonly root = new THREE.Group();
   private readonly body: THREE.Mesh;

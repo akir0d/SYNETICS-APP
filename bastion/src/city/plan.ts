@@ -122,6 +122,11 @@ export function cityPlan() {
     /** Ton pick-up accidente, a l'est de la porte sud (face a l'ouest), et sa zone. */
     bus: { x: 16.4, z: 16.6 },
     busPad: { x: 16.4, z: 13.4 },
+    /** Le garage du Refuge (voie express) : place du pick-up, zone, sortie vers l'ouest, arrivee. */
+    garage: { x: 16.2, z: 16.6, ry: 0 },
+    garagePad: { x: 16.4, z: 13.4 },
+    garageDrive: [{ x: 16.2, z: 16.6 }, { x: 11.8, z: 16.6 }, { x: 8.4, z: 18.9 }, { x: -52, z: 18.9 }] as P2[],
+    tripSpawn: { x: 18.8, z: 13.0 },
     /** Pas de foret en ville. */
     forest: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 },
     scrap: [] as ScrapSpot[],

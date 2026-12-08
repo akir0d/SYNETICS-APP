@@ -39,5 +39,9 @@ Source unique : `design/icon.svg`. `npm run icons` régénère toutes les icône
   l'horloge du téléphone ne redonne ni coffre, ni pubs, ni gains hors ligne.
 - Hors ligne : `src/offline.ts` simule la production (récolte, porteur, clients, caissière) ;
   les pièces attendent dans `save.pendingOffline` jusqu'à ce que le joueur les encaisse.
-- Les tests de jeu sont faits par le propriétaire : vérifier la compilation (`npx tsc --noEmit`),
-  ne pas lancer de serveur ni de navigateur de test.
+- Les vraies parties sont faites par le propriétaire sur Android. Vérifier la compilation
+  (`npx tsc --noEmit`).
+- Captures autorisées : on peut lancer le jeu localement (serveur Vite) et le piloter avec le
+  Chromium + Playwright préinstallés (sans écran), au format téléphone portrait, pour vérifier
+  ce qui se voit à l'écran (lisibilité, ronds, modèles, textes) avant de livrer un APK. Arrêter
+  le serveur une fois les captures faites.

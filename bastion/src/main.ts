@@ -2412,6 +2412,9 @@ function objBanner(title: string, sub: string): void {
 
 /** Un message radio debloque par l'objectif atteint (une seule fois chacun). */
 function playRadio(): void {
+  // Vallee : pendant le depart du bus (bus3 vient d'etre paye), la radio attend la fenetre « Le bus
+  // roule ! », qui la relance en se fermant (l'appel du Refuge vient apres, pas avant).
+  if (!CITY && victoryT > 0) return;
   // Sans antenne, rien ne passe : il faut reparer le vieux pylone entre le camp et la ferme.
   if (!isBuilt('radio')) {
     if (RADIO.some((r) => save.obj >= r.at && !save.radio.includes(r.at))) {

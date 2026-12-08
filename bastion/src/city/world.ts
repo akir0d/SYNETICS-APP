@@ -24,6 +24,7 @@ import { armyTruck } from './refuge';
 import { placeLotStages, refugeDecor, refugeDecorPlan } from './camp';
 import { placeFoot } from './geom';
 import { CP } from './plan';
+import { cityGarage } from './garage';
 import type { Circle } from '../physics';
 
 export function buildCityWorld(scene: THREE.Scene): World {
@@ -40,6 +41,8 @@ export function buildCityWorld(scene: THREE.Scene): World {
   depot(scene, w, r);
   skyline(scene, w, r);
   for (const b of BLOCKS) wallBox(w, b);
+  // Le garage du Refuge, sur la voie express, autour de ton pick-up (socle fige, toit a part).
+  cityGarage(scene, w);
   // Limite nord (les socles des tours) et est.
   seg(w, -24, -45.5, 53, -45.5);
   seg(w, 53, -45.5, 53, STATION.minZ);
@@ -854,6 +857,9 @@ export const MAT = mat;
 function busySpots(): { x: number; z: number }[] {
   const out: { x: number; z: number }[] = [...CP.checkpoint.spots, CP.checkpoint.family, CP.checkpoint.guerite, CP.caravan.cart, CP.caravan.zone];
   out.push({ x: L.stall.x - 2, z: L.stall.z }, { x: L.stall.x + 2, z: L.stall.z }, L.bus, L.busPad, L.farmGate, L.farmWallPad);
+  // Les quatre coins du garage du Refuge.
+  const G = CP.garage;
+  out.push({ x: G.x0, z: G.z0 }, { x: G.x1, z: G.z0 }, { x: G.x0, z: G.z1 }, { x: G.x1, z: G.z1 });
   out.push(...Object.values(L.pads), ...Object.values(CP.pads), ...Object.values(CP.up));
   for (const n of CP.salvage) out.push(n.stand, n);
   for (const j of CP.jams) for (const c of j.cars) out.push(c.stand, c);

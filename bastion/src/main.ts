@@ -237,9 +237,9 @@ const B: Record<string, Building> = CITY ? { ...cityBuildings(ANCHORS) } : {
 };
 for (const b of Object.values(B)) scene.add(b.group);
 B.tower = tower;
-/** Ville : ton pick-up accidente (meme surface que le bus). */
+/** Ville : ton pick-up accidente, gare au garage du Refuge (meme surface que le bus). */
 type Vehicle = Pick<Bus, 'root' | 'driving' | 'setStage' | 'update'>;
-const bus: Vehicle = CITY ? new Pickup(scene, { x: L.bus.x, z: L.bus.z, ry: 0 }, CP.foot.bus) : new Bus(scene);
+const bus: Vehicle = CITY ? new Pickup(scene, L.garage, CP.foot.bus) : new Bus(scene);
 /** Le bus : ses collisions disparaissent quand il est parti en convoi (plus de mur invisible). */
 const busSolids: (Disc & { off?: boolean })[] = CITY ? (bus as Pickup).solids()
   : [{ x: L.bus.x - 2, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x, z: L.bus.z, r: 1.4, off: false }, { x: L.bus.x + 2, z: L.bus.z, r: 1.4, off: false }];
@@ -258,8 +258,10 @@ if (!CITY) {
   world.solids.push(truckNose);
 }
 /** Le toit du garage se replie (joueur a moins de 9 m, pick-up qui roule) ; actif une fois restaure. */
-const garageLid = garageB ? new GarageLid(garageB.lid, L.farmhouse.x, L.farmhouse.z) : null;
-let garageReady = false;
+const garageLid = garageB ? new GarageLid(garageB.lid, L.farmhouse.x, L.farmhouse.z)
+  : world.garageLid ? new GarageLid(world.garageLid, (CP.garage.x0 + CP.garage.x1) / 2, (CP.garage.z0 + CP.garage.z1) / 2) : null;
+/** Vallee : le garage est restaure ; ville : le garage du Refuge est toujours debout. */
+let garageReady = CITY;
 
 /** Ville : les cercles d'une emprise du plan (CP.foot) poses a l'ancre. */
 const footAt = (id: string, p: { x: number; z: number }, ry = 0): Disc[] => placeFoot(CP.foot[id] ?? [], p.x, p.z, ry);
@@ -4532,7 +4534,6 @@ function interact(dt: number): void {
   }
 
   interactEvents(dt, settled);
-  if (CITY) updateHomeZone(dt, settled);
   updateTripZone(dt, settled);
   // Reparations et niveau du camp : memes regles que les chantiers.
   syncDynPads();
@@ -5360,12 +5361,12 @@ function showVictory(): void {
 
 // ---- Ville : la fin du chapitre 2. Le pick-up repare (troisieme chantier) part au matin suivant,
 // ou tout de suite s'il fait jour : la caravane repart, les clients s'en vont comme au soir, le pick-up
-// sort vers l'ouest par la voie express (z 18) et la camera le suit, puis la fenetre de fin. Ensuite
-// il est de retour a sa place et une zone permanente devant lui propose de rentrer a la vallee.
+// sort du garage du Refuge et file vers l'ouest par la voie express (z 18.9), la camera le suit, puis
+// la fenetre de fin. Ensuite il est de retour au garage et la zone de voyage 🏡 devant lui propose de
+// rentrer a la vallee, quand on veut (de jour).
 
-const CITY_HOME_LINE = 'La route du retour vers la ville passera par le garage de la vallée, dans la prochaine version. Ta partie en ville reste sauvegardée.';
-/** Le depart : jusqu'a x -52 en 6 s, sur la voie (z 18). */
-const CITY_DRIVE = { toX: -52, secs: 6, z: 18 };
+/** Le depart de fin de chapitre : la sortie du garage (L.garageDrive), en 6 s. */
+const CITY_WIN_SECS = 6;
 /** > 0 : le pick-up roule (secondes ecoulees). */
 let cityWinT = 0;
 /** Attente avant le depart (le chantier vient de se terminer, ou le jeu vient de demarrer). */
@@ -5384,18 +5385,13 @@ function choiceModal(html: string, buttons: { label: string; act?: () => void }[
   });
 }
 
-function goValley(): void {
-  persist();
-  travelTo('vallee');
-}
-
 function startCityVictory(): void {
   save.won = true;
   save.wonDay = save.day;
   markChapter('ch2');
   // Comme au soir : la caravane repart, les clients quittent le comptoir (market ferme pendant le depart).
   endDayEvents();
-  (bus as Pickup).drive(CITY_DRIVE.toX, CITY_DRIVE.secs);
+  (bus as Pickup).drivePath(L.garageDrive, CITY_WIN_SECS);
   for (const c of busSolids) c.off = true;
   cityWinT = 0.001;
   sfx.sfxVictory();
@@ -5403,10 +5399,9 @@ function startCityVictory(): void {
   persist();
 }
 
-/** Le pick-up revient a sa place (apres le depart, ou au chargement). */
+/** Le pick-up revient au garage (apres le depart, ou au chargement). */
 function parkPickup(): void {
-  bus.driving = 0;
-  bus.root.position.set(L.bus.x, 0, L.bus.z);
+  (bus as Pickup).park();
   for (const c of busSolids) c.off = false;
 }
 
@@ -5425,7 +5420,10 @@ function showCityVictory(): void {
       <div><b>${people}</b><span>résidents</span></div>
       <div><b>${mins} min</b><span>de jeu</span></div>
     </div>
-    <p class="muted">${CITY_HOME_LINE}</p>`, [{ label: '🏡 Retour à la vallée', act: goValley }, { label: 'Rester en ville' }]);
+    <p class="muted">Ton pick-up t’attend au garage du Refuge : arrête-toi devant lui pour rentrer à la vallée. Chaque partie reste sauvegardée.</p>`,
+  // Le pick-up vient de rouler sous les yeux du joueur : on part tout de suite.
+  // (Fenetre rattrapee au lancement de nuit : la zone repond alors par son toast.)
+  [{ label: '🏡 Retour à la vallée', act: () => (save.cycle && save.phase === 'night' ? askTrip() : goTrip()) }, { label: 'Rester' }]);
   sfx.sfxVictory();
   for (let i = 0; i < 3; i++) setTimeout(() => particles.burst(player.position.clone().setY(3), [0xffd84a, 0xff8fb1, 0x8be36b, 0x6fd3ff], 60, { speed: 8, up: 9, size: 0.2, life: 1.6 }), i * 300);
   persist();
@@ -5437,14 +5435,13 @@ function updateCityVictory(dt: number): void {
   const modal = ui.modal.classList.contains('show');
   if (cityWinT > 0) {
     cityWinT += dt;
-    // Le pick-up rejoint la voie (z 18) en sortant de sa place, puis file vers l'ouest.
+    // Le pick-up sort du garage tout droit, rejoint la voie (z 18.9) et file vers l'ouest (son trace).
     const p = bus.root.position;
-    p.z += (CITY_DRIVE.z - p.z) * Math.min(1, dt * 1.6);
     // Vu de trois quarts, comme le jeu : la camera le suit (et le reprend le temps de la fenetre).
     camFocus.x = p.x;
     camFocus.z = p.z;
     camFocus.t = 0.4;
-    if (cityWinT > CITY_DRIVE.secs + 0.9 && !modal) {
+    if (cityWinT > CITY_WIN_SECS + 0.9 && !modal) {
       cityWinT = 0;
       showCityVictory();
     }
@@ -5463,55 +5460,11 @@ function updateCityVictory(dt: number): void {
   if (cityWinWait > 2) startCityVictory();
 }
 
-/** Ville, apres la victoire : la zone 🏡 devant le pick-up (rester 1 s dessus, puis confirmer). */
-const homeZone = CITY ? (() => {
-  const ring = new THREE.Mesh(PAD_RING, ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(L.busPad.x, 0.05, L.busPad.z);
-  const fill = new THREE.Mesh(PAD_FILL, fillMat);
-  fill.rotation.x = -Math.PI / 2;
-  fill.position.set(L.busPad.x, 0.045, L.busPad.z);
-  ring.visible = fill.visible = false;
-  scene.add(ring, fill);
-  const label = document.createElement('div');
-  label.className = 'pad-label off';
-  label.innerHTML = `<span class="pl-icon">🏡</span><span class="pl-name">Retour à la vallée</span>`;
-  labels.appendChild(label);
-  return { ring, fill, label, t: 0, armed: false, on: false };
-})() : null;
-
-function updateHomeZone(dt: number, settled: boolean): void {
-  const z = homeZone;
-  if (!z) return;
-  const on = save.won && cityWinT === 0 && save.seen.includes('ch2-fin');
-  if (on !== z.on) {
-    z.on = on;
-    z.ring.visible = z.fill.visible = on;
-    z.label.classList.toggle('off', !on);
-    // Pas de fenetre si on s'y tient deja en arrivant : il faut en sortir d'abord.
-    z.armed = false;
-    z.t = 0;
-  }
-  if (!on) return;
-  const here = near(L.busPad.x, L.busPad.z, 1.45);
-  if (!here) z.armed = true;
-  if (!here || !z.armed || !settled || ui.modal.classList.contains('show')) z.t = 0;
-  else z.t += dt;
-  z.fill.scale.setScalar(Math.max(0.001, Math.min(1, z.t)));
-  if (z.t >= 1) {
-    z.t = 0;
-    z.armed = false;
-    choiceModal(`<div class="modal-big">🏡</div><h2>Retour à la vallée</h2>
-      <p>Ton pick-up est prêt à repartir vers le camp de la vallée.</p>
-      <p class="muted">${CITY_HOME_LINE}</p>`, [{ label: '🏡 Retour à la vallée', act: goValley }, { label: 'Rester en ville' }]);
-  }
-}
-
 // ---- Les allers-retours en pick-up. Vallee : une fois le pick-up du garage repare (truck4), une zone
 // 🌆 devant lui ; s'y tenir 1 s immobile (de jour) propose de partir. Le pick-up sort du garage, traverse
 // la ferme et file par la route de l'ouest, la camera le suit, puis la carte change (travelTo). Chaque
 // carte garde sa sauvegarde ; l'etat du voyage a sa propre cle (trip.ts).
-// Ville : la meme zone remplacera homeZone (🏡 Retour a la vallee) avec le garage du Refuge.
+// Ville : la meme zone 🏡 (Retour a la vallee) devant le garage du Refuge, une fois le chapitre 2 fini.
 
 /** Duree de la sortie du pick-up (s). */
 const TRIP_SECS = CITY ? 6 : 6.5;
@@ -5535,8 +5488,7 @@ function makeTripZone(at: { x: number; z: number }, icon: string, name: string) 
   labels.appendChild(label);
   return { at, ring, fill, label, t: 0, armed: false, on: false };
 }
-// Ville : branchee avec le garage du Refuge (elle remplacera homeZone, meme place et etiquette).
-const tripZone = CITY ? null : makeTripZone(L.garagePad, '🌆', 'Partir pour la ville');
+const tripZone = makeTripZone(L.garagePad, CITY ? '🏡' : '🌆', CITY ? 'Retour à la vallée' : 'Partir pour la ville');
 
 /** La zone de voyage est-elle ouverte ? (vallee : pick-up repare et garage remonte). */
 function tripReady(): boolean {
@@ -5604,6 +5556,8 @@ function startTrip(): void {
     tripZone.label.classList.add('off');
   }
   truckNose.off = true;
+  // Ville : les disques du pick-up partent avec lui (ils reviennent s'il reste, voir goTrip).
+  if (CITY) for (const c of busSolids) c.off = true;
   tripCar.drivePath(L.garageDrive, TRIP_SECS);
   tripT = 0.001;
   sfx.sfxVictory();
@@ -5656,6 +5610,7 @@ function goTrip(): void {
   tripT = 0;
   tripCar?.park();
   if (!CITY && isBuilt('garage')) truckNose.off = false;
+  if (CITY) for (const c of busSolids) c.off = false;
 }
 
 // ---- hors ligne : une simulation de la production, pas un forfait (voir offline.ts)
@@ -6110,7 +6065,7 @@ function step(dt: number, time: number): void {
   bus.update(dt, time);
   if (truck?.root.visible) truck.update(dt, time);
   // Le toit du garage se replie quand on s'approche, et pendant que le pick-up sort.
-  if (garageLid && garageReady) garageLid.update(dt, player.position.x, player.position.z, tripT > 0);
+  if (garageLid && garageReady) garageLid.update(dt, player.position.x, player.position.z, tripT > 0 || (CITY && bus.driving > 0));
   cityGame?.update(dt, time);
   // Ville : pas de convoi (le pick-up ne part qu'a la fin du chapitre).
   if (!CITY) updateConvoy();
@@ -6383,7 +6338,6 @@ function drawFrame(): void {
   placeHunters(dt);
   cityGame?.placeLabels(dt);
   for (const dp of dynPads.values()) placeLabel(dp.label, dp.x, 0.3, dp.z - 1.4);
-  if (homeZone?.on) placeLabel(homeZone.label, L.busPad.x, 0.3, L.busPad.z - 1.4);
   if (tripZone?.on) placeLabel(tripZone.label, tripZone.at.x, 0.3, tripZone.at.z - 1.4);
   // Palissade : une seule etiquette, celle du troncon abime le plus proche.
   let wallLabel: Section | null = repairTarget;
@@ -6478,12 +6432,24 @@ refreshTravel();
 try { restoreStock(); } catch (err) { console.error(err); }
 player.hp = player.maxHp;
 player.position.set(L.spawn.x, 0, L.spawn.z);
-// Arrivee en pick-up (vallee ; la ville suivra avec son garage) : de jour, devant le garage si la
-// partie existait ; le pick-up est gare. Rien d'autre ne change (hors ligne, quetes, nuit en cours).
-if (!CITY && takeArrival()) {
+// Arrivee en pick-up (les deux cartes) : de jour, devant le garage si la partie de cette carte
+// existait (sinon au camp : le tutoriel commence la ; de nuit : a l'abri) ; le pick-up est gare au
+// garage, dans l'etat de la sauvegarde de cette carte. Rien d'autre ne change (hors ligne, quetes,
+// nuit en cours).
+const arrived = takeArrival();
+/** Ville, premiere arrivee avec le pick-up encore a reparer : la fenetre « Le Refuge » (une fois). */
+let refugeCard = false;
+if (arrived) {
   if (save.playTime > 0 && (!save.cycle || save.phase === 'day')) player.position.set(L.tripSpawn.x, 0, L.tripSpawn.z);
-  truck?.park();
-  toast('🚙 De retour à la vallée : ton pick-up est au garage');
+  tripCar?.park();
+  if (CITY) {
+    for (const c of busSolids) c.off = false;
+    if (!save.seen.includes('arrivee-ville')) {
+      save.seen.push('arrivee-ville');
+      refugeCard = !isBuilt('pickup3');
+    }
+    toast('🚙 Te voilà au Refuge : ton pick-up est au garage, sur la voie express');
+  } else toast('🚙 De retour à la vallée : ton pick-up est au garage');
 }
 const camTarget = player.position.clone();
 sfx.setMuted(save.muted);
@@ -6519,6 +6485,24 @@ function radioSoon(tries: number): void {
 if (!CITY) {
   try { window.setTimeout(() => radioSoon(20), 4000); } catch (err) { console.error(err); }
 }
+// Ville, premiere arrivee en pick-up : la fenetre « Le Refuge », apres celle des gains hors ligne.
+function refugeSoon(tries: number): void {
+  try {
+    if (ui.modal.classList.contains('show') && tries > 0) {
+      window.setTimeout(() => refugeSoon(tries - 1), 1500);
+      return;
+    }
+    showModal(`
+      <div class="modal-big">🚙</div>
+      <h2>Le Refuge</h2>
+      <p>La route bouchée a eu raison de ton pick-up : il attend au garage du Refuge, sur la voie express.</p>
+      <p class="muted">Quand le Refuge tiendra debout, trois chantiers le remettront en état. Tu pourras alors rentrer à la vallée quand tu veux.</p>`, () => persist());
+  } catch (err) { console.error(err); }
+}
+if (refugeCard) {
+  try { window.setTimeout(() => refugeSoon(40), 1200); } catch (err) { console.error(err); }
+}
+if (arrived) persist();
 requestAnimationFrame(frame);
 
 // Acces pour les tests automatiques.
@@ -6539,7 +6523,7 @@ requestAnimationFrame(frame);
   // Harnais de progression (ville) : objectifs, cible, objets donnes, ameliorations de materiaux.
   objectives: OBJECTIVES, objTarget: () => objectiveBlock()?.at ?? currentObjective()?.target() ?? null, objectiveBlock, dynPads, renderSheet, renderReserve,
   /** Ville : la fin du chapitre (depart en cours, zone de retour affichee). */
-  cityWin: () => ({ t: cityWinT, home: !!homeZone?.on, homeT: homeZone?.t ?? 0 }),
+  cityWin: () => ({ t: cityWinT, home: tripZone.on, homeT: tripZone.t }),
   /** Le voyage en pick-up : sortie en cours, zone affichee, zone ouverte. */
   trip: () => ({ t: tripT, on: !!tripZone?.on, ready: tripReady(), armed: !!tripZone?.armed, zt: tripZone?.t ?? 0 }),
   truck, garageLid, garageReady: () => garageReady, threat: () => threat(),

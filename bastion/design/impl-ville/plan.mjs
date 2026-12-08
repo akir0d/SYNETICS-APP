@@ -138,7 +138,9 @@ add('pad:cashier', 'padRecruit', 10.0, 13.0, { pad: true, reg: 'out' });
 add('pad:porter', 'padRecruit', 13.0, 13.0, { pad: true, reg: 'out' });
 add('pad:scav', 'padRecruit', 4.0, 13.0, { pad: true, reg: 'out', never: ['pad:farmer'], same: ['pad:farmer'] });
 add('pad:fisher', 'padRecruit', 7.0, 13.0, { pad: true, reg: 'out', never: ['pad:lumber'], same: ['pad:lumber'] });
-add('bus', 'vehicle', 16.4, 16.6, { solids: [[-1.8, 0, 1.1], [0, 0, 1.1], [1.8, 0, 1.1]], reg: 'out', h: 2 });
+add('bus', 'vehicle', 16.2, 16.6, { solids: [[-1.8, 0, 1.1], [0, 0, 1.1], [1.8, 0, 1.1]], reg: 'out', h: 2, okWith: ['garage'] });
+// Le garage du Refuge autour du pick-up (x 13.3..19.0, z 15.3..17.9 ; murets 0,8, fond 2,8, toit qui se replie).
+add('garage', null, 16.15, 16.6, { box: [5.7, 2.6], reg: 'out', h: 2.8, okWith: ['bus'] });
 add('busPad', 'padVehicle', 16.4, 13.4, { pad: true, reg: 'out', soft: 0.6 });
 add('pad:seal:sewers', null, 2.6, 17.6, { pad: true, reg: 'out' });
 add('pad:family', null, -0.8, 15.0, { pad: true, reg: 'out' });

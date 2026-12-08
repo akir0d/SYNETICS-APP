@@ -119,8 +119,8 @@ export function cityPlan() {
       brickworks: { x: 37.6, z: 0.4 },
       radio: { x: -11.4, z: -13.6 },
     },
-    /** Ton pick-up accidente, a l'est de la porte sud (face a l'ouest), et sa zone. */
-    bus: { x: 16.4, z: 16.6 },
+    /** Ton pick-up accidente, au garage du Refuge (face a l'ouest), et sa zone devant le muret nord. */
+    bus: { x: 16.2, z: 16.6 },
     busPad: { x: 16.4, z: 13.4 },
     /** Le garage du Refuge (voie express) : place du pick-up, zone, sortie vers l'ouest, arrivee. */
     garage: { x: 16.2, z: 16.6, ry: 0 },
@@ -442,8 +442,14 @@ export const CP = Object.freeze({
   /** Mats d'eclairage sur remorque (poches), tete de lampe a 5,5 m. */
   masts: [{ x: -12.2, z: -10.2, r: 0.5 }, { x: -12.4, z: 9.6, r: 0.5 }, { x: 12.2, z: -0.6, r: 0.5 }, { x: 12.2, z: 10.3, r: 0.5 }] as Disc[],
   mastHead: 5.5,
-  /** Obstacles de la route pour les clients (le pick-up, la charrette). */
-  roadBlocks: [{ x: 16.4, z: 16.6, hw: 2.8, hd: 1.2 }, { x: -20.6, z: 16.8, hw: 1.6, hd: 1.0 }],
+  /** Obstacles de la route pour les clients (le garage et son pick-up, la charrette). */
+  roadBlocks: [{ x: 16.15, z: 16.6, hw: 2.85, hd: 1.3 }, { x: -20.6, z: 16.8, hw: 1.6, hd: 1.0 }],
+  /**
+   * Le garage du Refuge, sur la voie express (faces exterieures) : fond d'atelier a l'est, murets
+   * au nord et au sud, porte roulante ouverte a l'ouest (seuil ferme pour le joueur : le pick-up
+   * l'occupe). city/garage.ts en tire le modele et les quatre murs.
+   */
+  garage: { x0: 13.3, x1: 19.0, z0: 15.3, z1: 17.9, door: 'west' as const },
   /** Obstacles de navigation de la ville (sans l'angle d'immeuble du depot de 0.22). */
   blocks: [
     { x0: -60, x1: -24, z0: -60, z1: -12 }, // l'hopital et, au nord, hors limites

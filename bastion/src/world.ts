@@ -36,6 +36,8 @@ export interface World {
   radioRuin: THREE.Object3D;
   /** La maison effondree de la ferme (la ruine du garage). */
   farmhouseRuin: THREE.Object3D;
+  /** Ville : le toit du garage du Refuge (se replie quand le joueur approche) ; null dans la vallee. */
+  garageLid: THREE.Object3D | null;
   /** L'immeuble effondre sous la carriere (la ruine de la fonderie de pierre). */
   ruinBlock: THREE.Object3D;
   bounds: number;
@@ -64,6 +66,7 @@ export function newWorld(): World {
     ruinBlock: new THREE.Group(),
     radioRuin: new THREE.Group(),
     farmhouseRuin: new THREE.Group(),
+    garageLid: null,
     campGround: new THREE.Mesh(),
     bounds: 54,
     locks: { west: { x1: 0, z1: 0, x2: 0, z2: 0 }, east: { x1: 0, z1: 0, x2: 0, z2: 0 }, dock: { x1: 0, z1: 0, x2: 0, z2: 0 } },

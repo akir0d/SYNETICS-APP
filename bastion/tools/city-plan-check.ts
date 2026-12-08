@@ -150,7 +150,12 @@ add('pad:cashier', 'padRecruit', L.pads.cashier.x, L.pads.cashier.z, { pad: true
 add('pad:porter', 'padRecruit', L.pads.porter.x, L.pads.porter.z, { pad: true, reg: 'out' });
 add('pad:scav', 'padRecruit', L.pads.scav.x, L.pads.scav.z, { pad: true, reg: 'out', never: ['pad:farmer'], same: ['pad:farmer'] });
 add('pad:fisher', 'padRecruit', L.pads.fisher.x, L.pads.fisher.z, { pad: true, reg: 'out', never: ['pad:lumber'], same: ['pad:lumber'] });
-add('bus', 'vehicle', L.bus.x, L.bus.z, { solids: F.bus, reg: 'out', h: 2 });
+add('bus', 'vehicle', L.bus.x, L.bus.z, { solids: F.bus, reg: 'out', h: 2, okWith: ['garage'] });
+// Le garage du Refuge autour du pick-up : un bac (murets h 0,8, fond h 2,8 ; le toit se replie, il ne compte pas).
+{
+  const G = CP.garage;
+  add('garage', null, (G.x0 + G.x1) / 2, (G.z0 + G.z1) / 2, { box: [G.x1 - G.x0, G.z1 - G.z0], reg: 'out', h: 2.8, okWith: ['bus'] });
+}
 add('busPad', 'padVehicle', L.busPad.x, L.busPad.z, { pad: true, reg: 'out', soft: 0.6 });
 for (const s of CP.seals) {
   if (s.group === 'sewers') add('pad:seal:sewers', null, s.pad.x, s.pad.z, { pad: true, reg: 'out' });
@@ -536,7 +541,7 @@ function checkR1(): number {
   const HMAX: Record<string, number> = {
     sawmill: 4.0, shelter: 3.6, kitchen: 3.6, campfire: 2.8, power: 3.0, chest: 4.6, bench: 1.8, stall: 1.6, dock: 1.8, helipad: 0.6, tower: 3.5,
     armory: 3.4, infirmary: 3.4, warehouse: 4.5, radio: 3.2, brickworks: 6.0, foundry: 5.0, quarryShed: 4.0, farmhouse: 3.2, guerite: 1.6,
-    bus: 2.2, caravan: 2.2, 'jam:north:towed': 2.6, windsock: 1.0,
+    bus: 2.2, garage: 2.8, caravan: 2.2, 'jam:north:towed': 2.6, windsock: 1.0,
   };
   const hOf = (o: Obj): number => HMAX[o.id] ?? (o.id.startsWith('house') ? 4.5 : o.id.startsWith('tower') || o.id.startsWith('farmTower') ? 3.5 : o.id.startsWith('mast') ? 1.2
     : /^bed\d/.test(o.id) ? 1.8 : /^field\d/.test(o.id) ? 4.0 : o.id.startsWith('decor:') || o.id.startsWith('refuge:') ? 0 : o.id.startsWith('wreck') || o.id.startsWith('jam:') ? 1.6 : 0);

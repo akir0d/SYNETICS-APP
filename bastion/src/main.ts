@@ -21,7 +21,7 @@ import { HUNTERS, HUNTER_COST, HUNTER_LV, HUNTER_PRICE, HUNT_RANGE, Hunter, MERC
 import { ITEMS, coinMesh, itemMesh, type ItemType } from './items';
 import { LOOK, box, damp, easeOutBack, glow, guardShaders, rbox } from './kit';
 import { BLOCKS, CAMP, FARM, L, ROAD_Z, insideCamp, insideFarm, insideStation, placeText as placeWords } from './layout';
-import { regions, type NavState } from './nav';
+import { regions, route, type NavState } from './nav';
 import { Palisade, TIERS, logsNeeded, stateOf, unitHp, type Section } from './palisade';
 import type { Segment } from './physics';
 import { Player } from './player';
@@ -168,9 +168,11 @@ const DAY = {
   hemi: 2.1, sunColor: new THREE.Color(0xffe6c4), sun: 2.5, fogNear: 12, fogFar: 62, exposure: 1.0,
   rim: new THREE.Color(0xffe6c4).multiplyScalar(0.42),
 };
+// Ville : le bitume boit la lumiere ; plus de clair de lune (ciel et lune) pour lire les rues, les
+// bouches et les zombies hors des flaques des mats (voir POOL_GAIN dans power.ts).
 const NIGHT = {
   sky: new THREE.Color(0x101d36), hemiSky: new THREE.Color(0x4064a2), hemiGround: new THREE.Color(0x1a2040),
-  hemi: 0.8, sunColor: new THREE.Color(0xa6ccff), sun: 0.6, fogNear: -2, fogFar: 20, exposure: 1.05,
+  hemi: CITY ? 1.6 : 0.8, sunColor: new THREE.Color(0xa6ccff), sun: CITY ? 1.0 : 0.6, fogNear: -2, fogFar: 20, exposure: 1.05,
   rim: new THREE.Color(0x8fb4ff).multiplyScalar(0.5),
 };
 const DUSK_SKY = new THREE.Color(0xf2a67c);
@@ -431,14 +433,41 @@ function buzz(ms: number): void {
 }
 
 const projected = new THREE.Vector3();
+/**
+ * Ville : une etiquette reste entiere a l'ecran, bornee a 6 px des bords par le CSS (clamp sur sa
+ * propre largeur : aucune lecture de mise en page). Une ancre juste hors de l'ecran (une trentaine de
+ * px) la laisse collee au bord, du cote de la chose ; plus loin, elle se cache (elle mentirait sur
+ * l'endroit). Navigateur sans clamp() en %, ou vallee : comme avant.
+ */
+const CLAMP_X = CITY && typeof CSS !== 'undefined' && !!CSS.supports?.('transform', 'translate(clamp(6px, calc(9px - 50%), calc(99px - 100%)), calc(9px - 100%))');
+/** Ville : etiquettes posees depuis la derniere pose des cartes des zones (a eviter), et leur ancre a l'ecran. */
+const seenEl: HTMLElement[] = [];
+const seenXY: number[] = [];
+/** Ville : images avant de relire le bandeau et les boutons (0 : a la prochaine). */
+let hudBoxClock = 0;
+/** Ville : centres des fleches d'alerte posees cette image au bord de l'ecran (placeEdgeArrows). */
+const arrowAt: { x: number; y: number }[] = [];
+let arrowN = 0;
 function placeLabel(el: HTMLElement, x: number, y: number, z: number): void {
   projected.set(x, y, z).project(camera);
-  const off = projected.z > 1 || Math.abs(projected.x) > 1.3 || Math.abs(projected.y) > 1.3;
-  el.classList.toggle('off', off);
-  if (off) return;
+  let off = projected.z > 1 || Math.abs(projected.x) > (CLAMP_X ? 1.15 : 1.3) || Math.abs(projected.y) > 1.3;
   const sx = (projected.x * 0.5 + 0.5) * window.innerWidth;
   const sy = (-projected.y * 0.5 + 0.5) * window.innerHeight;
-  el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
+  // Ville : collee au bord, une etiquette ne se glisse pas sous une fleche d'alerte de ce bord.
+  if (CLAMP_X && !off && Math.abs(projected.x) > 1) {
+    const ex = projected.x > 0 ? window.innerWidth : 0;
+    for (let i = 0; i < arrowN && !off; i++) off = Math.abs(arrowAt[i]!.x - ex) < 90 && Math.abs(arrowAt[i]!.y - sy + 14) < 44;
+  }
+  el.classList.toggle('off', off);
+  if (off) return;
+  el.style.transform = CLAMP_X
+    ? `translate(clamp(6px, calc(${sx.toFixed(1)}px - 50%), calc(${window.innerWidth - 6}px - 100%)), calc(${sy.toFixed(1)}px - 100%))`
+    : `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
+  // Ville : les cartes des zones evitent cette etiquette (placeCityCards).
+  if (CITY) {
+    seenEl.push(el);
+    seenXY.push(sx, sy);
+  }
 }
 
 /** Les grands nombres restent lisibles : 18 500, puis 125k. */
@@ -951,6 +980,8 @@ function edgeArrow(i: number): HTMLElement {
 }
 /** Lignes de la barre des boosts (mise a jour par renderMetaHud) : les fleches passent dessous. */
 let boostRows = 0;
+/** Ville : ecart minimal entre les centres de deux fleches du bord (px). */
+const ARROW_GAP = 50;
 function placeEdgeArrows(): void {
   const W = window.innerWidth;
   const H = window.innerHeight;
@@ -962,6 +993,7 @@ function placeEdgeArrows(): void {
     if (picked.some((p) => Math.hypot(p.x - w.x, p.z - w.z) < 6)) continue;
     picked.push(w);
   }
+  arrowN = 0;
   if (!picked.length) {
     for (const el of edgeArrows) el.classList.add('off');
     return;
@@ -1000,6 +1032,28 @@ function placeEdgeArrows(): void {
     let ay = cy + dy * k;
     if (ax < W / 2 && ay < leftTop) ay = leftTop;
     if (ax > W - 100 && ay > rightLimit) { ax = W - M; ay = rightLimit; }
+    if (CITY) {
+      // Ville : plusieurs troncons du meme cote tombent au meme point du bord ; on glisse la
+      // fleche le long de son bord pour que chaque attaque se compte (50 px entre deux centres).
+      const side = Math.abs(ax - M) < 1 || Math.abs(ax - (W - M)) < 1;
+      const lo = side ? (ax < W / 2 ? leftTop : TOP) : M;
+      const hi = side ? (ax > W - 100 ? Math.min(botY, rightLimit) : botY) : W - M;
+      for (let k = 0; k < MAX_ARROWS; k++) {
+        let hit: { x: number; y: number } | null = null;
+        for (let i = 0; i < n && !hit; i++) if (Math.hypot(arrowAt[i]!.x - ax, arrowAt[i]!.y - ay) < ARROW_GAP) hit = arrowAt[i]!;
+        if (!hit) break;
+        const v = side ? ay : ax;
+        const h = side ? hit.y : hit.x;
+        let to = v >= h ? h + ARROW_GAP : h - ARROW_GAP;
+        if (to < lo || to > hi) to = v >= h ? h - ARROW_GAP : h + ARROW_GAP;
+        to = Math.max(lo, Math.min(hi, to));
+        if (side) ay = to; else ax = to;
+      }
+      const at = (arrowAt[n] ??= { x: 0, y: 0 });
+      at.x = ax;
+      at.y = ay;
+      arrowN = n + 1;
+    }
     const el = edgeArrow(n++);
     el.classList.remove('off');
     el.style.transform = `translate(${ax.toFixed(1)}px, ${ay.toFixed(1)}px) translate(-50%, -50%)`;
@@ -1780,6 +1834,8 @@ scene.add(huntRing);
 const huntLabel = document.createElement('div');
 huntLabel.className = 'pad-label off';
 labels.appendChild(huntLabel);
+/** Ville : l'etiquette du poste de commandement est a placer cette image (avec les cartes). */
+let huntCard = false;
 
 const hunters: Hunter[] = [];
 let merc: Hunter | null = null;
@@ -2056,12 +2112,15 @@ function placeHunters(dt: number): void {
   if (merc) placeHunter(merc, dt);
   const open = isBuilt('armory');
   huntRing.visible = open;
+  huntCard = false;
   if (!open || !near(HUNT_PAD.x, HUNT_PAD.z, 3)) { huntLabel.classList.add('off'); return; }
   const alv = blvOf('armory');
   const html = CITY ? `<span class="pl-icon">🪖</span><span class="pl-cost">niv. ${alv} · 🪖 ${save.hunters.length}/${huntSlots()}</span>`
     : `<span class="pl-icon">🛡️</span><span class="pl-cost">niv. ${alv} · 🤠 ${save.hunters.length}/${huntSlots()}</span>`;
   if (huntLabel.innerHTML !== html) huntLabel.innerHTML = html;
-  placeLabel(huntLabel, HUNT_PAD.x, 0.3, HUNT_PAD.z - 1.4);
+  // Ville : placee avec les cartes des zones.
+  if (CITY) huntCard = true;
+  else placeLabel(huntLabel, HUNT_PAD.x, 0.3, HUNT_PAD.z - 1.4);
 }
 
 // ---------------------------------------------------------------- objectifs
@@ -2363,6 +2422,8 @@ function renderObjective(): void {
   ui.objText.textContent = placeText(b ? b.text : o.text) + (objProg ? ` ${objProg}` : '');
   objBlocked = b ? b.text : '';
   bump(ui.objective);
+  // Ville : les cartes des zones relisent la taille du bandeau.
+  hudBoxClock = 0;
 }
 let objBlocked = '';
 /** Ville : l'avancement affiche apres le texte de l'objectif (« (🧟 2/4) », « (40 %) »). */
@@ -2450,6 +2511,19 @@ const groundArrow = new THREE.Mesh(
 );
 groundArrow.rotation.order = 'YXZ';
 scene.add(groundArrow);
+if (CITY) {
+  // Ville : les palettes et les caisses du Refuge la cachaient. Elle passe par-dessus le sol et le
+  // decor (sans test de profondeur, juste apres eux) et les ronds (elle ecrit sa profondeur), mais
+  // sous le joueur, dessine apres elle.
+  const m = groundArrow.material;
+  m.transparent = false;
+  m.depthTest = false;
+  m.depthWrite = true;
+  groundArrow.renderOrder = 1;
+  player.root.renderOrder = 2;
+}
+/** Ville : but de route() pour la fleche au sol (reutilise a chaque image). */
+const navDest = new THREE.Vector3();
 
 // ---------------------------------------------------------------- ameliorations
 
@@ -3934,6 +4008,10 @@ const upMat = new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, 
 const upReadyMat = new THREE.MeshBasicMaterial({ color: 0x8cf06a, transparent: true, opacity: 0.95, depthWrite: false });
 /** Zone lointaine et pas encore payable : a peine visible (elle ne charge pas l'ecran). */
 const upPaleMat = new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.22, depthWrite: false });
+/** Ville : zone du coin pas encore payable, un pochoir sombre (jamais un rond clair de plus). */
+const upDimMat = new THREE.MeshBasicMaterial({ color: 0x2e2a22, transparent: true, opacity: 0.3, depthWrite: false });
+/** Ville : au-dela (m), une zone qu'on ne peut pas encore payer ne se montre pas. */
+const UP_SEEN = 6;
 interface UpPad { id: string; x: number; z: number; ring: THREE.Mesh; arrow: THREE.Mesh; label: HTMLElement; html: string }
 const upPads: UpPad[] = Object.entries(UP_AT).map(([id, at]) => {
   const ring = new THREE.Mesh(UP_RING, upMat);
@@ -3952,6 +4030,8 @@ const upPads: UpPad[] = Object.entries(UP_AT).map(([id, at]) => {
 const upShown = (u: UpPad) => bBuilt(u.id) && !isBroken(u.id);
 /** Temps passe immobile sur une zone : on traverse sans ouvrir, on s'arrete et ca s'ouvre. */
 let upStill = 0;
+/** La zone ⬆️ dont l'etiquette est montree cette image (ville : placee avec les cartes). */
+let upCard: UpPad | null = null;
 
 function updateUpPads(time: number): void {
   const p = player.position;
@@ -3974,8 +4054,15 @@ function updateUpPads(time: number): void {
     if (!on) continue;
     const ready = bldReady.includes(u.id);
     const dist = Math.hypot(p.x - u.x, p.z - u.z);
+    // Ville : sur le bitume, une zone pale se lit comme un marquage ou un rond de paiement de
+    // plus. Seules restent celles qu'on peut payer (vertes, partout) et celles du coin (sombres,
+    // jaunes une fois dessus) ; le Refuge en compte une trentaine.
+    if (CITY && !ready && dist > UP_SEEN) {
+      u.ring.visible = u.arrow.visible = false;
+      continue;
+    }
     // Lisible : verte et vive si on peut payer, normale tout pres, tres pale sinon.
-    const m = ready ? upReadyMat : dist < 5 ? upMat : upPaleMat;
+    const m = ready ? upReadyMat : CITY ? (dist < 2 ? upMat : upDimMat) : dist < 5 ? upMat : upPaleMat;
     u.ring.material = u.arrow.material = m;
     // La fleche respire quand on peut monter de niveau.
     u.arrow.scale.setScalar(ready ? 1 + Math.sin(time * 5) * 0.1 : 1);
@@ -3995,8 +4082,10 @@ function updateUpPads(time: number): void {
       best.label.innerHTML = html;
     }
     best.label.classList.toggle('ready', ready);
-    placeLabel(best.label, best.x, 0.3, best.z - 1.1);
+    // Ville : placee avec les cartes des zones (jamais l'une sur l'autre).
+    if (!CITY) placeLabel(best.label, best.x, 0.3, best.z - 1.1);
   }
+  upCard = best;
 }
 
 /** La zone d'amelioration sous les pieds du joueur (ou ''). */
@@ -5930,7 +6019,8 @@ function applyLighting(t: number, dusk: number, time: number): void {
   // Les fenetres des maisons s'allument le soir.
   for (const e of EXT_DEFS) for (const m of e.b.glowMats ?? []) m.emissiveIntensity = t * 2;
   tower.light.intensity = structAlive('tower') ? t * 45 : 0;
-  player.flashlight.intensity = t * 48;
+  // Ville : le gravier clair du Refuge renverrait la lampe en tache blanche.
+  player.flashlight.intensity = t * (CITY ? 34 : 48);
   // Ville : flaques de lumiere, tetes des mats et halos du groupe electrogene.
   if (CITY) cityGame?.setNight(t);
   fireflies.forEach((f) => {
@@ -6144,6 +6234,307 @@ function step(dt: number, time: number): void {
   updateTrip(dt);
 }
 
+// ---- ville : les cartes des zones de paiement, lisibles meme quand le Refuge en ouvre dix
+
+/**
+ * Carte pleine (icone, nom, cout) pour la zone de l'objectif (bord dore, comme le bandeau) et pour
+ * celles a moins de CARD_NEAR m ; pastille (l'icone seule) pour les autres. Chaque carte se pose du
+ * cote de son rond oppose a la ruine qu'elle nomme, entiere a l'ecran, sans couvrir un rond, une
+ * autre etiquette, le joueur, sa fleche au sol ni les boutons. A l'etroit, elle perd son nom (le
+ * cout reste), passe au nord puis au sud du rond, redevient pastille, puis se cache ; celle de
+ * l'objectif se pose quoi qu'il arrive et, hors de l'ecran, garde sa pastille collee au bord.
+ * La vallee place ses etiquettes comme avant. Rien n'est alloue a chaque image (reserves reutilisees).
+ */
+const CARD_NEAR = 5;
+/** Ecart entre deux boites et marge au bord de l'ecran (px). */
+const CARD_GAP = 4;
+const CARD_EDGE = 6;
+/** Une carte ne s'ecarte pas de plus (px) de sa place pour en eviter une autre ; marge anti-clignotement. */
+const CARD_SHIFT = 90;
+const CARD_HYST = 16;
+/** Pastille : cote (px), comme .pad-label.mini. */
+const MINI = 34;
+/** Formes d'une carte : pleine, sans le nom, pastille. Un essai = forme * 4 + cote. */
+const FULL = 0;
+const SLIM = 1;
+const DOT = 2;
+const SHAPES_UP = [FULL];
+const SHAPES_NEAR = [FULL, SLIM];
+const SHAPES_FAR = [DOT];
+/** Taille supposee tant qu'une carte n'a pas ete mesuree : pleine, puis sans le nom. */
+const CARD_GUESS = [160, 58, 120, 34];
+interface CardBox { x0: number; y0: number; x1: number; y1: number }
+/** Ce qu'une carte garde d'une image a l'autre : son cote prefere et le dernier essai retenu. */
+interface CardMemo { x: number; z: number; dx: number; dz: number; pick: number }
+interface Card { el: HTMLElement; x: number; z: number; r: number; ring: number; m: CardMemo; goal: boolean; near: boolean; rank: number }
+/** Tailles (pleine, puis sans le nom) des cartes et des autres etiquettes : relues seulement quand leur contenu change. */
+let lblSize = new WeakMap<HTMLElement, number[]>();
+/** Le bandeau, le porte-monnaie, les boosts et les boutons : relus quand l'objectif change, sinon chaque seconde. */
+const hudEls = CITY ? ['.clock', '.purse', '.objective', '.boost-bar', '.shop-btn', '.menu-btn', '.ad-pill', '.hint'].map((s) => document.querySelector<HTMLElement>(s)).filter((e): e is HTMLElement => !!e) : [];
+const hudBoxes: CardBox[] = [];
+if (CITY && typeof MutationObserver !== 'undefined') {
+  new MutationObserver((recs) => {
+    for (const r of recs) {
+      let n: Node | null = r.target;
+      while (n && n.parentNode !== labels) n = n.parentNode;
+      if (n) lblSize.delete(n as HTMLElement);
+    }
+  }).observe(labels, { childList: true, characterData: true, subtree: true });
+  const forget = () => { lblSize = new WeakMap(); hudBoxClock = 0; };
+  document.fonts?.addEventListener?.('loadingdone', forget);
+  window.addEventListener('resize', forget);
+}
+const cardMemo = new WeakMap<HTMLElement, CardMemo>();
+const cardBox3 = new THREE.Box3();
+const cardV = new THREE.Vector3();
+/** Cote du rond ou poser la carte : a l'oppose de ce qu'on y batit (ruine, batiment), sinon au nord. */
+function memoOf(el: HTMLElement, key: string, x: number, z: number): CardMemo {
+  const old = cardMemo.get(el);
+  if (old && old.x === x && old.z === z) return old;
+  const id = key.replace(/^(ext|fix):/, '');
+  const site = EXT.find((e) => e.id === id) ?? farmTowers.find((t) => t.site.id === id)?.site;
+  let sx = x;
+  let sz = z;
+  if (site) { sx = site.x; sz = site.z; } else if (RUINS[id]) {
+    cardBox3.setFromObject(RUINS[id]!);
+    if (cardBox3.isEmpty()) RUINS[id]!.getWorldPosition(cardV); else cardBox3.getCenter(cardV);
+    sx = cardV.x;
+    sz = cardV.z;
+  }
+  const n = Math.hypot(x - sx, z - sz);
+  const m = { x, z, dx: n > 0.3 ? (x - sx) / n : 0, dz: n > 0.3 ? (z - sz) / n : -1, pick: -1 };
+  cardMemo.set(el, m);
+  return m;
+}
+const cards: Card[] = [];
+const cardPool: Card[] = [];
+const cardPlaced: CardBox[] = [];
+const boxPool: CardBox[] = [];
+let boxN = 0;
+/** Une boite de la reserve de l'image (rendue toute entiere au debut de la suivante). */
+function boxAt(x0: number, y0: number, x1: number, y1: number): CardBox {
+  const b = (boxPool[boxN++] ??= { x0: 0, y0: 0, x1: 0, y1: 0 });
+  b.x0 = x0;
+  b.y0 = y0;
+  b.x1 = x1;
+  b.y1 = y1;
+  return b;
+}
+/** Cotes essayes autour du rond (prefere, puis nord, puis sud) et les essais, reutilises. */
+const cardSides: [number, number][] = [[0, 0], [0, 0], [0, 0]];
+const cardTries: number[] = [];
+/** Projette (x, y, z) : coordonnees d'ecran dans `out`, faux derriere la camera. */
+function screenOf(x: number, y: number, z: number, out: { x: number; y: number }): boolean {
+  projected.set(x, y, z).project(camera);
+  out.x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+  out.y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+  return projected.z <= 1;
+}
+const scrA = { x: 0, y: 0 };
+const scrB = { x: 0, y: 0 };
+/** Premiere boite deja posee que `b` touche (a CARD_GAP pres). */
+function cardHit(b: CardBox): CardBox | null {
+  for (const o of cardPlaced) if (b.x0 < o.x1 + CARD_GAP && b.x1 > o.x0 - CARD_GAP && b.y0 < o.y1 + CARD_GAP && b.y1 > o.y0 - CARD_GAP) return o;
+  return null;
+}
+/**
+ * Ecarte la boite de ce qui est deja pose : un petit pas de cote si ca suffit, sinon vers le haut
+ * ou le bas (du cote de son centre, ou de l'autre si elle sortait de l'ecran). Une fois partie dans
+ * un sens, elle s'y tient (jamais de va-et-vient entre deux voisins). Faux si elle reste coincee.
+ */
+function cardFit(b: CardBox, W: number, H: number): boolean {
+  let hx = 0;
+  let vy = 0;
+  for (let k = 0; k < 12; k++) {
+    const o = cardHit(b);
+    if (!o) return true;
+    const w = b.x1 - b.x0;
+    const h = b.y1 - b.y0;
+    const left = o.x0 - CARD_GAP - b.x1;
+    const right = o.x1 + CARD_GAP - b.x0;
+    const dx = hx < 0 ? left : hx > 0 ? right : -left < right ? left : right;
+    if (!vy && Math.abs(dx) <= 28 && b.x0 + dx >= CARD_EDGE && b.x1 + dx <= W - CARD_EDGE) {
+      hx = Math.sign(dx);
+      b.x0 += dx;
+      b.x1 = b.x0 + w;
+      continue;
+    }
+    if (!vy) {
+      const upFirst = b.y0 + b.y1 < o.y0 + o.y1;
+      const upFits = o.y0 - CARD_GAP - h >= CARD_EDGE;
+      const downFits = o.y1 + CARD_GAP + h <= H - CARD_EDGE;
+      vy = upFirst ? (upFits || !downFits ? -1 : 1) : (downFits || !upFits ? 1 : -1);
+    }
+    if (vy < 0) { b.y1 = o.y0 - CARD_GAP; b.y0 = b.y1 - h; } else { b.y0 = o.y1 + CARD_GAP; b.y1 = b.y0 + h; }
+    if (b.y0 < CARD_EDGE || b.y1 > H - CARD_EDGE) return false;
+  }
+  return false;
+}
+/** Boite a l'ecran d'un rond (rayon r, m) : les cartes ne s'y posent pas. */
+function ringBox(x: number, z: number, r: number): CardBox | null {
+  if (!screenOf(x, 0.05, z, scrA)) return null;
+  screenOf(x + r, 0.05, z, scrB);
+  const rx = Math.abs(scrB.x - scrA.x);
+  screenOf(x, 0.05, z - r, scrB);
+  const top = scrB.y;
+  screenOf(x, 0.05, z + r, scrB);
+  return boxAt(scrA.x - rx, top, scrA.x + rx, scrB.y);
+}
+/** Ajoute une carte a poser cette image (`key` : id du chantier, eventuellement prefixe ext:/fix:). */
+function addCard(tgt: THREE.Vector3 | null, el: HTMLElement, key: string, x: number, z: number, r: number, ring: number, always = false): void {
+  const p = player.position;
+  const goal = !!tgt && Math.hypot(tgt.x - x, tgt.z - z) < 0.8;
+  const d = Math.hypot(p.x - x, p.z - z);
+  // Un peu d'hysteresis : une carte pleine le reste jusqu'a CARD_NEAR + 0,5 m.
+  const was = !el.classList.contains('mini') && !el.classList.contains('off');
+  const near = goal || always || d < CARD_NEAR + (was ? 0.5 : 0);
+  const c = (cardPool[cards.length] ??= {} as Card);
+  c.el = el;
+  c.x = x;
+  c.z = z;
+  c.r = r;
+  c.ring = ring;
+  c.m = memoOf(el, key, x, z);
+  c.goal = goal;
+  c.near = near;
+  c.rank = (goal ? 0 : always ? 1 : near ? 2 : 3) * 1000 + d;
+  cards.push(c);
+}
+const byRank = (a: Card, b: Card) => a.rank - b.rank;
+function placeCityCards(tgt: THREE.Vector3 | null): void {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const p = player.position;
+  cards.length = 0;
+  boxN = 0;
+  for (const pad of pads) if (pad.shown && !isBuilt(pad.def.id)) addCard(tgt, pad.label, pad.def.id, pad.def.x, pad.def.z, 1.45, 1.2);
+  for (const dp of dynPads.values()) addCard(tgt, dp.label, dp.key, dp.x, dp.z, 1.45, 1.2);
+  if (tripZone?.on) addCard(tgt, tripZone.label, 'trip', tripZone.at.x, tripZone.at.z, 1.45, 1.2);
+  if (huntCard) addCard(tgt, huntLabel, 'armory', HUNT_PAD.x, HUNT_PAD.z, 1.45, 1.2, true);
+  if (upCard) addCard(tgt, upCard.label, upCard.id, upCard.x, upCard.z, 1.1, 0.85, true);
+  cards.sort(byRank);
+
+  // 1. Lectures groupees, avant toute ecriture : le bandeau et les boutons, puis les tailles.
+  if ((hudBoxClock -= 1) <= 0) {
+    hudBoxClock = 60;
+    hudBoxes.length = 0;
+    for (const e of hudEls) {
+      if (e.classList.contains('gone')) continue; // l'astuce du doigt, effacee en transparence
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) hudBoxes.push({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom });
+    }
+  }
+  for (const c of cards) {
+    if (lblSize.has(c.el)) continue;
+    c.el.classList.remove('mini', 'slim');
+    const w = c.el.offsetWidth;
+    const h = c.el.offsetHeight;
+    c.el.classList.add('slim');
+    if (w > 0) lblSize.set(c.el, [w, h, c.el.offsetWidth, c.el.offsetHeight]);
+    c.el.classList.remove('slim');
+  }
+  for (const el of seenEl) if (!lblSize.has(el) && !el.classList.contains('off')) lblSize.set(el, [el.offsetWidth, el.offsetHeight]);
+
+  // 2. Obstacles : le bandeau et les boutons, le joueur (pieds a tete, son chargement et le
+  // « MAX »), sa fleche au sol, les fleches du bord, les autres etiquettes, puis les ronds.
+  cardPlaced.length = 0;
+  for (const b of hudBoxes) cardPlaced.push(b);
+  if (screenOf(p.x, 0, p.z, scrA) && screenOf(p.x, 2.4, p.z, scrB)) {
+    const b = boxAt(scrA.x - 24, scrB.y, scrA.x + 24, scrA.y + 8);
+    const top = player.stack.count > 0 ? player.stack.topWorld(cardV) : null;
+    if (top && screenOf(top.x, top.y, top.z, scrB)) {
+      b.x0 = Math.min(b.x0, scrB.x - 24);
+      b.x1 = Math.max(b.x1, scrB.x + 24);
+      b.y0 = Math.min(b.y0, scrB.y - 44);
+    }
+    cardPlaced.push(b);
+  }
+  if (groundArrow.visible && screenOf(groundArrow.position.x, 0, groundArrow.position.z, scrA)) cardPlaced.push(boxAt(scrA.x - 24, scrA.y - 24, scrA.x + 24, scrA.y + 24));
+  for (let i = 0; i < arrowN; i++) cardPlaced.push(boxAt(arrowAt[i]!.x - 24, arrowAt[i]!.y - 24, arrowAt[i]!.x + 24, arrowAt[i]!.y + 24));
+  for (let i = 0; i < seenEl.length; i++) {
+    const el = seenEl[i]!;
+    const s = lblSize.get(el);
+    if (!s || el.classList.contains('off') || el.classList.contains('float-num')) continue;
+    const x0 = Math.max(CARD_EDGE, Math.min(W - CARD_EDGE - s[0]!, seenXY[i * 2]! - s[0]! / 2));
+    cardPlaced.push(boxAt(x0, seenXY[i * 2 + 1]! - s[1]!, x0 + s[0]!, seenXY[i * 2 + 1]!));
+  }
+  seenEl.length = 0;
+  seenXY.length = 0;
+  for (const c of cards) {
+    const b = ringBox(c.x, c.z, c.ring);
+    if (b && b.x1 > 0 && b.x0 < W && b.y1 > 0 && b.y0 < H) cardPlaced.push(b);
+  }
+
+  // 3. Placement, par ordre d'importance.
+  for (const c of cards) {
+    const ring = screenOf(c.x, 0.05, c.z, scrA);
+    const inView = ring && scrA.x > -10 && scrA.x < W + 10 && scrA.y > 0 && scrA.y < H + 10;
+    c.el.classList.toggle('goal', c.goal);
+    if (!inView) {
+      if (!c.goal || !ring) { c.el.classList.add('off'); continue; }
+      // La zone de l'objectif hors de l'ecran : sa pastille, collee au bord de son cote.
+      c.el.classList.remove('off', 'slim');
+      c.el.classList.add('mini');
+      const x0 = Math.max(CARD_EDGE, Math.min(W - CARD_EDGE - MINI, scrA.x - MINI / 2));
+      const y0 = Math.max(CARD_EDGE, Math.min(H - CARD_EDGE - MINI, scrA.y - MINI / 2));
+      const b = boxAt(x0, y0, x0 + MINI, y0 + MINI);
+      if (!cardFit(b, W, H)) { b.x0 = x0; b.y0 = y0; b.x1 = x0 + MINI; b.y1 = y0 + MINI; }
+      cardPlaced.push(b);
+      c.el.style.transform = `translate(${b.x0.toFixed(1)}px, ${b.y0.toFixed(1)}px)`;
+      continue;
+    }
+    // L'ancre : au bord du rond, du cote oppose a la ruine ; la carte s'y accroche par son bord.
+    const size = lblSize.get(c.el) ?? CARD_GUESS;
+    let nSides = 1;
+    cardSides[0]![0] = c.m.dx;
+    cardSides[0]![1] = c.m.dz;
+    if (c.m.dz > -0.9) { cardSides[nSides]![0] = 0; cardSides[nSides++]![1] = -1; }
+    if (c.m.dz < 0.9) { cardSides[nSides]![0] = 0; cardSides[nSides++]![1] = 1; }
+    // Les essais, du meilleur au pire : le cote prefere plein puis sans nom, le nord, le sud,
+    // puis la pastille (une zone ⬆️ ne se reduit pas : sans son niveau, elle ne dit plus rien).
+    const shapes = c.el.classList.contains('up-label') ? SHAPES_UP : c.near ? SHAPES_NEAR : SHAPES_FAR;
+    cardTries.length = 0;
+    for (let i = 0; i < nSides; i++) for (const s of shapes) cardTries.push(s * 4 + i);
+    if (shapes === SHAPES_NEAR) for (let i = 0; i < nSides; i++) cardTries.push(DOT * 4 + i);
+    const prevAt = cardTries.indexOf(c.m.pick);
+    let first: CardBox | null = null;
+    let pick = -1;
+    let box: CardBox | null = null;
+    for (let t = 0; t < cardTries.length; t++) {
+      const shape = cardTries[t]! >> 2;
+      const side = cardSides[cardTries[t]! & 3]!;
+      const w = shape === DOT ? MINI : size[shape * 2]!;
+      const h = shape === DOT ? MINI : size[shape * 2 + 1]!;
+      screenOf(c.x + side[0] * c.r, 0.05, c.z + side[1] * c.r, scrB);
+      const un = Math.hypot(scrB.x - scrA.x, scrB.y - scrA.y) || 1;
+      const cx = scrB.x + ((scrB.x - scrA.x) / un) * w * 0.5;
+      const cy = scrB.y + ((scrB.y - scrA.y) / un) * h * 0.5;
+      const x0 = Math.max(CARD_EDGE, Math.min(W - CARD_EDGE - w, cx - w / 2));
+      const b = boxAt(x0, cy - h / 2, x0 + w, cy + h / 2);
+      // Le premier essai, tel quel : la zone de l'objectif s'y pose si rien ne tient.
+      first ??= boxAt(b.x0, b.y0, b.x1, b.y1);
+      // Avant le choix precedent, il faut nettement mieux ; le choix precedent tient un peu plus.
+      const slack = prevAt < 0 ? 0 : t < prevAt ? -CARD_HYST : t === prevAt ? CARD_HYST : 0;
+      if (cardFit(b, W, H) && Math.abs(b.x0 - (cx - w / 2)) < w * 0.3 + slack && Math.abs(b.y0 - (cy - h / 2)) < CARD_SHIFT + slack && b.y0 > 0 && b.y1 < H - 4) {
+        pick = cardTries[t]!;
+        box = b;
+        break;
+      }
+    }
+    if (!box && c.goal && first) { pick = cardTries[0]!; box = first; }
+    c.m.pick = pick;
+    if (!box) {
+      c.el.classList.add('off');
+      continue;
+    }
+    c.el.classList.remove('off');
+    c.el.classList.toggle('slim', pick >> 2 === SLIM);
+    c.el.classList.toggle('mini', pick >> 2 === DOT);
+    cardPlaced.push(box);
+    c.el.style.transform = `translate(${box.x0.toFixed(1)}px, ${box.y0.toFixed(1)}px)`;
+  }
+}
+
 const clock = new THREE.Clock();
 let lastPersist = performance.now();
 const SIM = { scale: 1 };
@@ -6296,10 +6687,19 @@ function drawFrame(): void {
   if (tgt) {
     guide.position.set(tgt.x, 3.2 + Math.abs(Math.sin(time * 3)) * 0.5, tgt.z);
     guide.rotation.y += dt * 2;
-    const dx = tgt.x - player.position.x;
-    const dz = tgt.z - player.position.z;
-    const d = Math.hypot(dx, dz);
+    let dx = tgt.x - player.position.x;
+    let dz = tgt.z - player.position.z;
+    let d = Math.hypot(dx, dz);
     if (d > 5) {
+      // Ville : la fleche suit le chemin (porte du Refuge, coins des ilots), pas la ligne droite
+      // qui bute sur le grillage.
+      if (CITY) {
+        const wp = route(player.position, navDest.set(tgt.x, 0, tgt.z), navAll);
+        const wx = wp.x - player.position.x;
+        const wz = wp.z - player.position.z;
+        const wd = Math.hypot(wx, wz);
+        if (wd > 0.4) { dx = wx; dz = wz; d = wd; }
+      }
       groundArrow.visible = true;
       groundArrow.position.set(player.position.x + (dx / d) * 1.8, 0.07, player.position.z + (dz / d) * 1.8);
       groundArrow.rotation.set(-Math.PI / 2, Math.atan2(-dx, -dz), 0);
@@ -6322,7 +6722,7 @@ function drawFrame(): void {
   sun.position.copy(camTarget).add(SUN_OFFSET);
   sun.target.position.copy(camTarget);
 
-  for (const pad of pads) if (pad.shown && !isBuilt(pad.def.id)) placeLabel(pad.label, pad.def.x, 0.3, pad.def.z - 1.4);
+  if (!CITY) for (const pad of pads) if (pad.shown && !isBuilt(pad.def.id)) placeLabel(pad.label, pad.def.x, 0.3, pad.def.z - 1.4);
   // Bacs de l'etal : ce qu'il y a dedans et combien, des qu'on est dans le coin.
   const nearStall = Math.hypot(L.stall.x - player.position.x, L.stall.z - player.position.z) < 13;
   market.bins.bins.forEach((bin, i) => {
@@ -6340,8 +6740,11 @@ function drawFrame(): void {
   placeCrew(dt);
   placeHunters(dt);
   cityGame?.placeLabels(dt);
-  for (const dp of dynPads.values()) placeLabel(dp.label, dp.x, 0.3, dp.z - 1.4);
-  if (tripZone?.on) placeLabel(tripZone.label, tripZone.at.x, 0.3, tripZone.at.z - 1.4);
+  if (CITY) placeCityCards(tgt);
+  else {
+    for (const dp of dynPads.values()) placeLabel(dp.label, dp.x, 0.3, dp.z - 1.4);
+    if (tripZone?.on) placeLabel(tripZone.label, tripZone.at.x, 0.3, tripZone.at.z - 1.4);
+  }
   // Palissade : une seule etiquette, celle du troncon abime le plus proche.
   let wallLabel: Section | null = repairTarget;
   const wl = allWalls();

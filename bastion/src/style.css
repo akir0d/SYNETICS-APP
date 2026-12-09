@@ -510,3 +510,22 @@ body.test-mode .money b::after { content: ' 🧪'; }
 .pgauge.low u { background: #ff8a3a; }
 .pgauge.low b { color: #ff8a3a; animation: pulse-low 1s ease-in-out infinite; }
 @keyframes pulse-low { 50% { opacity: .45; } }
+
+/* ---------------------------------------------------------------- ville : cartes des zones */
+/* La zone de l'objectif : le bord dore du bandeau d'objectif, pour relier l'une a l'autre. */
+.pad-label.goal { border-color: var(--gold-dark); box-shadow: 0 3px 0 #9a6a06; }
+/* Zone loin du joueur, hors de l'objectif : l'icone seule, une pastille qui ne cache rien. */
+.pad-label.mini {
+  width: 34px; height: 34px; padding: 0; border-width: 2px; border-radius: 50%;
+  justify-content: center; box-shadow: 0 2px 0 var(--wood-dark); opacity: .92;
+}
+.pad-label.mini.goal { border-width: 3px; opacity: 1; }
+/* A l'etroit : la carte perd son nom (le bandeau d'objectif le dit), l'icone et le cout tiennent sur une ligne. */
+.pad-label.slim { flex-direction: row; gap: 6px; padding: 2px 10px 4px; }
+.pad-label.slim .pl-name { display: none; }
+.pad-label.slim .pl-icon { font-size: 17px; }
+.pad-label.mini .pl-name, .pad-label.mini .pl-cost { display: none; }
+.pad-label.mini .pl-icon { font-size: 17px; line-height: 1; }
+/* Bouche de horde « 🧟×n » : une menace, pas un troncon a reparer (corps sombre, liseré rouge),
+   posee sous le ⚠️ de la meme bouche au lieu d'etre cachee par lui. */
+.wall-label.mouth-label { margin-top: 30px; background: #231a1c; color: #fff; border: 2px solid #ff5a4a; box-shadow: 0 2px 0 #5a1610; }

@@ -17,8 +17,10 @@ const POOL_DMG = 1.5;
 const COUGH_FLICKER = 1.5;
 /** Hauteur des flaques au-dessus du sol (au-dessus des marquages et des ronds). */
 const POOL_Y = 0.045;
-const POOL_COLOR = 0xffd9a0;
-const POOL_GAIN = 0.55;
+// Flaques ambrees et retenues : sur le gravier clair du Refuge, plus fortes, elles se cumulent
+// au centre du camp en un voile blanc ou les ronds et les zombies ne se lisent plus.
+const POOL_COLOR = 0xffc27a;
+const POOL_GAIN = 0.26;
 const LAMP_COLOR = 0xd9d6c8;
 const LAMP_EMISSIVE = 0xffe2b0;
 const HALO_COLOR = 0xffd9a0;

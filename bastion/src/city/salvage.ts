@@ -1,7 +1,8 @@
 // La recuperation de la ville (chapitre 2) : noeuds de recuperation (epaves, reservoirs, poteaux
 // tombes, palettes, rayons renverses, gravats), bouchons de voitures a degager et terrains en ruine
 // a demolir. Tout est dessine en maillages instancies : un appel de dessin par sorte de noeud, un
-// par silhouette de voiture et par bouchon. Aucune allocation par image (objets de travail partages).
+// par silhouette de voiture et par bouchon, un pour tous les ronds orange ou l'on se tient pour
+// travailler. Aucune allocation par image (objets de travail partages).
 
 import * as THREE from 'three';
 import { mergeColored } from '../bake';
@@ -91,6 +92,115 @@ function moveFoot(foot: Foot, out: Circle[], x: number, z: number, ry: number): 
     const o = out[i]!;
     o.x = x + f[0] * c + f[1] * s;
     o.z = z - f[0] * s + f[1] * c;
+  }
+}
+
+// ------------------------------------------------------------------ ronds de travail
+
+/**
+ * Les ronds ou l'on se tient pour travailler (demonter, siphonner, arracher, degager, demolir) sont
+ * orange ; les ronds blancs restent ceux ou l'on paie, depose ou fouille.
+ */
+export const WORK_COLOR = 0xff9a3a;
+/** Rayon du rond devant un noeud ou une voiture de bouchon : dedans, on est a portee. */
+export const STAND_R = 0.9;
+/** Vue de la camera (CAM_DIR de main.ts : y 1, z 0,78) : un point a h m de haut se voit sur le sol h x 0,78 m plus au nord. */
+export const CAM_TILT = 0.78;
+/** Au plus, le rond s'ecarte de 1,5 m de la place debout ; son centre reste a RING_CLEAR m de l'objet et de ce qu'il cache (le bord du rond peut passer dessous). */
+const RING_PUSH_MAX = 1.5;
+const RING_CLEAR = 0.5;
+
+/** Distance du point (px, pz) a la boite au sol `b` d'un objet pose en (x, z), tourne de ry. */
+function boxDist(px: number, pz: number, b: THREE.Box3, x: number, z: number, c: number, s: number): number {
+  const dx = px - x;
+  const dz = pz - z;
+  const lx = c * dx - s * dz;
+  const lz = s * dx + c * dz;
+  return Math.hypot(lx - Math.max(b.min.x, Math.min(b.max.x, lx)), lz - Math.max(b.min.z, Math.min(b.max.z, lz)));
+}
+
+/**
+ * Centre du rond d'une place debout : la place, ecartee juste assez de l'objet (geometrie `geo` en
+ * (x, z), tournee de ry) pour que le rond ne passe ni sous lui ni derriere lui, vu d'en haut. Une
+ * place sur l'objet meme (le touret du poteau) garde son rond la.
+ */
+function ringAt(stand: P2, x: number, z: number, ry: number, geo: THREE.BufferGeometry): P2 {
+  const dx = stand.x - x;
+  const dz = stand.z - z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.01) return { x: stand.x, z: stand.z };
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const b = geo.boundingBox!;
+  const c = Math.cos(ry);
+  const s = Math.sin(ry);
+  const hide = Math.max(0, b.max.y) * CAM_TILT;
+  const ux = dx / d;
+  const uz = dz / d;
+  let push = 0;
+  for (; push < RING_PUSH_MAX; push += 0.05) {
+    const px = stand.x + ux * push;
+    const pz = stand.z + uz * push;
+    let near = Infinity;
+    for (let t = 0; t <= 1.001; t += 0.1) near = Math.min(near, boxDist(px, pz + t * hide, b, x, z, c, s));
+    if (near >= RING_CLEAR) break;
+  }
+  return { x: stand.x + ux * push, z: stand.z + uz * push };
+}
+
+/**
+ * Tous les ronds de travail montres a l'image : un seul maillage instancie (un appel de dessin,
+ * aucun quand il n'y en a pas), reecrit seulement quand la liste change.
+ */
+export class WorkRings {
+  private readonly mesh: THREE.InstancedMesh;
+  /** x, z, rayon de chaque rond dessine (pour ne reecrire que ce qui change). */
+  private readonly drawn: Float64Array;
+  private n = 0;
+  private dirty = false;
+
+  constructor(scene: THREE.Scene, readonly cap: number) {
+    const geo = new THREE.RingGeometry(0.76, 1, 40).rotateX(-Math.PI / 2);
+    const m = new THREE.MeshBasicMaterial({ color: WORK_COLOR, transparent: true, opacity: 0.9, depthWrite: false });
+    this.mesh = new THREE.InstancedMesh(geo, m, cap);
+    this.mesh.name = 'work-rings';
+    this.mesh.count = 0;
+    this.mesh.visible = false;
+    // Les ronds se promenent sur toute la carte : pas de sphere englobante a tenir.
+    this.mesh.frustumCulled = false;
+    this.drawn = new Float64Array(cap * 3);
+    scene.add(this.mesh);
+  }
+
+  /** Commence la liste de l'image. */
+  begin(): void {
+    this.n = 0;
+  }
+
+  /** Ajoute un rond de rayon r en (x, z) (rien si la liste est pleine). */
+  add(x: number, z: number, r: number): void {
+    if (this.n >= this.cap) return;
+    const i = this.n++;
+    const d = this.drawn;
+    if (d[i * 3] === x && d[i * 3 + 1] === z && d[i * 3 + 2] === r && i < this.mesh.count) return;
+    d[i * 3] = x;
+    d[i * 3 + 1] = z;
+    d[i * 3 + 2] = r;
+    _p.set(x, 0.05, z);
+    _s.set(r, 1, r);
+    this.mesh.setMatrixAt(i, _m4.compose(_p, _q.identity(), _s));
+    this.dirty = true;
+  }
+
+  /** Termine la liste : nombre d'instances, envoi des matrices si elles ont change. */
+  end(): void {
+    if (this.mesh.count !== this.n) {
+      this.mesh.count = this.n;
+      this.mesh.visible = this.n > 0;
+    }
+    if (this.dirty) {
+      this.mesh.instanceMatrix.needsUpdate = true;
+      this.dirty = false;
+    }
   }
 }
 
@@ -267,6 +377,8 @@ export class SalvageNode implements NodeLike {
   readonly z: number;
   readonly ry: number;
   readonly stand: P2;
+  /** Centre du rond orange ou l'on se tient (la place debout, un peu ecartee du noeud). */
+  readonly ring: P2;
   readonly radius: number;
   readonly max: number;
   readonly tool: CityTool;
@@ -299,6 +411,7 @@ export class SalvageNode implements NodeLike {
     this.z = def.z;
     this.ry = def.ry;
     this.stand = def.stand;
+    this.ring = ringAt(def.stand, def.x, def.z, def.ry, mesh.geometry);
     this.radius = s.radius;
     this.max = s.max;
     this.tool = s.tool;
@@ -343,6 +456,11 @@ export class SalvageNode implements NodeLike {
   dist(x: number, z: number): number {
     return Math.hypot(x - this.x, z - this.z);
   }
+
+  /** A portee : dans le rayon d'action, ou dans le rond orange (il dit ou se tenir, il doit tenir parole). */
+  reaches(x: number, z: number): boolean {
+    return this.dist(x, z) <= this.radius || Math.hypot(x - this.ring.x, z - this.ring.z) <= STAND_R;
+  }
 }
 
 /** Tous les noeuds de recuperation : un maillage instancie par sorte (au plus 6 appels, 3 ombres). */
@@ -378,14 +496,14 @@ export class SalvageSet {
     return this.nodes.find((n) => n.id === id);
   }
 
-  /** Le noeud ouvert le plus proche dont le rayon d'action contient (x, z), ou null. */
+  /** Le noeud ouvert le plus proche a portee de (x, z) (rayon d'action ou rond), ou null. */
   inReach(x: number, z: number): SalvageNode | null {
     let best: SalvageNode | null = null;
     let bd = Infinity;
     for (const n of this.nodes) {
-      if (!n.enabled) continue;
+      if (!n.enabled || !n.reaches(x, z)) continue;
       const d = n.dist(x, z);
-      if (d <= n.radius && d < bd) { bd = d; best = n; }
+      if (d < bd) { bd = d; best = n; }
     }
     return best;
   }
@@ -470,6 +588,8 @@ export class JamWreck {
   readonly x: number;
   readonly z: number;
   readonly stand: P2;
+  /** Centre du rond orange ou l'on se tient pour frapper. */
+  readonly ring: P2;
   /** Cercles de collision de la voiture (pousses dans world.solids) : coupes une fois la voiture demontee. */
   readonly solids: Circle[];
   readonly model: CarModel;
@@ -489,6 +609,7 @@ export class JamWreck {
     this.x = car.x;
     this.z = car.z;
     this.stand = car.stand;
+    this.ring = ringAt(car.stand, car.x, car.z, car.ry, mesh.geometry);
     this.model = car.model;
     this.hitsLeft = hits;
     this.px = car.x;
@@ -688,14 +809,14 @@ export class Jam {
 
 // ------------------------------------------------------------------ terrains en ruine
 
+/** Rayon des ronds orange de demolition (la portee du joueur est de 1,1 m). */
+export const LOT_RING = 1.25;
+
 /**
  * Un terrain en ruine a demolir a la masse : 4 etats (ruines debout -> murs tombes -> tas -> dalle
  * nette), on passe de l'un a l'autre a 75, 50, 25 et 0 % des coups restants. Les objets d'etat et
  * leurs cercles viennent du decor du camp ; seuls les cercles de l'etat montre sont actifs.
  */
-/** Rayon des ronds de demolition (la portee du joueur est de 1,1 m). */
-const LOT_RING = 1.25;
-
 export class RuinLot {
   hitsLeft: number;
   /** Ouvert a la demolition (save.obj >= def.from). */
@@ -704,31 +825,22 @@ export class RuinLot {
   onDust: ((x: number, z: number, big: boolean) => void) | null = null;
   private shown = -1;
   private focus: P2;
-  /** Ronds blancs au sol sur les places de demolition (comme les zones de la vallee). */
-  private readonly rings: THREE.Mesh[] = [];
 
-  constructor(scene: THREE.Scene, readonly def: LotDef, readonly stages: THREE.Object3D[], readonly stageSolids: Circle[][], solids: Circle[]) {
+  constructor(readonly def: LotDef, readonly stages: THREE.Object3D[], readonly stageSolids: Circle[][], solids: Circle[]) {
     this.hitsLeft = def.hits;
     this.focus = def.spots[0] ?? { x: (def.rect.x0 + def.rect.x1) / 2, z: (def.rect.z0 + def.rect.z1) / 2 };
     for (const list of stageSolids) solids.push(...list);
-    const geo = new THREE.RingGeometry(LOT_RING - 0.22, LOT_RING, 48);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false });
-    for (const sp of def.spots) {
-      const r = new THREE.Mesh(geo, mat);
-      r.rotation.x = -Math.PI / 2;
-      r.position.set(sp.x, 0.04, sp.z);
-      r.visible = false;
-      r.name = `lot-ring-${def.id}`;
-      scene.add(r);
-      this.rings.push(r);
-    }
     this.show();
   }
 
-  /** Les ronds se montrent tant que le terrain est ouvert et pas encore rase. */
-  syncRings(): void {
-    const on = this.active && !this.cleared;
-    for (const r of this.rings) if (r.visible !== on) r.visible = on;
+  /** Ses places de demolition ont leur rond tant que le terrain est ouvert et pas encore rase. */
+  get open(): boolean {
+    return this.active && !this.cleared;
+  }
+
+  /** Avancement de la demolition (0..1). */
+  get done(): number {
+    return 1 - this.hitsLeft / this.def.hits;
   }
 
   get cleared(): boolean {
@@ -764,7 +876,6 @@ export class RuinLot {
     this.hitsLeft -= 1;
     const after = this.stage;
     if (after !== before) this.show();
-    if (this.cleared) this.syncRings();
     this.onDust?.(this.focus.x, this.focus.z, after !== before);
     return pick(this.def.yields, r) ?? null;
   }

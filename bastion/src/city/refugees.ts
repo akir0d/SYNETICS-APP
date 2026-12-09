@@ -143,7 +143,7 @@ export class Checkpoint {
     for (let i = 0; i < n; i++) this.figs.push({ x: 0, z: 0, s: 1, heading: NORTH, phase: i * 1.7, on: false });
   }
 
-  /** Montre la personne d'une place (looks[0]) ou la famille (3 ou 4 personnes), avec sa bulle. */
+  /** Montre la personne d'une place (looks[0]) ou la famille (3 ou 4 personnes), avec sa bulle (aucune si html est vide). */
   show(slot: number | 'family', looks: HumanLook[], html: string): void {
     if (slot === 'family') {
       const n = Math.min(FAMILY_AT.length, looks.length);
@@ -162,6 +162,11 @@ export class Checkpoint {
       this.place(slot, s.x + WAIT.x, s.z + WAIT.z, looks[0]!);
     }
     let el = this.bubbles.get(slot);
+    if (!html) {
+      if (el) el.style.display = 'none';
+      this.refresh();
+      return;
+    }
     if (!el) {
       el = document.createElement('div');
       el.className = 'bubble';

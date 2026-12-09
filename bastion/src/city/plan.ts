@@ -408,8 +408,12 @@ export const CP = Object.freeze({
     spots: [{ x: 4, z: 13 }, { x: 7, z: 13 }, { x: 10, z: 13 }, { x: 13, z: 13 }] as P2[],
     family: { x: -0.8, z: 15.0 } as P2,
     guerite: { x: -4.0, z: 13.5, r: 0.7, h: 1.6 },
-    /** Les silhouettes se tiennent a place + (0, 2), face au nord : le rond de la place est devant elles, pas sous leurs pieds. */
-    standOffset: { x: 0, z: 2.0 } as P2,
+    /**
+     * Les silhouettes se tiennent a place + (0, 2,8), face au nord, sur la chaussee : le rond de la
+     * place (1,4 m) est devant elles, et vu d'en haut (1,7 m de haut, 1,3 m au sol) leur tete reste
+     * sous son bord.
+     */
+    standOffset: { x: 0, z: 2.8 } as P2,
   },
   /** La charrette de la marchande et sa zone. */
   caravan: { cart: { x: -20.6, z: 16.8, r: 1.0 } as Disc, zone: { x: -18.2, z: 16.0 } as P2 },

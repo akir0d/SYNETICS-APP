@@ -15,7 +15,7 @@ import type { Circle } from '../physics';
 import type { Player, Tool } from '../player';
 import type { PadDef, Save } from '../progress';
 import type { Converter, Pile, Reserve } from '../stations';
-import { CITY_CREW, CITY_PORTABLE, CITY_ROLE } from '../content/city';
+import { CITY_PORTABLE } from '../content/city';
 import { CAMP, FARM, L, STATION, insideCamp } from '../layout';
 import { Sectors, barricadeModels } from '../sectors';
 import type { Horde, SpawnPick, Zombie } from '../zombies';
@@ -28,7 +28,7 @@ import { LOOT_REFILL, LootSite, type LootResult } from './loot';
 import { CP } from './plan';
 import { Checkpoint, ResidentCrowd, familyLooks } from './refugees';
 import { Mouths } from './mouths';
-import { Jam, RuinLot, SALVAGE, SalvageSet, type JamWreck, type SalvageNode } from './salvage';
+import { CAM_TILT, Jam, LOT_RING, RuinLot, SALVAGE, STAND_R, SalvageNode, SalvageSet, WorkRings, type JamWreck } from './salvage';
 import type { CitySave, CityTool, JamDef, MouthGroup, P2, SalvageKind, SectorId, Zone } from './types';
 
 /** Les services de main.ts dont la ville a besoin (aucune importation de main.ts). */
@@ -157,6 +157,20 @@ const RESIDENT_WALK: P2[] = [
   { x: 1.8, z: -5.0 }, { x: -1.8, z: -3.6 }, { x: 0.0, z: -2.0 }, { x: 1.8, z: 1.0 }, { x: -1.8, z: 1.6 },
   { x: 1.6, z: 4.0 }, { x: -1.6, z: 7.4 }, { x: 1.8, z: 7.0 }, { x: -6.0, z: 2.0 },
 ];
+/** Un noeud ou une voiture a moins de WORK_NEAR m du joueur (ou vise par l'objectif) montre son rond orange. */
+const WORK_NEAR = 8;
+/** Hauteur des etiquettes de travail au-dessus de celui qui est dans le rond ; profondeur au sol d'une etiquette (vue d'en haut). */
+const WORK_LABEL_Y = 2.3;
+const LABEL_DEPTH = 0.95;
+/** Une etiquette posee au sud de son rond le laisse voir en entier : sa hauteur 0,3 vue d'en haut et une marge. */
+const LABEL_GAP = 0.3 * CAM_TILT + 0.22;
+/** Ecart en x entre une etiquette de travail et celle d'une caisse a fouiller (demi-largeurs). */
+const CACHE_GAP = 3.1;
+/** L'outil et le verbe de chaque noeud (les verbes des objectifs). */
+const WORK_TEXT: Record<SalvageKind, [string, string]> = {
+  wreck: ['🔨', 'Démonter'], tank: ['🛢️', 'Siphonner'], pole: ['✂️', 'Arracher'],
+  pallet: ['🔨', 'Démonter'], shelf: ['✋', 'Ramasser'], rubble: ['🔨', 'Casser'],
+};
 /** Etat montre d'un terrain (0 intact .. 3 dalle propre), comme main.ts (applyRefugeRuins). */
 function lotStage(left: number, hits: number): number {
   return left >= hits ? 0 : left <= 0 ? 3 : Math.min(2, Math.floor(4 * (1 - left / hits)));
@@ -231,6 +245,36 @@ function lotFace(lot: RuinLot, p: P2): P2 {
   return { x, z };
 }
 
+/**
+ * Decalage en x d'une etiquette de travail posee au sol en (x, z) pour ne pas recouvrir celle d'une
+ * caisse a fouiller voisine (« 🔍 Fouiller », a 1,2 m au-dessus de sa caisse) : 0 si aucune.
+ */
+function cacheNudge(x: number, z: number): number {
+  for (const c of L.spots.cache) {
+    const dx = x - c.x;
+    // Meme rangee a l'ecran (l'etiquette de la caisse est a 1,2 m de haut, la notre a 0,3 m).
+    if (Math.abs(dx) < CACHE_GAP && Math.abs(z - (c.z - (1.2 - 0.3) * CAM_TILT)) < LABEL_DEPTH) return (dx < 0 ? -1 : 1) * (CACHE_GAP - Math.abs(dx));
+  }
+  return 0;
+}
+
+/**
+ * L'etiquette d'un rond de travail : outil, verbe, puis ce qu'il reste a prendre sur un noeud
+ * (« 🔨 Démonter · 🔩×5 ») ou l'avancement d'un bouchon ou d'un terrain (« 🔨 Démolir · 35 % »).
+ */
+function workText(w: SalvageNode | Jam | RuinLot): string {
+  if (w instanceof SalvageNode) {
+    const [icon, verb] = WORK_TEXT[w.kind];
+    return `${icon} ${verb} · ${ITEMS[w.item].icon}×${w.amount}`;
+  }
+  if (w instanceof Jam) {
+    let left = 0;
+    for (const c of w.cars) if (c.state === 'stuck') left += c.hitsLeft;
+    return `🔨 Dégager · ${Math.round(100 * (1 - left / (w.def.hits * w.cars.length)))} %`;
+  }
+  return `🔨 Démolir · ${Math.round(100 * w.done)} %`;
+}
+
 export class CityGame {
   readonly salvage: SalvageSet;
   readonly jams: Jam[];
@@ -269,6 +313,14 @@ export class CityGame {
   /** Les terrains en ruine de part et d'autre du Refuge. */
   readonly lots: RuinLot[];
   private readonly lotWork = new Map<RuinLot, LotWork[]>();
+  /** Les ronds orange ou l'on travaille, et leurs etiquettes (outil, verbe, ce qui reste). */
+  private readonly workRings: WorkRings;
+  private readonly workLabels: HTMLElement[] = [];
+  /** Le noeud ou le bouchon que l'objectif vise (relu a chaque image par le guide), et quand. */
+  private aimNode: SalvageNode | null = null;
+  private aimJam: Jam | null = null;
+  private aimLot: RuinLot | null = null;
+  private aimT = -99;
   /** Les residents qui flanent dans le camp (familles accueillies). */
   readonly crowd: ResidentCrowd;
   private familyShown = false;
@@ -300,9 +352,10 @@ export class CityGame {
     this.gen = new Generator(h.scene, { at: CP.generator, tank: CP.tank, pools: [...CP.lights], masts: CP.masts, lampHeads: refugeLampHeads() });
     h.horde.slow = (x, z) => this.gen.slow(x, z);
     // Les terrains : leurs etats et collisions sont tenus par main.ts (applyRefugeRuins), d'apres save.city.lots.
-    this.lots = CP.lots.map((d) => new RuinLot(h.scene, d, [], [], []));
+    this.lots = CP.lots.map((d) => new RuinLot(d, [], [], []));
     for (const l of this.lots) this.lotWork.set(l, l.def.spots.map((sp) => new LotWork(l, sp, this)));
     this.crowd = new ResidentCrowd(h.scene);
+    this.workRings = new WorkRings(h.scene, 16);
   }
 
   private get city(): CitySave {
@@ -360,7 +413,7 @@ export class CityGame {
     return this.unloading ?? this.h.reserve.zone;
   }
 
-  /** La place debout du noeud ouvert le plus proche de (x, z) avec au moins une unite. */
+  /** Le rond orange (ou l'on se tient) du noeud ouvert le plus proche de (x, z) avec au moins une unite. */
   nearestNode(kind: SalvageKind, x: number, z: number, notZone?: Zone): P2 | null {
     // Sac plein : d'abord le vider (le noeud ne donnerait rien) ; on y reste tant qu'il y a a poser.
     if (this.h.freeSpace() <= 0) return (this.unloading = this.unloadTarget());
@@ -369,22 +422,31 @@ export class CityGame {
       if (this.h.near(u.x, u.z, 1.6) && this.unloadUseful(u)) return u;
       this.unloading = null;
     }
-    let best: P2 | null = null;
+    let best: SalvageNode | null = null;
     let bd = Infinity;
     for (const n of this.salvage.nodes) {
       if (n.kind !== kind || n.amount < 1 || !this.nodeOpen(n) || (notZone !== undefined && n.def.zone === notZone)) continue;
       const d = Math.hypot(n.stand.x - x, n.stand.z - z);
-      if (d < bd) { bd = d; best = n.stand; }
+      if (d < bd) { bd = d; best = n; }
     }
     // Tout est vide : le plus proche quand meme (on y attend que ca repousse).
     if (!best) {
       for (const n of this.salvage.nodes) {
         if (n.kind !== kind || !this.nodeOpen(n) || (notZone !== undefined && n.def.zone === notZone)) continue;
         const d = Math.hypot(n.stand.x - x, n.stand.z - z);
-        if (d < bd) { bd = d; best = n.stand; }
+        if (d < bd) { bd = d; best = n; }
       }
     }
-    return best;
+    this.aim(best, null, null);
+    return best?.ring ?? null;
+  }
+
+  /** Retient ce que l'objectif vise : son rond se montre meme de loin, avec son etiquette. */
+  private aim(node: SalvageNode | null, jam: Jam | null, lot: RuinLot | null): void {
+    this.aimNode = node;
+    this.aimJam = jam;
+    this.aimLot = lot;
+    this.aimT = this.clock;
   }
 
   /**
@@ -416,12 +478,13 @@ export class CityGame {
     return h.reserve.zone;
   }
 
-  /** La place de la premiere voiture encore coincee du bouchon, dans l'ordre de la liste. */
+  /** Le rond de la premiere voiture encore coincee du bouchon, dans l'ordre de la liste. */
   jamTarget(id: JamDef['id']): P2 | null {
     const j = this.jams.find((x) => x.def.id === id);
     if (!j) return null;
+    this.aim(null, j, null);
     // La derniere voiture s'affaisse : on garde sa place jusqu'a l'ouverture du passage.
-    return j.next()?.stand ?? (this.h.isBuilt(j.def.opens) ? null : j.cars[j.cars.length - 1]!.stand);
+    return j.next()?.ring ?? (this.h.isBuilt(j.def.opens) ? null : j.cars[j.cars.length - 1]!.ring);
   }
 
   // ---------------------------------------------------------------- interaction du joueur
@@ -459,18 +522,18 @@ export class CityGame {
     let jam: Jam | null = null;
     let car: JamWreck | null = null;
     for (const j of this.jams) {
-      // A 3,2 m de l'ancrage, ou sur sa place debout (le joueur s'y arrete un peu court).
+      // A 3,2 m de l'ancrage, ou dans le rond orange de sa place debout.
       let c = j.nearest(p.x, p.z, 3.2);
-      if (!c) for (const k of j.cars) if (k.state === 'stuck' && Math.hypot(k.stand.x - p.x, k.stand.z - p.z) <= 0.9) { c = k; break; }
+      if (!c) for (const k of j.cars) if (k.state === 'stuck' && Math.hypot(k.ring.x - p.x, k.ring.z - p.z) <= STAND_R) { c = k; break; }
       if (c && (!car || Math.hypot(c.x - p.x, c.z - p.z) < Math.hypot(car.x - p.x, car.z - p.z))) { car = c; jam = j; }
     }
     let node: SalvageNode | null = null;
     if (!car) {
       let bd = Infinity;
       for (const n of this.salvage.nodes) {
-        if (n.amount < 1 || !this.nodeOpen(n)) continue;
+        if (n.amount < 1 || !this.nodeOpen(n) || !n.reaches(p.x, p.z)) continue;
         const d = n.dist(p.x, p.z);
-        if (d <= n.radius && d < bd) { bd = d; node = n; }
+        if (d < bd) { bd = d; node = n; }
       }
       if (node && h.freeSpace() <= 0) {
         if (this.fullClock <= 0) {
@@ -778,10 +841,7 @@ export class CityGame {
   /** Un terrain s'ouvre a la demolition avec son objectif. */
   private syncLots(): void {
     const obj = this.h.save().obj;
-    for (const l of this.lots) {
-      l.active = obj >= l.def.from;
-      l.syncRings();
-    }
+    for (const l of this.lots) l.active = obj >= l.def.from;
     // Les bacs a tomates : la ruine a reparer n'apparait qu'avec leur chantier (les autres : rien).
     for (const p of this.h.pads) cityBedRuinLook(p.id, obj >= p.after);
   }
@@ -790,6 +850,7 @@ export class CityGame {
   lotTarget(id: 'east' | 'west'): P2 | null {
     const l = this.lots.find((x) => x.def.id === id);
     if (!l || l.cleared) return null;
+    this.aim(null, null, l);
     const p = this.h.player.position;
     return l.nearestSpot(p.x, p.z);
   }
@@ -978,15 +1039,11 @@ export class CityGame {
       want.set(slot, id);
     }
     for (const [slot, id] of this.waiting) if (want.get(slot) !== id) { this.checkpoint.hide(slot); this.waiting.delete(slot); }
+    // Une recrue n'attend que tant que sa zone payante est ouverte : la fiche de la zone la nomme
+    // deja (nom, role, prix), pas de bulle en plus qui la recouvrirait.
     for (const [slot, id] of want) {
       if (this.waiting.get(slot) === id) continue;
-      const pad = h.pads.find((p) => p.id === id)!;
-      const crew = CITY_CREW[id];
-      const role = (CITY_ROLE[id] ?? '').replace(/^(la |le |l’)/, '');
-      const cost: string[] = [];
-      for (const t of ['soup', 'meds'] as ItemType[]) if ((pad.cost[t] ?? 0) > 0) cost.push(`${ITEMS[t].icon} ${pad.cost[t]}`);
-      const look = CITY_CREW_LOOK[id as (typeof RECRUITS)[number]];
-      this.checkpoint.show(slot, [look], `${crew?.name ?? pad.name} — ${role}${cost.length ? ` · ${cost.join(' ')}` : ''}`);
+      this.checkpoint.show(slot, [CITY_CREW_LOOK[id]], '');
       this.waiting.set(slot, id);
     }
   }
@@ -1008,6 +1065,7 @@ export class CityGame {
       if (this.lootLabel.textContent !== txt) this.lootLabel.textContent = txt;
       h.placeLabel(this.lootLabel, best.x, 2.0, best.z);
     } else this.lootLabel.classList.add('off');
+    this.placeWork(p);
     this.checkpoint.update(dt, h.placeLabel, p);
     // La nuit : « 🧟×n » au-dessus de chaque bouche d'ou ils sortent encore (n : ceux qui en sont
     // sortis et marchent), et sa fleche au bord de l'ecran.
@@ -1019,6 +1077,81 @@ export class CityGame {
       const m = this.mouthAt.get(id);
       if (m) h.warn(`mouth:${id}`, m.x, 1.6, m.z);
     }
+  }
+
+  /**
+   * Ou l'on se tient pour travailler : un rond orange (comme les zones, mais pas blanc : ici on ne
+   * paie pas). Noeuds ouverts et pas vides et voiture suivante de chaque bouchon, a moins de
+   * WORK_NEAR m ou vises par l'objectif ; places de demolition des terrains ouverts. Une etiquette
+   * (outil, verbe, ce qui reste) sur le rond que vise l'objectif et sur celui ou l'on est : les
+   * autres ronds restent muets, un seul point fort a l'ecran.
+   */
+  private placeWork(p: THREE.Vector3): void {
+    const rings = this.workRings;
+    const aimed = this.clock - this.aimT < 0.5;
+    let k = 0;
+    // Le rond ou l'on est (ou presque), hors objectif : le plus proche (son texte a la fin).
+    let hereD = Infinity;
+    let here: SalvageNode | Jam | RuinLot | null = null;
+    let hereAt: P2 = p;
+    let hereR = STAND_R;
+    rings.begin();
+    for (const n of this.salvage.nodes) {
+      if (!n.enabled || n.amount < 1) continue;
+      const d = Math.hypot(n.ring.x - p.x, n.ring.z - p.z);
+      const aim = aimed && n === this.aimNode;
+      if (!aim && d > WORK_NEAR) continue;
+      rings.add(n.ring.x, n.ring.z, STAND_R);
+      if (aim) k = this.workLabel(k, workText(n), n.ring, STAND_R, p);
+      else if (d < STAND_R + 1 && d < hereD) { hereD = d; here = n; hereAt = n.ring; hereR = STAND_R; }
+    }
+    for (const j of this.jams) {
+      const c = j.next();
+      if (!c) continue;
+      const d = Math.hypot(c.ring.x - p.x, c.ring.z - p.z);
+      const aim = aimed && j === this.aimJam;
+      if (!aim && d > WORK_NEAR) continue;
+      rings.add(c.ring.x, c.ring.z, STAND_R);
+      if (aim) k = this.workLabel(k, workText(j), c.ring, STAND_R, p);
+      else if (d < STAND_R + 1 && d < hereD) { hereD = d; here = j; hereAt = c.ring; hereR = STAND_R; }
+    }
+    for (const l of this.lots) {
+      if (!l.open) continue;
+      let spot = l.def.spots[0]!;
+      let sd = Infinity;
+      for (const sp of l.def.spots) {
+        rings.add(sp.x, sp.z, LOT_RING);
+        const d = Math.hypot(sp.x - p.x, sp.z - p.z);
+        if (d < sd) { sd = d; spot = sp; }
+      }
+      if (aimed && l === this.aimLot) k = this.workLabel(k, workText(l), spot, LOT_RING, p);
+      else if (sd < LOT_RING + 1 && sd < hereD) { hereD = sd; here = l; hereAt = spot; hereR = LOT_RING; }
+    }
+    rings.end();
+    if (here) k = this.workLabel(k, workText(here), hereAt, hereR, p);
+    for (let i = k; i < this.workLabels.length; i++) this.workLabels[i]!.classList.add('off');
+  }
+
+  /**
+   * L'etiquette numero k, jamais sur le joueur : dans le rond, au-dessus de sa tete (comme la jauge
+   * de fouille) ; sinon contre le bord du rond oppose a lui (au nord comme les zones, au sud s'il
+   * arrive du nord). Renvoie k + 1.
+   */
+  private workLabel(k: number, text: string, at: P2, r: number, p: THREE.Vector3): number {
+    let el = this.workLabels[k];
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'event-label work off';
+      this.h.labels.appendChild(el);
+      this.workLabels.push(el);
+    }
+    if (el.textContent !== text) el.textContent = text;
+    if (Math.hypot(p.x - at.x, p.z - at.z) < r) this.h.placeLabel(el, at.x, WORK_LABEL_Y, at.z);
+    else {
+      const z = p.z < at.z ? at.z + r + LABEL_DEPTH + LABEL_GAP : at.z - r;
+      this.h.placeLabel(el, at.x + cacheNudge(at.x, z), 0.3, z);
+    }
+    return k + 1;
   }
 
   // ---------------------------------------------------------------- l'equipe

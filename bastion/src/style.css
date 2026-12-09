@@ -314,6 +314,9 @@ body.night .chest-label { background: var(--night-bg); color: var(--night-ink); 
 .event-label.drop { border-color: #6fd36a; box-shadow: 0 2px 0 #3a8a3a; }
 .event-label.rescue { background: #e0443a; color: #fff; border-color: #fff; animation: warn-pulse .5s ease-in-out infinite alternate; }
 .event-label.caravan { border-color: #8a5ad9; box-shadow: 0 2px 0 #4a2a89; }
+/* Ville : ou l'on se tient pour travailler (rond orange au sol) : outil, verbe, ce qui reste.
+   Pleine, de la couleur du rond : c'est l'etiquette a suivre, les autres restent creme. */
+.event-label.work { background: #ff9a3a; color: #2a1606; border-color: #fff4e6; box-shadow: 0 2px 0 #b8611a; }
 /* Les survivants : leur nom, et une bulle quand ils parlent. */
 .name-label { display: flex; flex-direction: column; align-items: center; max-width: 190px; text-align: center; }
 .name-label b { font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.7); }

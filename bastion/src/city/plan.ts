@@ -31,7 +31,8 @@ export function cityPlan() {
     campfire: { x: 8.6, z: -7.4 },
     /** Comptoir du troc dans le mur sud, moitie ouest. */
     stall: { x: -8.6, z: 11, w: 7.4 },
-    shelf: { x: -8.6, z: 9.0 },
+    /** Le rayon : 3,3 m devant le comptoir, au nord des etiquettes des bacs (rien ne le couvre). */
+    shelf: { x: -8.6, z: 7.7 },
     cash: { x: -4.4, z: 7.9 },
     lanes: [
       [{ x: -10.1, z: 12.7 }, { x: -10.1, z: 13.9 }, { x: -10.1, z: 15.1 }, { x: -10.1, z: 16.3 }],
@@ -47,14 +48,14 @@ export function cityPlan() {
     sawmill: { x: -8.0, z: -3.3 },
     sawIn: { x: -11.4, z: -3.0 },
     sawOut: { x: -4.6, z: -3.0 },
-    bench: { x: -10.6, z: 4.4 },
-    benchZone: { x: -8.6, z: 4.4 },
+    bench: { x: -10.6, z: 3.8 },
+    benchZone: { x: -8.6, z: 3.8 },
     /** Le mirador de la porte nord. */
     tower: { x: 4.2, z: -9.7 },
     /** Le dortoir, adosse au mur nord-ouest. */
     shelter: { x: -8.8, z: -8.6 },
-    /** Le depot. */
-    chest: { x: -3.4, z: 3.6 },
+    /** Le depot, a l'ouest de la tente de ravitaillement (hors du chemin du comptoir vers le camp). */
+    chest: { x: -5.4, z: 2.4 },
     northGate: { x: 0, z: -11 },
 
     // ---- la cour de l'hopital : trois serres au sud, pavillon des urgences au nord-ouest
@@ -92,11 +93,12 @@ export function cityPlan() {
 
     /** Zones de paiement (chantiers). Les recrues attendent au poste de controle, devant la porte sud. */
     pads: {
-      bed2: { x: 7.1, z: 4.4 },
+      /** A l'ouest de son bac, au bord de l'allee (entre deux ruines, on ne savait pas laquelle). */
+      bed2: { x: 1.3, z: 4.4 },
       bed3: { x: 7.1, z: 8.8 },
       bed4: { x: 10.0, z: 1.9 },
       gate: { x: 0, z: -9.6 },
-      bench: { x: -8.6, z: 4.4 },
+      bench: { x: -8.6, z: 3.8 },
       sawmill: { x: -8.0, z: -0.9 },
       tower: { x: 4.4, z: -6.4 },
       kitchen: { x: 6.2, z: 1.1 },
@@ -161,7 +163,7 @@ export function cityPlan() {
     ],
     /** Les soldats attendent la nuit pres du poste de commandement. */
     huntRest: [{ x: 13.8, z: -10.2 }, { x: 18.4, z: -10.4 }, { x: 13.8, z: -3.4 }],
-    upPads: { bed1: { x: 4.2, z: 6.4 }, sawmill: { x: -8.0, z: -0.9 }, stall: { x: -11.0, z: 7.2 } },
+    upPads: { bed1: { x: 4.2, z: 6.4 }, sawmill: { x: -8.0, z: -0.9 }, stall: { x: -11.2, z: 6.2 } },
     /** Caisses militaires, largages, survivants coinces. */
     spots: {
       cache: [
@@ -314,7 +316,7 @@ const JAMS: JamDef[] = [
 // ------------------------------------------------------------------ fouilles
 
 const LOOT: LootDef[] = [
-  { id: 'supply', name: 'Tente de ravitaillement', icon: '⛺', x: -6.4, z: 2.4, door: null, floors: 1, table: [['cans', 100]], sector: null, zone: null },
+  { id: 'supply', name: 'Tente de ravitaillement', icon: '⛺', x: -2.3, z: 5.1, door: null, floors: 1, table: [['cans', 100]], sector: null, zone: null },
   { id: 'pharmacy', name: 'Pharmacie', icon: '💊', x: -8.0, z: -18.3, door: { x: -8.0, z: -20.0, ry: 0, w: 2.4 }, floors: 3, table: [['meds', 50], ['cans', 30], ['water', 20]], sector: 'rueHaute', zone: null },
   { id: 'laundry', name: 'Laverie', icon: '🧺', x: -15.0, z: -18.3, door: { x: -15.0, z: -20.0, ry: 0, w: 2.4 }, floors: 3, table: [['plank', 40], ['cans', 30], ['wire', 30]], sector: 'rueHaute', zone: null },
   { id: 'hardware', name: 'Quincaillerie', icon: '🔧', x: 9.0, z: -18.3, door: { x: 9.0, z: -20.0, ry: 0, w: 2.4 }, floors: 2, table: [['wire', 40], ['scrap', 35], ['plank', 25]], sector: 'rueHaute', zone: null },
@@ -406,8 +408,8 @@ export const CP = Object.freeze({
     spots: [{ x: 4, z: 13 }, { x: 7, z: 13 }, { x: 10, z: 13 }, { x: 13, z: 13 }] as P2[],
     family: { x: -0.8, z: 15.0 } as P2,
     guerite: { x: -4.0, z: 13.5, r: 0.7, h: 1.6 },
-    /** Les silhouettes se tiennent a place + (0, 1), face au nord. */
-    standOffset: { x: 0, z: 1.0 } as P2,
+    /** Les silhouettes se tiennent a place + (0, 2), face au nord : le rond de la place est devant elles, pas sous leurs pieds. */
+    standOffset: { x: 0, z: 2.0 } as P2,
   },
   /** La charrette de la marchande et sa zone. */
   caravan: { cart: { x: -20.6, z: 16.8, r: 1.0 } as Disc, zone: { x: -18.2, z: 16.0 } as P2 },
@@ -426,9 +428,9 @@ export const CP = Object.freeze({
   },
   /** Zones d'amelioration (⬆️) de la ville, par batiment. */
   up: {
-    bed1: { x: 4.2, z: 6.4 }, bed2: { x: 7.1, z: 4.4 }, bed3: { x: 7.1, z: 8.8 }, bed4: { x: 10.0, z: 1.9 },
+    bed1: { x: 4.2, z: 6.4 }, bed2: { x: 1.3, z: 4.4 }, bed3: { x: 7.1, z: 8.8 }, bed4: { x: 10.0, z: 1.9 },
     field1: { x: -37.8, z: 7.6 }, field2: { x: -32.4, z: 7.6 }, field3: { x: -27.0, z: 7.6 },
-    sawmill: { x: -8.0, z: -0.9 }, kitchen: { x: 6.2, z: 1.1 }, shelter: { x: -4.4, z: -7.6 }, stall: { x: -11.0, z: 7.2 },
+    sawmill: { x: -8.0, z: -0.9 }, kitchen: { x: 6.2, z: 1.1 }, shelter: { x: -4.4, z: -7.6 }, stall: { x: -11.2, z: 6.2 },
     quarry: { x: 31.6, z: -12.6 }, foundry: { x: 29.2, z: 23.8 }, dock: { x: -9.4, z: 27.4 }, brickworks: { x: 37.6, z: 0.4 },
     power: { x: 10.3, z: -9.8 }, helipad: { x: -30.6, z: -1.4 }, tower: { x: 4.4, z: -6.4 },
     armory: { x: 14.6, z: -5.6 }, house1: { x: 14.4, z: -0.8 }, house2: { x: 13.8, z: 5.0 }, infirmary: { x: -14.4, z: -5.6 },
@@ -468,6 +470,8 @@ export const CP = Object.freeze({
     waterCubes: { x: 12.4, z: -4.8, r: 0.6, foot: [[0, 0, 0.6]] as Foot },
     bagsN: { x: -4.0, z: -10.3, r: 0.6, foot: [[0, 0, 0.6]] as Foot },
     bagsS: { x: -3.4, z: 9.9, r: 0.6, foot: [[0, 0, 0.6]] as Foot },
+    /** La tente de ravitaillement (debout, porte au sud) : son cercle de fouille est devant elle (CP.loot supply). */
+    supplyTent: { x: -2.7, z: 2.5, r: 0.9, foot: [[0, 0, 0.9]] as Foot },
     toilets: { x: 33.6, z: 4.0, r: 0.75, foot: [[-0.6, 0, 0.75], [0.6, 0, 0.75]] as Foot },
   },
   /** Decor du depot, de l'echangeur et de la voie express (obstacles a respecter). */

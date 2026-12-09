@@ -21,6 +21,7 @@ import { Sectors, barricadeModels } from '../sectors';
 import type { Horde, SpawnPick, Zombie } from '../zombies';
 import { Generator } from '../power';
 import type { Section } from '../palisade';
+import { cityBedRuinLook } from './buildings';
 import { refugeLampHeads } from './camp';
 import { CITY_CREW_LOOK } from './crew';
 import { LOOT_REFILL, LootSite, type LootResult } from './loot';
@@ -781,6 +782,8 @@ export class CityGame {
       l.active = obj >= l.def.from;
       l.syncRings();
     }
+    // Les bacs a tomates : la ruine a reparer n'apparait qu'avec leur chantier (les autres : rien).
+    for (const p of this.h.pads) cityBedRuinLook(p.id, obj >= p.after);
   }
 
   /** La place de demolition la plus proche du joueur (cible de l'objectif) ; null si rase. */
@@ -951,7 +954,8 @@ export class CityGame {
     for (const [slot, w] of this.waiting) {
       if (w !== id) continue;
       const sp = CP.checkpoint.spots[slot];
-      return sp ? { x: sp.x, z: sp.z + 1.0 } : null;
+      const o = CP.checkpoint.standOffset;
+      return sp ? { x: sp.x + o.x, z: sp.z + o.z } : null;
     }
     return null;
   }
@@ -995,7 +999,7 @@ export class CityGame {
     let best: LootSite | null = null;
     let bd = 9;
     for (const s of this.sites) {
-      if (!h.zoneOpen(s.def.zone)) continue;
+      if (!h.zoneOpen(s.def.zone) || s.asleep) continue;
       const d = Math.hypot(s.x - p.x, s.z - p.z);
       if (d < bd) { bd = d; best = s; }
     }

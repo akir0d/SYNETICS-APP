@@ -141,7 +141,7 @@ export class LootSite {
   /** Ouverture dessinee du rideau (0 ferme .. 1 leve). */
   private open = 0;
   private drawnOpen = -1;
-  /** 0 cache (barricade), 1 a fouiller (clair), 2 vide (vert). */
+  /** 0 cache (barricade, ou site du camp vide), 1 a fouiller (clair), 2 vide (vert). */
   private circleOn = 0;
   private plankOn = false;
 
@@ -181,6 +181,16 @@ export class LootSite {
     this.setCircle(1);
   }
 
+  /** Le site du camp (la tente de ravitaillement) : hors des rues et des zones, sans rideau. */
+  get inCamp(): boolean {
+    return this.def.sector === null && this.def.zone === null && this.def.door === null;
+  }
+
+  /** Site du camp vide : ni cercle ni etiquette, jusqu'a ce qu'il se remplisse. */
+  get asleep(): boolean {
+    return this.inCamp && !this.barricaded && this.circleOn === 0;
+  }
+
   /** Etages encore a fouiller : floors moins les retours encore a venir (> now). */
   floorsLeft(refillAt: number[], now: number): number {
     let pending = 0;
@@ -212,7 +222,7 @@ export class LootSite {
     this.open += (want - this.open) * Math.min(1, dt * 8);
     if (Math.abs(want - this.open) < 0.002) this.open = want;
     this.drawShutter();
-    this.setCircle(this.barricaded ? 0 : left <= 0 ? 2 : 1);
+    this.setCircle(this.barricaded ? 0 : left > 0 ? 1 : this.inCamp ? 0 : 2);
     this.setPlanks(this.barricaded && this.def.door !== null);
     return out;
   }

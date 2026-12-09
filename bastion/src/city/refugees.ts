@@ -11,6 +11,7 @@ import type { HumanLook } from '../humans';
 import { group, rng } from '../kit';
 import { merged } from '../props';
 import { lpBall, lpBox, lpCyl, lpOcta, lpRot } from './items';
+import { CP } from './plan';
 import type { P2 } from './types';
 
 // ---------------------------------------------------------------- la silhouette posee
@@ -112,8 +113,8 @@ const angDiff = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Ma
 
 /** Places des membres d'une famille autour de son point d'attente (arc au sud, cote rue). */
 const FAMILY_AT: [number, number][] = [[-1.0, 1.0], [-0.35, 1.35], [0.35, 1.35], [1.0, 1.0]];
-/** Les silhouettes attendent un pas au sud de leur place, tournees vers le nord (la porte). */
-const WAIT_DZ = 1.0;
+/** Les silhouettes attendent au sud de leur place (CP.checkpoint.standOffset), tournees vers le nord (la porte). */
+const WAIT = CP.checkpoint.standOffset;
 const NORTH = Math.PI;
 
 interface Fig { x: number; z: number; s: number; heading: number; phase: number; on: boolean }
@@ -158,7 +159,7 @@ export class Checkpoint {
       if (slot < 0 || slot >= this.slots || !looks.length) return;
       const s = this.spots[slot]!;
       this.figs[slot]!.on = true;
-      this.place(slot, s.x, s.z + WAIT_DZ, looks[0]!);
+      this.place(slot, s.x + WAIT.x, s.z + WAIT.z, looks[0]!);
     }
     let el = this.bubbles.get(slot);
     if (!el) {

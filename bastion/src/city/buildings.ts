@@ -13,7 +13,6 @@ import * as THREE from 'three';
 import { mergeColored } from '../bake';
 import type { Building } from '../buildings';
 import { uniqueMat, rng } from '../kit';
-import { tentRuin } from './refuge';
 import {
   BAG, BLACK, BLUE, BOARD, CNV, CONC, CONC2, CROSS, DARK, GALV, KHK, OLV, OLV2, PALLET, RED, RUST, RUST2, STEEL, TYRE, WHITE, YEL,
   G, at, bagRow, bar, bb, bx, cx, cy, cz, dome, drum8, flatRing, fuse, greenhouseRuin, hoop, ico, jerry, mcrate, mk, pallet, part,
@@ -1037,50 +1036,143 @@ function benchRuin(r: () => number): THREE.Group {
   return g;
 }
 
-function sawRuin(r: () => number): THREE.Group {
-  const g = new THREE.Group();
-  const t = bb(3.2, 0.04, 1.8, TARP, -0.2, 0.25, 0);
-  t.rotation.set(0.08, 0.1, 0.12);
-  g.add(t, bar(-1.9, 0.05, 1.0, -0.2, 0.05, 0.6, 0.04, DARK), bar(1.8, 0.05, -0.9, 1.2, 0.05, 0.6, 0.04, DARK), bar(1.9, 0, 1.0, 1.9, 1.1, 1.0, 0.04, DARK));
-  for (let i = 0; i < 3; i++) g.add(rot(ring(0.28, 0.05, i % 2 ? 0x9aa0a3 : RUST, -1.5 + i * 0.5, 0.08, 0.9 - i * 0.2, 10, 3), Math.PI / 2 + (r() - 0.5) * 0.8, r() * 3));
-  g.add(rot(cx(0.2, 0.26, GALV, 1.2, 0.2, -0.8, 8), 0, 0.6, Math.PI / 2), rot(cz(0.2, 0.26, 0x8f969c, 0.6, 0.2, -1.0, 8), 0, 0.3), rot(bb(1.6, 0.06, 0.06, DARK, -0.8, 0.1, -0.9), 0, 0.2, 0.1));
-  tufts(g, 8, 3.6, 2.0, Math.floor(r() * 100));
-  return g;
+/**
+ * Une piece posee sur une charniere en (x, y, z) : `o` est donne par rapport a la charniere. Elle
+ * tombe d'abord autour de x (rx), puis tourne (ry) et penche dans son plan (rz).
+ */
+function hinge(o: O, x: number, y: number, z: number, rx: number, ry: number, rz: number): THREE.Group {
+  const p = G(o);
+  p.position.set(x, y, z);
+  p.rotation.set(rx, ry, rz, 'ZYX');
+  return p;
 }
 
-function kitchenRuin(r: () => number): THREE.Group {
-  const g = new THREE.Group();
-  g.add(ico(1.0, OLV, 0.4, 0.1, -0.2, 1.4, 0.28, 0.8), rot(cy(0.34, 0.4, 0x6f777e, -1.0, 0.0, 0.5, 10), Math.PI / 2 - 0.2, 0, 0.3),
-    mcrate(0.5, 0.35, 0.4, BURNT, 1.2, 0, 0.7, 0.5), rot(mcrate(0.45, 0.3, 0.36, BURNT2, -1.3, 0, -0.6, 0), 0.3, 0.8, 0), rot(cx(0.15, 0.55, RED, 0.9, 0.15, -0.8, 8), 0, 0.7),
-    bar(-1.5, 0.05, -0.2, -0.3, 0.35, -0.9, 0.03, DARK));
-  tufts(g, 7, 3.0, 1.8, Math.floor(r() * 100));
-  return g;
-}
-
-function towerRuin(r: () => number): THREE.Group {
-  const g = new THREE.Group();
-  g.add(bar(-0.9, 0, -0.9, -0.9, 1.3, -0.9, 0.05, STEEL), bar(0.9, 0, -0.9, 0.95, 0.7, -0.85, 0.05, STEEL));
-  for (let i = 0; i < 5; i++) {
-    const a = r() * 3;
-    const x = (r() - 0.5) * 1.0;
-    const z = (r() - 0.5) * 1.0;
-    g.add(bar(x - Math.cos(a) * 0.8, 0.06, z - Math.sin(a) * 0.8, x + Math.cos(a) * 0.8, 0.06 + r() * 0.2, z + Math.sin(a) * 0.8, 0.05, STEEL));
+/** Touret de cable (axe le long de x) : deux joues de bois et le cable enroule. */
+function reel(x: number, z: number, ry: number, lying = false): THREE.Group {
+  const k = G(cx(0.3, 0.04, BOARD, -0.15, 0.3, 0, 8), cx(0.3, 0.04, BOARD, 0.15, 0.3, 0, 8), cx(0.2, 0.26, 0x8f969c, 0, 0.3, 0, 8));
+  if (lying) {
+    k.rotation.z = Math.PI / 2;
+    k.position.y = 0.17;
   }
-  const s = bb(1.8, 0.02, 1.2, 0x3f6a4a, 0.2, 0.15, 0.3);
-  s.rotation.set(0.2, 0.5, 0.15);
-  g.add(s);
-  for (let i = 0; i < 5; i++) g.add(rot(bb(0.55, 0.22, 0.4, BAG, (r() - 0.5) * 2.0, 0, (r() - 0.5) * 2.0), 0, r() * 3));
-  const lad = G(bar(-0.9, 0.05, -0.2, 0.9, 0.05, -0.2, 0.03, DARK), bar(-0.9, 0.05, 0.2, 0.9, 0.05, 0.2, 0.03, DARK), bar(-0.4, 0.05, -0.2, -0.4, 0.05, 0.2, 0.02, DARK), bar(0.3, 0.05, -0.2, 0.3, 0.05, 0.2, 0.02, DARK));
-  g.add(at(lad, 0.2, 0, 0.45, 0.4));
+  return at(G(k), x, 0, z, ry);
+}
+
+/**
+ * L'atelier abandonne : un conteneur rouille (2,2 m), un panneau arrache au sud (on voit le noir
+ * et les tourets renverses dedans), la porte est entrouverte. Tient dans l'emprise (x +-1,8).
+ */
+function sawRuin(r: () => number): THREE.Group {
+  const C = 0x7e5040;
+  const D = mixDark(C, 0.3);
+  const L = 3.6;
+  const W = 2.0;
+  const H = 2.05;
+  const g = G(
+    bb(L, 0.1, W, DARK, 0, 0, 0),
+    bb(L, H, 0.06, C, 0, 0.1, -W / 2 + 0.03),
+    bb(0.06, H, W, C, -L / 2 + 0.03, 0.1, 0),
+    // L'interieur dans l'ombre, derriere le panneau arrache et la porte.
+    bb(0.95, H - 0.1, 0.02, HOLE, 0.25, 0.12, -W / 2 + 0.08),
+    bb(0.02, H - 0.1, W / 2 - 0.06, HOLE, L / 2 - 0.05, 0.12, W / 4),
+    bb(L + 0.04, 0.08, W + 0.04, D, 0, H + 0.1, 0),
+    // Facade sud : le panneau entre x -0,2 et 0,7 manque.
+    bb(1.6, H, 0.06, C, -1.0, 0.1, W / 2 - 0.03), bb(1.1, H, 0.06, C, 1.25, 0.1, W / 2 - 0.03),
+    // Le bout est : un battant ferme, l'autre entrouvert.
+    bb(0.05, H - 0.1, W / 2 - 0.04, D, L / 2 + 0.02, 0.15, -W / 4),
+    hinge(bb(0.05, H - 0.1, W / 2 - 0.04, D, 0, 0, -W / 4), L / 2 + 0.02, 0.15, W / 2, 0, -0.35, 0),
+  );
+  for (const x of [-1.55, -1.0, -0.45, 1.0, 1.5]) g.add(bb(0.07, H, 0.04, D, x, 0.1, W / 2 + 0.01));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(bb(0.12, H + 0.12, 0.12, DARK, (sx * L) / 2, 0, (sz * W) / 2));
+  // Coulures de rouille sous le toit.
+  for (const x of [-1.3, 0.95]) g.add(bb(0.16, 0.7, 0.02, RUST2, x, H - 0.6, W / 2 + 0.03));
+  // Les tourets et les couronnes de fil, renverses dans la breche.
+  g.add(reel(0.15, 0.2, 0.3), reel(0.45, 0.65, 1.2, true), ...coils(-0.05, 0.75, 2));
+  tufts(g, 5, L + 0.4, 0.3, Math.floor(r() * 100));
   return g;
 }
 
-function shelterRuin(r: () => number): THREE.Group {
+/**
+ * La cantine abandonnee : un conteneur gris passe, noirci au-dessus du guichet ferme, l'auvent
+ * tombe pendu a une seule charniere, la cheminee couchee sur le toit, une bouteille de gaz.
+ */
+function kitchenRuin(r: () => number): THREE.Group {
+  const C = 0x8c8f7a;
+  const L = 2.9;
+  const W = 1.6;
+  const H = 2.05;
+  const g = G(
+    bb(L + 0.1, 0.1, W + 0.1, DARK, 0, 0, 0),
+    bb(L, H, W, C, 0, 0.1, 0),
+    bb(L + 0.06, 0.08, W + 0.06, mixDark(C, 0.25), 0, H + 0.1, 0),
+    // Le guichet ferme (volet d'acier), la suie au-dessus.
+    bb(1.9, 0.75, 0.03, STEEL, 0, 0.95, W / 2 + 0.01),
+    bb(1.5, 0.45, 0.02, 0x3a3532, 0.1, 1.75, W / 2 + 0.02),
+    bb(2.0, 0.05, 0.28, STEEL, 0, 0.9, W / 2 + 0.14),
+    // L'auvent tombe : pendu par un coin, il pend devant le guichet.
+    hinge(bb(2.0, 0.04, 0.55, OLV2, 1.0, -0.02, 0.27), -1.0, 1.95, W / 2 + 0.04, 1.25, 0, -0.32),
+    // La cheminee couchee sur le toit, sa bouteille de gaz renversee au pied.
+    rot(cx(0.07, 1.1, DARK, 0.6, H + 0.22, -0.3, 6), 0, 0.5, Math.PI / 2),
+    rot(cy(0.15, 0.55, RED, -1.1, -0.125, W / 2 + 0.3, 8), 0, 0.3, Math.PI / 2),
+    mcrate(0.5, 0.35, 0.4, BURNT, 1.75, 0, 0.55, 0.4),
+  );
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(bb(0.1, H + 0.05, 0.1, mixDark(C, 0.3), (sx * L) / 2, 0.08, (sz * W) / 2));
+  tufts(g, 5, L + 0.6, 0.4, Math.floor(r() * 100));
+  return g;
+}
+
+/**
+ * Le mirador abandonne : quatre pieds d'acier debout (2,8 m), un croisillon arrache, le plancher
+ * decroche qui pend par son bord nord, une echelle couchee contre un pied, des sacs eboules.
+ */
+function towerRuin(r: () => number): THREE.Group {
+  const T = 2.8;
   const g = new THREE.Group();
-  const t = tentRuin(r);
-  t.scale.set(1.05, 1, 0.8);
-  t.position.x = -0.45;
-  g.add(t, dome(0.85, TARP, 2.35, 0, 0.1, 0.3), rot(bb(1.8, 0.06, 0.65, OLV, 0.6, 0.12, 0.7), 0, 0.3, 0.1), mcrate(0.45, 0.3, 0.36, OLV2, -2.7, 0, 0.9, 0.5));
+  for (const [sx, sz, h] of [[-1, -1, T], [1, -1, T], [-1, 1, T - 0.15], [1, 1, T - 0.55]] as [number, number, number][]) {
+    g.add(bar(sx * 0.85, 0, sz * 0.85, sx * 0.8, h, sz * 0.8, 0.05, STEEL));
+  }
+  // Croisillons : nord et ouest entiers, est arrache (un bout pend).
+  g.add(bar(-0.85, 0.2, -0.85, 0.82, 1.6, -0.82, 0.025, STEEL), bar(0.85, 0.2, -0.85, -0.82, 1.6, -0.82, 0.025, STEEL));
+  g.add(bar(-0.85, 0.2, -0.85, -0.82, 1.6, 0.82, 0.025, STEEL), bar(-0.85, 0.2, 0.85, -0.82, 1.6, -0.82, 0.025, STEEL));
+  g.add(bar(0.84, 1.5, -0.4, 0.95, 0.7, 0.2, 0.025, STEEL));
+  g.add(bb(1.75, 0.06, 0.08, DARK, 0, T - 0.1, -0.82), bb(0.08, 0.06, 1.7, DARK, -0.82, T - 0.18, 0));
+  // Le plancher, pendu par son bord nord, et ses lambeaux de brise-vue.
+  g.add(hinge(G(bb(1.7, 0.07, 1.7, BOARD, 0, 0, 0.85), bb(1.7, 0.5, 0.03, 0x3f6a4a, 0, 0.07, 1.68)), 0, T - 0.12, -0.82, 0.95, 0, 0.12));
+  g.add(hinge(bb(0.7, 0.9, 0.02, 0x3f6a4a, 0, -0.9, 0), -0.82, T - 0.15, 0.2, 0.1, Math.PI / 2, 0.2));
+  // L'echelle couchee contre le pied sud-ouest.
+  const lad = G(bar(-0.18, 0, 0, -0.18, 2.3, 0, 0.025, DARK), bar(0.18, 0, 0, 0.18, 2.3, 0, 0.025, DARK));
+  for (let i = 0; i < 6; i++) lad.add(bar(-0.18, 0.3 + i * 0.36, 0, 0.18, 0.3 + i * 0.36, 0, 0.018, DARK));
+  g.add(hinge(lad, -0.3, 0, 1.25, -0.45, 0.2, 0));
+  for (let i = 0; i < 5; i++) g.add(rot(bb(0.55, 0.22, 0.4, BAG, (r() - 0.5) * 2.0, 0, -0.3 + (r() - 0.5) * 1.2), 0, r() * 3));
+  return g;
+}
+
+/**
+ * Le dortoir abandonne : la charpente d'une grande tente encore debout (faitage 2,1 m), la toile
+ * dechiree, restee sur la moitie ouest (un pan pend a l'est, une perche est tombee), des lits de
+ * camp et une caisse sous la charpente nue.
+ */
+function shelterRuin(r: () => number): THREE.Group {
+  const C = 0x9a946c;
+  const HW = 1.2;
+  const H = 2.1;
+  const W = 2.2;
+  const g = new THREE.Group();
+  for (const x of [-2.7, 0, 2.7]) {
+    const lean = x > 0 ? 0.25 : 0;
+    g.add(bar(x, 0, -W / 2, x, HW, -W / 2, 0.035, DARK), bar(x, 0, W / 2, x + lean * 0.3, HW - lean, W / 2, 0.035, DARK));
+    g.add(bar(x, HW, -W / 2, x, H, 0, 0.03, DARK), bar(x, H, 0, x + lean * 0.3, HW - lean, W / 2, 0.03, DARK));
+  }
+  g.add(bar(-2.7, H, 0, 2.7, H - 0.12, 0, 0.035, DARK), bar(-2.7, HW, -W / 2, 2.7, HW, -W / 2, 0.03, DARK));
+  // La perche de l'avant-toit est tombee : de l'angle ouest jusqu'au sol a l'est.
+  g.add(bar(-2.7, HW, W / 2, 1.4, 0.05, W / 2 + 0.35, 0.03, DARK));
+  // La toile qui tient encore (moitie ouest), dechiree : un trou noir au sud, un pan qui pend.
+  g.add(tent(2.6, W, HW, H, C, -1.4, 0, 0), bb(0.9, 0.7, 0.02, HOLE, -1.0, 0.3, W / 2 + 0.01));
+  g.add(hinge(bb(0.9, 0.04, 1.2, mixDark(C, 0.15), 0.45, 0, 0.6), -0.1, H - 0.05, 0, 1.05, 0, 0));
+  g.add(hinge(bb(0.6, 0.9, 0.02, mixDark(C, 0.1), 0, -0.9, 0), 1.6, H - 0.06, 0.05, 0.15, 0, 0.1));
+  // Sous la charpente nue : deux lits de camp, une caisse ; la toile tombee en tas.
+  for (const x of [0.9, 2.0]) g.add(bb(0.6, 0.06, 1.8, OLV2, x, 0.35, -0.1), bb(0.62, 0.35, 0.04, DARK, x, 0, -0.95), bb(0.62, 0.35, 0.04, DARK, x, 0, 0.75));
+  g.add(mcrate(0.45, 0.3, 0.36, OLV2, 2.4, 0, 0.9, 0.5), ico(0.6, mixDark(C, 0.1), 1.2, 0.02, 0.9, 1.3, 0.22, 0.6));
+  tufts(g, 6, 5.6, 2.6, Math.floor(r() * 100));
   return g;
 }
 
@@ -1149,6 +1241,27 @@ function helipadRuin(r: () => number): THREE.Group {
   return g;
 }
 
+/** Les bacs a tomates (bed3, bed4) : leur carre de terre nue et leur ruine a reparer. */
+const BED_LOOKS = new Map<string, { plot: THREE.Object3D; heap: THREE.Object3D }>();
+
+/** Un carre de terre ratissee dans sa bordure de planches : rien a reparer ici (pas encore). */
+function emptyPlot(w: number, d: number): THREE.Group {
+  const e = 0x9a8a70;
+  return G(
+    bb(w - 0.3, 0.025, d - 0.3, 0x8a7a64, 0, 0, 0),
+    bb(w - 0.2, 0.08, 0.08, e, 0, 0, -(d / 2 - 0.15)), bb(w - 0.2, 0.08, 0.08, e, 0, 0, d / 2 - 0.15),
+    bb(0.08, 0.08, d - 0.3, e, -(w / 2 - 0.15), 0, 0), bb(0.08, 0.08, d - 0.3, e, w / 2 - 0.15, 0, 0),
+  );
+}
+
+/** La ruine d'un bac a tomates n'apparait qu'avec son chantier (`open`) ; avant, le carre de terre nue. */
+export function cityBedRuinLook(id: string, open: boolean): void {
+  const l = BED_LOOKS.get(id);
+  if (!l || l.heap.visible === open) return;
+  l.heap.visible = open;
+  l.plot.visible = !open;
+}
+
 /**
  * Les ruines de la ville (une par emplacement, un maillage chacune, ajoutees a la scene) :
  * bac1..4, serres 1..3, etabli, atelier, cantine, mirador, dortoir, ponton, chantier,
@@ -1160,9 +1273,7 @@ export function cityRuins(
 ): Record<string, THREE.Object3D> {
   if (a.helipad && a.windsock) SOCK = { dx: a.windsock.x - a.helipad.x, dz: a.windsock.z - a.helipad.z };
   const out: Record<string, THREE.Object3D> = {};
-  const finish = (id: string, g: THREE.Group, p: { x: number; z: number; ry?: number }) => {
-    g.position.set(p.x, 0, p.z);
-    g.rotation.y = p.ry ?? 0;
+  const merge = (g: THREE.Group) => {
     const m = mergeColored(g);
     const top = new THREE.Box3().setFromObject(m).max.y;
     m.traverse((o) => {
@@ -1171,11 +1282,28 @@ export function cityRuins(
         o.receiveShadow = true;
       }
     });
+    return m;
+  };
+  const place = (id: string, m: THREE.Object3D) => {
     m.name = `ruin-${id}`;
     scene.add(m);
     out[id] = m;
   };
-  beds.forEach((b, i) => finish(`bed${i + 1}`, planterRuin(b.w, b.d, 300 + i * 7), b));
+  const finish = (id: string, g: THREE.Group, p: { x: number; z: number; ry?: number }) => {
+    g.position.set(p.x, 0, p.z);
+    g.rotation.y = p.ry ?? 0;
+    place(id, merge(g));
+  };
+  beds.forEach((b, i) => {
+    const id = `bed${i + 1}`;
+    if (i < 2) return finish(id, planterRuin(b.w, b.d, 300 + i * 7), b);
+    // Les bacs a tomates : un carre de terre nue tant que leur chantier n'est pas ouvert.
+    const plot = merge(emptyPlot(b.w, b.d));
+    const heap = merge(planterRuin(b.w, b.d, 300 + i * 7));
+    heap.visible = false;
+    BED_LOOKS.set(id, { plot, heap });
+    place(id, at(G(plot, heap), b.x, 0, b.z));
+  });
   fields.forEach((f, i) => finish(`field${i + 1}`, greenhouseRuin(f.w, f.d, 340 + i * 7), f));
   const make: [string, (r: () => number) => THREE.Group, string?][] = [
     ['bench', benchRuin], ['sawmill', sawRuin], ['kitchen', kitchenRuin], ['tower', towerRuin], ['shelter', shelterRuin], ['dock', dockRuin],

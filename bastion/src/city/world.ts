@@ -8,13 +8,13 @@ import { mergeColored } from '../bake';
 import {
   C, blob, box, cyl, group, groundMat, mat, mesh, mixHex, plank, rbox, rng, shadow, uniqueMat, vgrad,
 } from '../kit';
-import { BLOCKS, FARM, FARM_EAST_GATE, L, POND, STATION } from '../layout';
+import { BLOCKS, CAMP, FARM, FARM_EAST_GATE, L, POND, STATION } from '../layout';
 import type { Block } from '../layout';
 import type { Segment } from '../physics';
 import { drum, jersey } from '../props';
-import { concreteTexture, rippleTexture } from '../textures';
+import { concreteTexture, dirtTexture, rippleTexture } from '../textures';
 import { deadTree } from '../flora';
-import { newWorld, streetLamp } from '../world';
+import { campGroundGeo, newWorld, streetLamp } from '../world';
 import type { World } from '../world';
 import { BRICKS, STONE_TRIM, brickBlock, officeBlock, quad, skyTower, smokeColumn } from './build';
 import { CAR_TONES, burntBus, carMesh, placeCars } from './cars';
@@ -107,6 +107,11 @@ function walk(scene: THREE.Object3D, x0: number, x1: number, z0: number, z1: num
 
 const ASPH = 0x5a5b5e;
 const ASPH2 = 0x626266;
+/** Le gravier clair de la cour du Refuge. */
+const YARD = 0xb9b2a4;
+/** Le plus grand Refuge et ses terrains en ruine : ni bitume, ni peinture de parking. */
+const PARK_X = 19;
+const PARK_Z = 11;
 const PAINT = 0xe8e4d8;
 const PAINT_Y = 0xd9b24a;
 
@@ -156,26 +161,51 @@ function ground(scene: THREE.Scene, w: World): void {
   g.rotation.x = -Math.PI / 2;
   g.receiveShadow = true;
   scene.add(g);
-  // Le camp n'a pas de terre battue : c'est le parking (le maillage existe pour main.ts).
-  w.campGround.visible = false;
+  // La cour du Refuge : gravier clair compacte (a part du decor fusionne : main.ts la redessine
+  // a chaque taille du camp). Sous les anneaux des zones, rien ne brille ni ne raye le sol.
+  const yard = new THREE.Mesh(
+    campGroundGeo(CAMP.minX, CAMP.maxX, CAMP.minZ, CAMP.maxZ),
+    new THREE.MeshLambertMaterial({ color: YARD, map: dirtTexture(2.5) }),
+  );
+  yard.rotation.x = -Math.PI / 2;
+  yard.position.y = 0.01;
+  yard.receiveShadow = true;
+  scene.add(yard);
+  w.keep.add(yard);
+  w.campGround = yard;
 
   const Y = 0.012;
-  // Le parking de la galerie (le Refuge), ses places peintes.
-  flat(scene, -22.5, 22.5, -11.8, 11.6, Y, ASPH);
+  // Le parking de la galerie, ses places peintes, seulement autour du Refuge : le plus grand camp
+  // et ses terrains en ruine (x +-19, z +-11) restent nus (le bitume, peint par-dessus le decor,
+  // couvrirait la dalle des terrains rases). Ses bandes debordent sur la cour : le grillage la borde.
+  const offYard = (x: number, z: number, m: number) => Math.abs(x) - m > PARK_X || Math.abs(z) - m > PARK_Z;
+  flat(scene, -22.5, 22.5, -11.8, -PARK_Z, Y, ASPH);
+  flat(scene, -22.5, 22.5, PARK_Z, 11.6, Y, ASPH);
+  flat(scene, -22.5, -PARK_X, -PARK_Z, PARK_Z, Y, ASPH);
+  flat(scene, PARK_X, 22.5, -PARK_Z, PARK_Z, Y, ASPH);
   for (let x = -21; x <= 21; x += 2.6) {
+    if (!offYard(x, 0, 0.05)) continue;
     for (const [z0, z1] of [[-10.6, -6.4], [6.2, 10.4]] as const) {
       const ln = box(0.1, 0.01, z1 - z0, groundMat(0xcfcac0), x, 0.022, (z0 + z1) / 2);
       ln.castShadow = false;
       scene.add(ln);
     }
   }
-  for (const z of [-6.4, 6.2]) dashes(scene, -21, 21, z, 0xcfcac0, 1.2, 1.0);
-  // Taches d'huile, rustines de bitume.
+  for (const z of [-6.4, 6.2]) {
+    dashes(scene, -21, -PARK_X, z, 0xcfcac0, 1.2, 1.0);
+    dashes(scene, PARK_X, 21, z, 0xcfcac0, 1.2, 1.0);
+  }
+  // Taches d'huile, rustines de bitume (hors de la cour et des terrains).
   const r = rng(5);
   for (let i = 0; i < 26; i++) {
     const s = 0.4 + r() * 1.1;
-    const o = cyl(s, s, 0.004, groundMat(r() < 0.5 ? 0x48494c : 0x4f5053), 10, -21 + r() * 42, 0.02, -11 + r() * 22);
-    o.scale.z = 0.6 + r() * 0.6;
+    const tone = r() < 0.5 ? 0x48494c : 0x4f5053;
+    const x = -21 + r() * 42;
+    const z = -11 + r() * 22;
+    const sz = 0.6 + r() * 0.6;
+    if (!offYard(x, z, s)) continue;
+    const o = cyl(s, s, 0.004, groundMat(tone), 10, x, 0.02, z);
+    o.scale.z = sz;
     o.castShadow = false;
     scene.add(o);
   }

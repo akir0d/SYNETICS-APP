@@ -702,7 +702,7 @@ export function cityObjectives(c: CityObjCtx): CityObjective[] {
 
   return [
     // ---- acte 1 : le matin dans les ruines (0 a 12)
-    { icon: '🥫', text: 'Fouille les décombres de la tente de ravitaillement (reste dans le cercle)', target: () => c.loot('supply'), done: stat('loot') },
+    { icon: '🥫', text: 'Fouille la tente de ravitaillement (reste dans le cercle)', target: () => c.loot('supply'), done: stat('loot') },
     { icon: '🧺', text: 'Pose les conserves sur le comptoir du troc', target: at(c.at.shelf), done: stat('shelved') },
     { icon: '💰', text: 'Ramasse l’argent des ventes', target: at(c.at.cash), done: stat('cashed') },
     { icon: '🚚', text: 'Démonte le camion couché devant la porte nord', target: () => c.jamTarget('north'), done: built('gate') },

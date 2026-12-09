@@ -313,7 +313,7 @@ export function cityWallStates(len: number, H: number, seed: number, tier: numbe
   return out;
 }
 
-/** Palier 1 : panneaux de chantier sur plots de beton, colliers, bache verte dechiree. */
+/** Palier 1 : panneaux de chantier sur plots de beton, colliers, bache verte dechiree, ligne de sacs au pied. */
 function chantierState(g: THREE.Group, specs: PanelSpec[], len: number, high: boolean, st: number, r: () => number, seed: number): void {
   const L2 = len / 2;
   const hc = high ? 2.0 : 1.9;
@@ -341,6 +341,10 @@ function chantierState(g: THREE.Group, specs: PanelSpec[], len: number, high: bo
     tarp.rotation.y = 0.3;
     g.add(tarp);
   }
+  // Une ligne continue de sacs au pied des panneaux, cote camp : l'enceinte se lit d'un trait sur le
+  // gravier. Elle s'eboule avec le troncon.
+  g.add(bagWall(len, st >= 2 ? 2 : 1, 0.2, r, [0.45, 0.2, 0.15, 0][st]!));
+  if (st <= 1) g.add(bagSpill(len, 3 - st, 0.45, r));
 }
 
 /** Palier 2 : grillage de 2,4 m sur poteaux d'acier, bavolet, concertina, brise-vue vert. */

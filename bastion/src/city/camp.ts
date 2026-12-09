@@ -1,10 +1,10 @@
 // Le decor du Refuge (chapitre 2) : un camp de refugies militaire sur le parking d'une galerie.
-// Dans l'enceinte du niveau 1, la cour de travail : caillebotis de palettes nord-sud, le mess
-// (brasero, caisses de munitions), quatre mats d'eclairage sur remorque jaune (leurs tetes
+// Dans l'enceinte du niveau 1, la cour de travail (gravier clair, sans peinture de parking) : le
+// mess (brasero, caisses de munitions), quatre mats d'eclairage sur remorque jaune (leurs tetes
 // sont dessinees par le groupe electrogene, power.ts), deux cuves d'eau en cage, deux nids de
-// sacs de sable, un mat d'antenne et quatre toiles de tente effondrees. Les toilettes de
-// chantier et leur toile brise-vue sont au depot. Les seuls obstacles sont ceux du plan
-// (CP.anchors, CP.masts, le mess) ; tout le reste est bas et sans collision.
+// sacs de sable, un mat d'antenne et la tente de ravitaillement debout du tutoriel. Les
+// toilettes de chantier et leur toile brise-vue sont au depot. Les seuls obstacles sont ceux du
+// plan (CP.anchors, CP.masts, le mess) ; tout le reste est bas et sans collision.
 //
 // Les terrains en ruine (est et ouest du Refuge, CP.lots) : quatre etats, de petites
 // constructions en parpaings brulees (murs debout aux cretes dentelees, toit effondre, porte
@@ -20,19 +20,17 @@ import { cyl, glow, mat, mesh, mixHex, rng, shadow } from '../kit';
 import type { Circle } from '../physics';
 import { ember, flameMesh } from '../world';
 import type { World } from '../world';
+import { mcrate, prismX, tentProf } from './beds';
 import { bagWall } from './fence';
 import { CP, cityPlan } from './plan';
-import type { Box, LotDef, P2 } from './types';
+import type { P2 } from './types';
 
 // ---------------------------------------------------------------- contrat
 
 export interface CampDecorPlan {
   anchors: Record<string, { x: number; z: number; r?: number }>;
   masts: P2[];
-  supply: P2;
   mess: P2;
-  lots: LotDef[];
-  walkway: Box[];
 }
 
 /** Rayon de collision d'un mat sur remorque (poche du plan, CP.masts). */
@@ -43,17 +41,12 @@ const MAST_TOP = 5.3;
 /** Le plan du decor tire de CP (ce que la ville passe a refugeDecor). */
 export function refugeDecorPlan(): CampDecorPlan {
   const { L } = cityPlan();
-  const supply = CP.loot.find((s) => s.id === 'supply');
   const anchors: CampDecorPlan['anchors'] = {};
   for (const [k, a] of Object.entries(CP.anchors)) anchors[k] = { x: a.x, z: a.z, r: a.r };
   return {
     anchors,
     masts: CP.masts.map((m) => ({ x: m.x, z: m.z })),
-    supply: supply ? { x: supply.x, z: supply.z + 0.2 } : { x: -6.4, z: 2.6 },
     mess: { x: L.campfire.x, z: L.campfire.z },
-    lots: CP.lots.map((l) => l),
-    // Du mirador de la porte nord a la porte sud, hors de l'anneau du bouchon nord (0, -9.6).
-    walkway: [{ x0: -0.62, x1: 0.62, z0: -7.9, z1: 10.7 }],
   };
 }
 
@@ -83,15 +76,11 @@ export const REFUGE_DECOR_SOLIDS: Circle[] = decorSolids(refugeDecorPlan());
 const OLIVE = 0x5a6e3a;
 const OLIVE_DARK = 0x46562e;
 const KHAKI = 0x8a8a5a;
-const KHAKI_PALE = 0x9e9c6c;
-const CANVAS = 0xe8e2d4;
 const MAST_YELLOW = 0xf2c14e;
 const STEEL = 0x7d8790;
 const STEEL_DARK = 0x4a5056;
 const TYRE = 0x262626;
 const SCREEN = 0x3f6a4a;
-const WOOD = 0xb08a5a;
-const WOOD_DARK = 0x8a6a42;
 const CONCRETE = 0xbdb6a8;
 
 // ---------------------------------------------------------------- petites pieces (geometries partagees)
@@ -176,15 +165,6 @@ function ammoCrate(w = 0.8, h = 0.42, d = 0.4): THREE.Group {
   );
 }
 
-/** Une palette posee a plat (trois larges lattes et deux joints sombres), dessus a 3,5 cm. */
-function flatPallet(w: number, d: number, tone: number): THREE.Group {
-  const g = new THREE.Group();
-  const slat = (d - 0.06) / 3;
-  for (let i = 0; i < 3; i++) g.add(bx(w, 0.022, slat, tone, 0, 0.023, -d / 2 + 0.03 + slat * (i + 0.5)));
-  g.add(bx(w - 0.04, 0.012, d - 0.04, mixHex(tone, 0x000000, 0.45), 0, 0.012, 0));
-  return g;
-}
-
 /** Une toile brise-vue verte tendue sur ses poteaux, de (x1, z1) a (x2, z2). */
 function screenRun(x1: number, z1: number, x2: number, z2: number, h: number): THREE.Group {
   const len = Math.hypot(x2 - x1, z2 - z1);
@@ -208,10 +188,6 @@ function screenRun(x1: number, z1: number, x2: number, z2: number, h: number): T
 export function refugeDecor(scene: THREE.Scene, w: World, r: () => number, p: CampDecorPlan): void {
   const tall = new THREE.Group();
   const low = new THREE.Group();
-  const lotRects = p.lots.map((l) => l.rect);
-  const inLot = (x: number, z: number) => lotRects.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
-
-  walkway(low, p.walkway, r);
   mess(scene, w, tall, low, p.mess);
   for (let i = 0; i < p.masts.length; i++) {
     const m = p.masts[i]!;
@@ -222,17 +198,9 @@ export function refugeDecor(scene: THREE.Scene, w: World, r: () => number, p: Ca
     else if (k === 'bagsN') bagNest(tall, a.x, a.z, 0, r);
     else if (k === 'bagsS') bagNest(tall, a.x, a.z, Math.PI, r);
     else if (k === 'toilets') toilets(tall, a.x, a.z);
+    else if (k === 'supplyTent') supplyTent(tall, low, a.x, a.z);
   }
   antennaMast(tall, low, -12.4, -6.8);
-  // Quatre tentes effondrees sur des places libres (ni zone, ni pile, ni allee), loin de la
-  // tente de ravitaillement du tutoriel.
-  const canvases: [number, number, number, number, number][] = [
-    [-8.6, -5.9, 2.3, 1.6, 0.05], [3.0, -3.45, 1.6, 2.2, 1.5], [9.8, 6.6, 1.9, 1.1, -0.08], [-3.0, -5.3, 1.8, 1.3, 0.3],
-  ];
-  canvases.forEach(([x, z, cw, cd, ry], i) => {
-    if (inLot(x, z) || Math.hypot(x - p.supply.x, z - p.supply.z) < 2.4) return;
-    low.add(at(collapsedCanvas(cw, cd, i, r), x, 0, z, ry));
-  });
 
   const tm = bake(tall, true);
   const lm = bake(low, false);
@@ -247,20 +215,6 @@ function mastYaw(m: P2): number {
   // Timon vers l'interieur du camp.
   if (toWallZ < toWallX) return m.x < 0 ? 0 : Math.PI;
   return m.z < 0 ? -Math.PI / 2 : Math.PI / 2;
-}
-
-/** Le caillebotis de palettes posees a plat (sans ombre, sous les anneaux des zones). */
-function walkway(low: THREE.Group, boxes: Box[], r: () => number): void {
-  for (const b of boxes) {
-    const w = b.x1 - b.x0;
-    const n = Math.max(1, Math.floor((b.z1 - b.z0) / 0.86));
-    const step = (b.z1 - b.z0) / n;
-    for (let i = 0; i < n; i++) {
-      const tone = r() < 0.3 ? WOOD_DARK : mixHex(WOOD, WOOD_DARK, r() * 0.5);
-      const pal = flatPallet(w - 0.06 - r() * 0.08, step - 0.06, tone);
-      low.add(at(pal, (b.x0 + b.x1) / 2 + (r() - 0.5) * 0.08, 0, b.z0 + step * (i + 0.5), (r() - 0.5) * 0.06));
-    }
-  }
 }
 
 // ---------------------------------------------------------------- le mess
@@ -412,50 +366,59 @@ function antennaMast(tall: THREE.Group, low: THREE.Group, x: number, z: number):
   low.add(at(g, x, 0, z));
 }
 
-// ---------------------------------------------------------------- toiles effondrees
-
-/** Une tente effondree a plat : toile affaissee, un arceau tordu, piquets, sans collision (<= 0,5 m). */
-function collapsedCanvas(w: number, d: number, seed: number, r: () => number): THREE.Group {
-  const tone = seed % 2 ? KHAKI : KHAKI_PALE;
-  const g = grp(
-    lump(w / 2, 0.3, d / 2, tone, seed),
-    lump(w * 0.22, 0.2, d * 0.3, mixHex(tone, 0x000000, 0.12), seed + 3, w * 0.22, -d * 0.1),
-  );
-  // Un arceau tordu qui depasse a peine.
-  g.add(bar(-w * 0.45, 0.04, d * 0.42, -w * 0.15, 0.44, d * 0.3, 0.04, STEEL_DARK));
-  g.add(bar(-w * 0.15, 0.44, d * 0.3, w * 0.2, 0.3, d * 0.46, 0.04, STEEL_DARK));
-  // Un pan de toile retourne et des piquets arraches.
-  const flap = bx(w * 0.4, 0.02, d * 0.35, mixHex(tone, 0xffffff, 0.12), w * 0.42, 0.03, d * 0.42);
-  flap.rotation.y = 0.4;
-  g.add(flap);
-  for (let i = 0; i < 3; i++) g.add(bx(0.04, 0.22, 0.04, WOOD_DARK, (r() - 0.5) * w * 1.1, 0.11, (i % 2 ? -1 : 1) * (d / 2 + 0.2)));
-  return g;
-}
-
 // ---------------------------------------------------------------- la tente de ravitaillement
 
+/** Caisses de rations : carton creme, bandeau plus sombre (sans inscription). */
+const RATION = 0xd9cfb4;
+const PENNANT = 0xe07a2e;
+
 /**
- * La tente de ravitaillement effondree du tutoriel (origine au centre, a poser en
- * CP.loot supply + (0, 0,2)) : basse (<= 0,55 m), on marche dessus, sans collision ni ombre.
+ * La tente de ravitaillement du tutoriel, debout (faitage 1,85 m) dans son cercle de 0,9 m
+ * (CP.anchors.supplyTent) : toile kaki, porte au sud ouverte (pans releves de chaque cote), des
+ * caisses de rations devant, un fanion orange sur une perche. Son cercle de fouille est devant la
+ * porte (CP.loot supply), jamais dessous.
  */
-export function supplyTentRuin(): THREE.Object3D {
-  const r = rng(404);
-  const g = new THREE.Group();
-  g.add(lump(1.2, 0.36, 0.9, CANVAS, 2), lump(0.55, 0.24, 0.5, mixHex(CANVAS, 0x8a7a55, 0.25), 5, 0.5, -0.2));
-  // Un arceau encore a moitie debout, l'autre couche.
-  g.add(bar(-1.05, 0.03, -0.75, -0.95, 0.52, -0.1, 0.04, STEEL_DARK), bar(-0.95, 0.52, -0.1, -1.0, 0.1, 0.65, 0.04, STEEL_DARK));
-  g.add(bar(0.9, 0.04, -0.85, 1.15, 0.05, 0.8, 0.04, STEEL_DARK));
-  // Les caisses de rations echappees de la toile, une boite de conserve roulee plus loin.
-  g.add(at(ammoCrate(0.5, 0.3, 0.34), 0.75, 0, 0.62, 0.5), at(ammoCrate(0.46, 0.28, 0.32), -0.35, 0, 0.78, -0.25));
-  for (let i = 0; i < 4; i++) {
-    const can = cy(0.06, 0.06, 0.12, i % 2 ? 0xb9874a : 0x8f969c, 8, 0.15 + i * 0.22, 0.06, 0.95 + r() * 0.1);
-    if (i % 2) { can.rotation.z = Math.PI / 2; can.position.y = 0.06; }
-    g.add(can);
+function supplyTent(tall: THREE.Group, low: THREE.Group, x: number, z: number): void {
+  // Construite faitage le long de x, porte en +x ; tournee pour ouvrir vers le sud (+z).
+  const L = 1.6;
+  const W = 1.5;
+  const HW = 1.0;
+  const H = 1.85;
+  const g = grp(
+    prismX(L, tentProf(W, HW, H), KHAKI, 0, 0, 0),
+    bx(L + 0.06, 0.05, 0.07, OLIVE_DARK, 0, H, 0),
+    bx(L + 0.02, 0.03, 0.03, OLIVE_DARK, 0, HW, W / 2),
+    bx(L + 0.02, 0.03, 0.03, OLIVE_DARK, 0, HW, -W / 2),
+    // L'entree ouverte (l'ombre de l'interieur) et la perche de la porte.
+    bx(0.02, 1.38, 0.8, 0x2f2a22, L / 2 + 0.012, 0.69, 0),
+    bx(0.04, 0.05, 0.86, OLIVE_DARK, L / 2 + 0.02, 1.4, 0),
+  );
+  // Les deux pans de la porte, rabattus vers l'exterieur.
+  for (const s of [-1, 1]) {
+    const flap = bx(0.02, 1.36, 0.42, mixHex(KHAKI, 0xffffff, 0.18), L / 2 + 0.16, 0.7, s * 0.55);
+    flap.rotation.y = s * 0.9;
+    g.add(flap);
   }
-  const flap = bx(0.9, 0.02, 0.6, mixHex(CANVAS, 0x000000, 0.08), -0.5, 0.03, 0.62);
-  flap.rotation.y = -0.3;
-  g.add(flap);
-  return bake(g, false);
+  // La perche du fanion, au coin arriere.
+  g.add(cy(0.022, 0.026, 2.5, STEEL_DARK, 5, -L / 2 - 0.06, 1.25, W / 2 + 0.06));
+  g.add(bx(0.38, 0.2, 0.015, PENNANT, -L / 2 + 0.14, 2.36, W / 2 + 0.06));
+  tall.add(at(g, x, 0, z, -Math.PI / 2));
+  // Bas et sans collision : haubans et piquets, caisses de rations de part et d'autre de la porte.
+  const b = new THREE.Group();
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const px = sx * (L / 2 - 0.12);
+      b.add(bar(px, HW, sz * W / 2, px + sx * 0.12, 0.04, sz * (W / 2 + 0.5), 0.014, 0x2b2b2b));
+      b.add(bx(0.04, 0.1, 0.04, 0x3a3d40, px + sx * 0.12, 0.05, sz * (W / 2 + 0.5)));
+    }
+  }
+  b.add(
+    mcrate(0.56, 0.32, 0.38, RATION, L / 2 + 0.05, 0, W / 2 + 0.42, 0.15),
+    mcrate(0.5, 0.3, 0.36, RATION, L / 2 + 0.08, 0.32, W / 2 + 0.4, -0.2),
+    mcrate(0.56, 0.32, 0.38, OLIVE, L / 2 + 0.02, 0, -W / 2 - 0.4, -0.1),
+    mcrate(0.46, 0.28, 0.34, RATION, L / 2 + 0.3, 0, -W / 2 - 0.1, 0.4),
+  );
+  low.add(at(b, x, 0, z, -Math.PI / 2));
 }
 
 // ---------------------------------------------------------------- terrains en ruine
@@ -753,7 +716,8 @@ export function lotStages(side: 'east' | 'west', r: () => number): { stages: THR
   // Etat 3 : la dalle balayee, nette (le terrain est pret pour l'agrandissement du Refuge).
   const slab = new THREE.Group();
   slab.add(bx(rect.x1 - rect.x0 - 0.4, 0.012, rect.z1 - rect.z0 - 0.4, CONCRETE, (rect.x0 + rect.x1) / 2, 0.024, (rect.z0 + rect.z1) / 2));
-  for (const z of [-6.5, 0.5, 7.0]) slab.add(bx(0.06, 0.006, 3.2, mixHex(CONCRETE, 0x000000, 0.2), sx, 0.033, z));
+  // Joints de dalle en travers (pas de traits dans la longueur : on lirait un marquage de parking).
+  for (const z of [-5.2, 0, 5.2]) slab.add(bx(rect.x1 - rect.x0 - 0.6, 0.006, 0.05, mixHex(CONCRETE, 0x000000, 0.14), sx, 0.033, z));
   st[3]!.add(slab);
 
   // Garde-fou : tout cercle reste dans le rectangle du terrain ; a l'ouest, hors du passage.

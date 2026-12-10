@@ -575,10 +575,15 @@ interface Pad {
   inflight: number;
 }
 
-const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
+/**
+ * Ville : ronds plus petits (x RING_S) et plus transparents. Sur le gravier clair du Refuge, ceux de
+ * la vallee faisaient un champ de grands anneaux blancs ; la vallee garde les siens.
+ */
+const RING_S = CITY ? 0.75 : 1;
+const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: CITY ? 0.5 : 0.9, depthWrite: false });
 /** Geometries des zones, partagees (les zones de reparation vont et viennent). */
-const PAD_RING = new THREE.RingGeometry(1.15, 1.4, 48);
-const PAD_FILL = new THREE.CircleGeometry(1.1, 48);
+const PAD_RING = new THREE.RingGeometry(1.15 * RING_S, 1.4 * RING_S, 48);
+const PAD_FILL = new THREE.CircleGeometry(1.1 * RING_S, 48);
 const fillMat = new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.8, depthWrite: false });
 
 boot('zones et sauvegarde');
@@ -3990,7 +3995,7 @@ const UP_AT: Record<string, { x: number; z: number }> = CITY
   // La tour de guet : sa zone suit la tour quand elle part au coin du camp (voir updateUpPads).
   tower: { x: L.pads.tower.x, z: L.pads.tower.z },
 };
-const UP_RING = new THREE.RingGeometry(0.82, 1.02, 40);
+const UP_RING = new THREE.RingGeometry(0.82 * RING_S, 1.02 * RING_S, 40);
 /** Une fleche couchee au sol, pointe vers le haut de l'ecran. */
 const UP_ARROW = (() => {
   const s = new THREE.Shape();
@@ -4002,16 +4007,17 @@ const UP_ARROW = (() => {
   s.lineTo(-0.17, 0.08);
   s.lineTo(-0.42, 0.08);
   s.closePath();
-  return new THREE.ShapeGeometry(s);
+  const g = new THREE.ShapeGeometry(s);
+  return CITY ? g.scale(RING_S, RING_S, 1) : g;
 })();
-const upMat = new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.8, depthWrite: false });
-const upReadyMat = new THREE.MeshBasicMaterial({ color: 0x8cf06a, transparent: true, opacity: 0.95, depthWrite: false });
+const upMat = new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: CITY ? 0.6 : 0.8, depthWrite: false });
+const upReadyMat = new THREE.MeshBasicMaterial({ color: 0x8cf06a, transparent: true, opacity: CITY ? 0.6 : 0.95, depthWrite: false });
 /** Zone lointaine et pas encore payable : a peine visible (elle ne charge pas l'ecran). */
 const upPaleMat = new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.22, depthWrite: false });
 /** Ville : zone du coin pas encore payable, un pochoir sombre (jamais un rond clair de plus). */
 const upDimMat = new THREE.MeshBasicMaterial({ color: 0x2e2a22, transparent: true, opacity: 0.3, depthWrite: false });
-/** Ville : au-dela (m), une zone qu'on ne peut pas encore payer ne se montre pas. */
-const UP_SEEN = 6;
+/** Ville : seule la zone d'amelioration la plus proche, a moins de UP_NEAR m, se montre. */
+const UP_NEAR = 5;
 interface UpPad { id: string; x: number; z: number; ring: THREE.Mesh; arrow: THREE.Mesh; label: HTMLElement; html: string }
 const upPads: UpPad[] = Object.entries(UP_AT).map(([id, at]) => {
   const ring = new THREE.Mesh(UP_RING, upMat);
@@ -4037,6 +4043,17 @@ function updateUpPads(time: number): void {
   const p = player.position;
   let best: UpPad | null = null;
   let bestD = 3;
+  // Ville : un seul rond d'amelioration a l'ecran, celui du batiment d'a cote (avec beaucoup de
+  // pieces, toutes sont payables : une dizaine de ronds verts couvraient le camp).
+  let only: UpPad | null = null;
+  if (CITY) {
+    let od = UP_NEAR;
+    for (const u of upPads) {
+      if (!upShown(u) || blvOf(u.id) >= BMAX) continue;
+      const d = Math.hypot(p.x - u.x, p.z - u.z);
+      if (d < od) { od = d; only = u; }
+    }
+  }
   for (const u of upPads) {
     if (u.id === 'tower') {
       const at = towerMoved ? TOWER_CORNER_PAD : L.pads.tower;
@@ -4054,10 +4071,7 @@ function updateUpPads(time: number): void {
     if (!on) continue;
     const ready = bldReady.includes(u.id);
     const dist = Math.hypot(p.x - u.x, p.z - u.z);
-    // Ville : sur le bitume, une zone pale se lit comme un marquage ou un rond de paiement de
-    // plus. Seules restent celles qu'on peut payer (vertes, partout) et celles du coin (sombres,
-    // jaunes une fois dessus) ; le Refuge en compte une trentaine.
-    if (CITY && !ready && dist > UP_SEEN) {
+    if (CITY && u !== only) {
       u.ring.visible = u.arrow.visible = false;
       continue;
     }

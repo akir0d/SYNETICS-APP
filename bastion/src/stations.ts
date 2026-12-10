@@ -15,6 +15,13 @@ interface Piece { type: ItemType; obj: THREE.Object3D }
 
 const CITY = LEVEL === 'ville';
 
+/** Le rond d'une zone d'echange ; ville : plus petit et plus transparent (la vallee garde le sien). */
+function cityRing(scene: THREE.Scene, x: number, z: number, r: number, color?: number): THREE.Mesh {
+  const ring = zoneRing(scene, x, z, CITY ? r * 0.75 : r, color);
+  if (CITY) (ring.material as THREE.MeshBasicMaterial).opacity = 0.5;
+  return ring;
+}
+
 // ---------------------------------------------------------------- modeles (fusionnes une fois)
 
 /** Palette de chantier : trois longerons et sept lattes, posee au sol, le dessus a y = 0.05 (sous les objets). */
@@ -89,7 +96,7 @@ export class Pile {
     if (pallet) this.root.add(merged('pallet', palletModel));
     this.root.position.set(x, pallet ? 0.14 : 0, z);
     scene.add(this.root);
-    this.ring = zoneRing(scene, x, z, 1.25);
+    this.ring = cityRing(scene, x, z, 1.25);
   }
 
   get count(): number {
@@ -387,7 +394,7 @@ export class Market {
 
   constructor(private readonly scene: THREE.Scene, private readonly labels: HTMLElement) {
     this.bins = new Bins(scene, labels);
-    this.dropRing = zoneRing(scene, L.shelf.x, L.shelf.z, 1.25);
+    this.dropRing = cityRing(scene, L.shelf.x, L.shelf.z, 1.25);
     this.cashRoot.position.set(L.cash.x, 0, L.cash.z);
     this.cashRoot.add(merged('cash-tray', cashTray));
     const coin = coinMesh();
@@ -397,7 +404,7 @@ export class Market {
     this.cashCoins.receiveShadow = true;
     this.cashRoot.add(this.cashCoins);
     scene.add(this.cashRoot);
-    this.cashRing = zoneRing(scene, L.cash.x, L.cash.z, 1.1, 0xffd84a);
+    this.cashRing = cityRing(scene, L.cash.x, L.cash.z, 1.1, 0xffd84a);
   }
 
   addCash(n: number): void {
@@ -606,7 +613,7 @@ export class Reserve {
     this.root.position.set(x, 0, z);
     scene.add(this.root);
     this.zone = { x, z: z + 1.45 };
-    this.ring = zoneRing(scene, this.zone.x, this.zone.z, 0.95, 0x9fd36a);
+    this.ring = cityRing(scene, this.zone.x, this.zone.z, 0.95, 0x9fd36a);
     this.label = document.createElement('div');
     this.label.className = 'chest-label';
     labels.appendChild(this.label);

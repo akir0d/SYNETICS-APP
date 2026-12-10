@@ -159,7 +159,8 @@ export class WorkRings {
   private dirty = false;
 
   constructor(scene: THREE.Scene, readonly cap: number) {
-    const geo = new THREE.RingGeometry(0.76, 1, 40).rotateX(-Math.PI / 2);
+    // Dessine a 80 % du rayon d'action : un rond discret, le joueur y est bien dedans.
+    const geo = new THREE.RingGeometry(0.6, 0.8, 40).rotateX(-Math.PI / 2);
     const m = new THREE.MeshBasicMaterial({ color: WORK_COLOR, transparent: true, opacity: 0.9, depthWrite: false });
     this.mesh = new THREE.InstancedMesh(geo, m, cap);
     this.mesh.name = 'work-rings';

@@ -76,7 +76,7 @@ function plankGeo(): THREE.BufferGeometry {
 
 /** Cercle peint au sol (blanc, teinte par instance : clair a fouiller, vert vide), plat, 40 triangles. */
 function circleGeo(): THREE.BufferGeometry {
-  const r = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.3, 20), mat(0xffffff));
+  const r = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.0, 20), mat(0xffffff));
   r.rotation.x = -Math.PI / 2;
   r.position.y = 0.04;
   return geoOf(group(r)).geo;

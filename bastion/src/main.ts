@@ -6273,8 +6273,11 @@ const FULL = 0;
 const SLIM = 1;
 const DOT = 2;
 const SHAPES_UP = [FULL];
-const SHAPES_NEAR = [FULL, SLIM];
-const SHAPES_FAR = [DOT];
+// Toujours la carte pleine (icone, nom, cout) : reduite a une pastille ou sans son nom, on ne
+// savait plus ce qu'on achetait. Proche (ou objectif) : elle se pose quoi qu'il arrive ; loin :
+// seulement si elle tient sans rien couvrir, sinon elle se cache.
+const SHAPES_NEAR = [FULL];
+const SHAPES_FAR = [FULL];
 /** Taille supposee tant qu'une carte n'a pas ete mesuree : pleine, puis sans le nom. */
 const CARD_GUESS = [160, 58, 120, 34];
 interface CardBox { x0: number; y0: number; x1: number; y1: number }
@@ -6484,19 +6487,8 @@ function placeCityCards(tgt: THREE.Vector3 | null): void {
     const ring = screenOf(c.x, 0.05, c.z, scrA);
     const inView = ring && scrA.x > -10 && scrA.x < W + 10 && scrA.y > 0 && scrA.y < H + 10;
     c.el.classList.toggle('goal', c.goal);
-    if (!inView) {
-      if (!c.goal || !ring) { c.el.classList.add('off'); continue; }
-      // La zone de l'objectif hors de l'ecran : sa pastille, collee au bord de son cote.
-      c.el.classList.remove('off', 'slim');
-      c.el.classList.add('mini');
-      const x0 = Math.max(CARD_EDGE, Math.min(W - CARD_EDGE - MINI, scrA.x - MINI / 2));
-      const y0 = Math.max(CARD_EDGE, Math.min(H - CARD_EDGE - MINI, scrA.y - MINI / 2));
-      const b = boxAt(x0, y0, x0 + MINI, y0 + MINI);
-      if (!cardFit(b, W, H)) { b.x0 = x0; b.y0 = y0; b.x1 = x0 + MINI; b.y1 = y0 + MINI; }
-      cardPlaced.push(b);
-      c.el.style.transform = `translate(${b.x0.toFixed(1)}px, ${b.y0.toFixed(1)}px)`;
-      continue;
-    }
+    // Hors de l'ecran : rien (la fleche au sol et le bandeau menent a l'objectif).
+    if (!inView) { c.el.classList.add('off'); continue; }
     // L'ancre : au bord du rond, du cote oppose a la ruine ; la carte s'y accroche par son bord.
     const size = lblSize.get(c.el) ?? CARD_GUESS;
     let nSides = 1;
@@ -6509,7 +6501,6 @@ function placeCityCards(tgt: THREE.Vector3 | null): void {
     const shapes = c.el.classList.contains('up-label') ? SHAPES_UP : c.near ? SHAPES_NEAR : SHAPES_FAR;
     cardTries.length = 0;
     for (let i = 0; i < nSides; i++) for (const s of shapes) cardTries.push(s * 4 + i);
-    if (shapes === SHAPES_NEAR) for (let i = 0; i < nSides; i++) cardTries.push(DOT * 4 + i);
     const prevAt = cardTries.indexOf(c.m.pick);
     let first: CardBox | null = null;
     let pick = -1;
@@ -6535,7 +6526,7 @@ function placeCityCards(tgt: THREE.Vector3 | null): void {
         break;
       }
     }
-    if (!box && c.goal && first) { pick = cardTries[0]!; box = first; }
+    if (!box && (c.goal || c.near) && first) { pick = cardTries[0]!; box = first; }
     c.m.pick = pick;
     if (!box) {
       c.el.classList.add('off');

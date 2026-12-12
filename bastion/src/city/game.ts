@@ -18,7 +18,7 @@ import type { Converter, Pile, Reserve } from '../stations';
 import { CITY_PORTABLE } from '../content/city';
 import { CAMP, FARM, L, STATION, insideCamp } from '../layout';
 import { Sectors, barricadeModels } from '../sectors';
-import type { Horde, SpawnPick, Zombie } from '../zombies';
+import type { Horde, NightCfg, SpawnPick, Zombie } from '../zombies';
 import { Generator } from '../power';
 import type { Section } from '../palisade';
 import { cityBedRuinLook } from './buildings';
@@ -29,7 +29,7 @@ import { CP } from './plan';
 import { Checkpoint, ResidentCrowd, familyLooks } from './refugees';
 import { Mouths } from './mouths';
 import { CAM_TILT, Jam, LOT_RING, RuinLot, SALVAGE, STAND_R, SalvageNode, SalvageSet, WorkRings, type JamWreck } from './salvage';
-import type { CitySave, CityTool, JamDef, MouthGroup, P2, SalvageKind, SectorId, Zone } from './types';
+import type { Box, CitySave, CityTool, JamDef, MouthGroup, P2, SalvageKind, SectorDef, SectorId, Zone } from './types';
 
 /** Les services de main.ts dont la ville a besoin (aucune importation de main.ts). */
 export interface CityHost {
@@ -118,12 +118,19 @@ function sectorAt(x: number, z: number): SectorId | null {
   return null;
 }
 
-/** Part de coureurs (nuit 4 : 15 %, nuit 8 : 30 %) et soldats morts (des la nuit 9, une nuit sur trois). */
-export function cityNightCfg(night: number, countMul: number): { countMul: number; runner: number; armored: number } {
+/**
+ * Les nuits de la ville sont plus dures que celles de la vallee (en plus de la menace +3) : un quart
+ * de zombies en plus (avant les bouches condamnees), sorties plus serrees, coureurs des la nuit 3
+ * (12 %, 22 % a la nuit 6, 30 % a la nuit 9), brutes une nuit sur deux (la vallee : une sur trois),
+ * soldats morts des la nuit 9, une nuit sur trois.
+ */
+export function cityNightCfg(night: number, countMul: number): Required<Pick<NightCfg, 'countMul' | 'runner' | 'armored' | 'brutes' | 'pace'>> {
   return {
-    countMul,
-    runner: night >= 8 ? 0.3 : night >= 4 ? 0.15 : 0,
+    countMul: countMul * 1.25,
+    runner: night >= 9 ? 0.3 : night >= 6 ? 0.22 : night >= 3 ? 0.12 : 0,
     armored: night >= 9 && night % 3 === 1 ? Math.ceil(night / 8) : 0,
+    brutes: night % 2 === 0 ? Math.ceil(night / 5) : 0,
+    pace: 0.85,
   };
 }
 
@@ -145,6 +152,25 @@ const RECRUITS = ['farmer', 'lumber', 'cashier', 'porter', 'scav', 'fisher'] as 
 const FOOD: ItemType[] = ['carrot', 'tomato', 'cans'];
 /** Rayon de la zone de fouille devant un immeuble. */
 const LOOT_R = 1.3;
+/** Les renforts d'une rue arrivent un a un (s), par une maison loin du joueur (m) ; au lever du jour, a 8 m. */
+const REFILL = 1.2;
+const REFILL_FAR = 14;
+const FILL_FAR = 8;
+/** Un rodeur de rue sur quatre lache un objet de sa rue. */
+const DROP_CHANCE = 0.25;
+/**
+ * Rodeurs du dehors : de jour, des l'objectif 24, une meute vient chercher le joueur qui travaille hors
+ * du Refuge (hors des rues rouges, qui ont deja les leurs) : la premiere apres 35 s dehors, puis toutes
+ * les 45 a 75 s ; une seule a la fois, 3 a 8 rodeurs (+1 tous les 5 de menace, coureurs des 12), a
+ * 8,5-9,5 m, hors champ, des deux cotes des 4 : assez pres pour que toute la meute le prenne en chasse
+ * (abandon a 14 m) ; le joueur peut la semer en courant.
+ */
+const ROAM_FROM = 24;
+const ROAM_FIRST = 35;
+const ROAM_EVERY = 45;
+const ROAM_JITTER = 30;
+/** Une meute du dehors qu'on a semee (joueur a plus de 30 m, ou rentre au Refuge) rentre sous terre. */
+const ROAM_LOST = 30;
 /** Coups de masse d'un joueur sur un terrain en ruine (s), avant la masse lestee ; Hugo deux fois moins vite. */
 const LOT_INTERVAL = 0.5;
 /** Portee d'une place de demolition. */
@@ -324,6 +350,11 @@ export class CityGame {
   /** Les residents qui flanent dans le camp (familles accueillies). */
   readonly crowd: ResidentCrowd;
   private familyShown = false;
+  /** Heure (horloge de la ville) du prochain renfort de chaque rue. */
+  private readonly refillAt = new Map<SectorId, number>();
+  /** Rodeurs du dehors : compte a rebours (s passees dehors) et maison de la meute en cours. */
+  private roamT = ROAM_FIRST;
+  private roamHome: P2 | null = null;
 
   constructor(private readonly h: CityHost) {
     this.salvage = new SalvageSet(h.scene, CP.salvage, h.solids);
@@ -336,8 +367,14 @@ export class CityGame {
     el.className = 'event-label cache off';
     h.labels.appendChild(el);
     this.lootLabel = el;
-    // Les rues (etat tenu en place dans la sauvegarde) et les bouches de la horde.
+    // Les rues (etat tenu en place dans la sauvegarde) et les bouches de la horde. Les parties d'avant
+    // les rues pleines : un secteur deja nettoye le reste, un secteur en cours garde ses abattus.
     this.sectors = new Sectors(CP.sectors, this.city.sectors);
+    const seen = h.save().seen;
+    if (!seen.includes('rues-v2')) {
+      seen.push('rues-v2');
+      this.sectors.migrate();
+    }
     this.mouths = new Mouths(h.scene, h.labels, CP.mouths, CP.seals, this.city.sealed);
     this.barricades = barricadeModels(CP.sectors);
     for (const d of CP.sectors) {
@@ -758,6 +795,7 @@ export class CityGame {
     const { coughed } = this.gen.update(dt, night, !night && this.pumpT < 2.5, time);
     if (coughed) h.toast('⛽ Le groupe tousse : plus de carburant !');
     this.crowd.update(dt, RESIDENT_WALK, night);
+    this.roam(dt);
   }
 
   // ---------------------------------------------------------------- le courant
@@ -878,8 +916,9 @@ export class CityGame {
   // ---------------------------------------------------------------- les rues
 
   /**
-   * Barricades des secteurs verts ; de jour, chaque secteur actif a ses rodeurs dehors (au lever du
-   * jour, au chargement, des que l'objectif l'ouvre ou qu'un voisin passe au vert ; 12 au plus).
+   * Barricades des secteurs verts ; de jour, chaque secteur actif a ses meutes dehors (au plus `live`).
+   * Rue vide (lever du jour, chargement, secteur qui s'ouvre) : toutes les meutes d'un coup ; sinon les
+   * renforts arrivent un a un par une maison loin du joueur, jamais sous son nez.
    */
   private syncStreets(): void {
     const h = this.h;
@@ -887,39 +926,131 @@ export class CityGame {
     if (!h.isDay()) return;
     const obj = h.save().obj;
     for (const d of CP.sectors) {
-      const want = this.sectors.wanted(d.id, obj) - h.horde.walkersOf(d.id);
-      for (let i = 0; i < want; i++) this.spawnSectorWalker(d.id);
+      const live = h.horde.walkersOf(d.id);
+      const want = this.sectors.wanted(d.id, obj) - live;
+      if (want <= 0) continue;
+      if (live === 0) {
+        for (let i = 0; i < want; i++) this.spawnSectorWalker(d, i, FILL_FAR);
+      } else if (this.clock >= (this.refillAt.get(d.id) ?? 0) && this.spawnSectorWalker(d, live, REFILL_FAR)) {
+        this.refillAt.set(d.id, this.clock + REFILL);
+      }
     }
   }
 
-  /** Un rodeur sort pres de la maison la moins occupee de son secteur. */
-  private spawnSectorWalker(id: SectorId): void {
+  /**
+   * Un rodeur sort pres de la maison la moins occupee (la plus loin a egalite) a au moins `far` m du
+   * joueur ; son genre suit le rang `i` parmi ceux qui sortent (abattus + dehors). Faux si aucune.
+   */
+  private spawnSectorWalker(d: SectorDef, i: number, far: number): boolean {
     const h = this.h;
-    const d = this.sectors.def(id);
-    const live = h.horde.walkers();
-    let home = d.homes[0]!;
+    const p = h.player.position;
+    let home: P2 | null = null;
     let fewest = Infinity;
+    let farthest = -1;
     for (const hm of d.homes) {
-      let n = 0;
-      for (const w of live) if (w.home === hm) n++;
-      if (n < fewest) { fewest = n; home = hm; }
+      const dist = Math.hypot(hm.x - p.x, hm.z - p.z);
+      if (dist < far) continue;
+      const n = h.horde.walkersOf(d.id, hm);
+      if (n < fewest || (n === fewest && dist > farthest)) { fewest = n; farthest = dist; home = hm; }
     }
+    if (!home) return false;
     const a = Math.random() * Math.PI * 2;
-    h.horde.spawnWalker(home.x + Math.cos(a) * 0.8, home.z + Math.sin(a) * 0.8, home, id, d.rects, this.walkerHp());
+    const r = 0.6 + Math.random() * 1.4;
+    const kind = this.sectors.kindAt(d.id, this.sectors.killed(d.id) + i);
+    return !!h.horde.spawnWalker(home.x + Math.cos(a) * r, home.z + Math.sin(a) * r, home, d.id, d.rects, this.walkerHp(), kind);
   }
 
   private walkerHp(): number {
     return 1 + Math.floor(this.h.threat() / 4);
   }
 
-  /** Un zombie abattu : un rodeur de secteur fait avancer sa rue. */
+  /**
+   * Un zombie abattu : un rodeur de secteur fait avancer sa rue ; un sur quatre lache un objet de sa
+   * rue ; le dernier vaut une prime (pieces et 💎), avant le checkpoint.
+   */
   private onKill(z: Zombie): void {
     if (!z.day) return;
     const h = this.h;
     h.save().stats.walkers++;
-    if (z.sector) this.sectors.onKill(z.sector);
+    if (z.sector) {
+      const d = this.sectors.def(z.sector);
+      const at = z.root.position.clone().setY(1.1);
+      if (this.sectors.onKill(z.sector)) this.streetCleared(d, at);
+      else if (Math.random() < DROP_CHANCE && h.freeSpace() > 0) h.giveToPlayer(d.drops[Math.floor(Math.random() * d.drops.length)]!, at);
+    }
     h.renderObjective();
     h.persist();
+  }
+
+  /** Le dernier rodeur d'une rue est tombe : la prime, puis le checkpoint a poser. */
+  private streetCleared(d: SectorDef, at: THREE.Vector3): void {
+    const h = this.h;
+    h.grantCoins(d.bonus.coins, at, 12);
+    h.gainGems(d.bonus.gems);
+    h.particles.burst(at, [0xffd84a, 0xffffff, 0x8be36b], 30, { speed: 5, up: 6, size: 0.15, life: 1.0 });
+    sfx.sfxVictory();
+    h.toast(`🧟 ${d.name} : plus un rôdeur debout ! +${d.bonus.coins} pièces, +${d.bonus.gems} 💎 · pose le checkpoint 🚧`);
+  }
+
+  // ---------------------------------------------------------------- les rodeurs du dehors
+
+  /**
+   * De jour, hors du Refuge et des rues rouges (des l'objectif 24) : une meute vient chercher le joueur
+   * la ou il travaille (voir ROAM_*). Elle sort hors champ, sur les cotes, et l'alerte ⚠️ la montre.
+   */
+  private roam(dt: number): void {
+    const h = this.h;
+    const p = h.player.position;
+    if (this.roamHome) {
+      // Meute semee (ou toute abattue) : on en attend une autre.
+      const left = h.horde.walkersOf(null, this.roamHome);
+      if (left === 0) this.roamHome = null;
+      else if (insideCamp(p.x, p.z) || Math.hypot(this.roamHome.x - p.x, this.roamHome.z - p.z) > ROAM_LOST) {
+        h.horde.sink(this.roamHome);
+        this.roamHome = null;
+      } else return;
+    }
+    if (!h.isDay() || h.save().obj < ROAM_FROM || insideCamp(p.x, p.z) || this.sectors.redAt(p.x, p.z)) return;
+    this.roamT -= dt;
+    if (this.roamT > 0) return;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const a = this.roamSpot(p, side);
+    if (!a) return;
+    this.roamT = ROAM_EVERY + Math.random() * ROAM_JITTER;
+    const threat = h.threat();
+    const n = Math.min(8, 3 + Math.floor(threat / 5));
+    const runners = threat < 12 ? 0 : Math.min(3, 1 + Math.floor((threat - 12) / 4));
+    // Des 4 rodeurs, la meute se partage des deux cotes : le tir ne couvre qu'un flanc a la fois.
+    const b = n >= 4 ? this.roamSpot(p, -side) : null;
+    const nA = b ? Math.ceil(n / 2) : n;
+    const rA = b ? Math.ceil(runners / 2) : runners;
+    const pts = b ? [a, b, p] : [a, p];
+    const rect: Box = {
+      x0: Math.min(...pts.map((q) => q.x)) - 8, x1: Math.max(...pts.map((q) => q.x)) + 8,
+      z0: Math.min(...pts.map((q) => q.z)) - 8, z1: Math.max(...pts.map((q) => q.z)) + 8,
+    };
+    const hp = this.walkerHp();
+    const home = h.horde.ambush(a.x, a.z, nA, hp, rect, rA);
+    h.warn('roam', a.x, 1.8, a.z);
+    if (b) {
+      h.horde.ambush(b.x, b.z, n - nA, hp, rect, runners - rA, home);
+      h.warn('roam2', b.x, 1.8, b.z);
+    }
+    this.roamHome = home;
+    h.toast('🧟 Des rôdeurs t’ont repéré !');
+  }
+
+  /** Ou sort la meute du dehors : a 8,5-9,5 m du joueur, sur ce cote (hors champ : l'ecran montre 7 m de chaque cote), hors des murs et des blocs. */
+  private roamSpot(p: THREE.Vector3, side: number): P2 | null {
+    const h = this.h;
+    for (let k = 0; k < 10; k++) {
+      const a = side * (Math.PI / 2) + (Math.random() - 0.5) * 0.9;
+      const d = 8.5 + Math.random();
+      const x = p.x + Math.sin(a) * d;
+      const z = p.z + Math.cos(a) * d;
+      if (!h.horde.noSpawn(x, z) && !this.sectors.redAt(x, z) && h.reachable(x, z)) return { x, z };
+    }
+    return null;
   }
 
   /** Le rodeur de ce secteur le plus proche du joueur (cible de l'objectif), ou null. */

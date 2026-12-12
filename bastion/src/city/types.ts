@@ -23,7 +23,13 @@ export interface LootDef {
   floors: number; table: [LootPick, number][]; sector: SectorId | null; zone: Zone;
 }
 export interface SectorDef {
-  id: SectorId; name: string; rects: Box[]; walkers: number; homes: P2[]; pad: P2; cost: CityCost;
+  id: SectorId; name: string; rects: Box[];
+  /** Zombies a abattre en tout ; dehors en meme temps (au plus) ; dont coureurs et brutes. */
+  walkers: number; live: number; runners: number; brutes: number;
+  /** Centres des meutes (chacune reagit d'un bloc quand l'un des siens voit le joueur). */
+  homes: P2[]; pad: P2; cost: CityCost;
+  /** Prime quand le dernier tombe (avant le checkpoint) ; ce que lachent les rodeurs abattus. */
+  bonus: { coins: number; gems: number }; drops: CityItem[];
   from: number; neighbors: (SectorId | 'camp')[]; barricades: { x: number; z: number; ry: number; len: number }[];
 }
 export interface LotDef { id: 'east' | 'west'; rect: Box; spots: P2[]; hits: number; from: number; yields: [CityItem, number][] }

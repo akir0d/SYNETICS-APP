@@ -401,17 +401,23 @@ Les niveaux 9 et 10 coûtent de l'acier ⚙️ et des médicaments 💊.
   - `save.city.sealed`. offline.ts applique le même facteur à l'usure des murs.
 
 ### 4.8 Reprendre les rues (3 secteurs)
-- **Le joueur.** Les secteurs 🟥 ont des rôdeurs qui traînent de jour et des portes barricadées, et les survivants n'y vont pas.
-  - Les secteurs :
-    - **Rue Haute** (4 rôdeurs) ;
-    - **Centre**, l'avenue et la Rue Basse (5), facultatif ;
-    - **Échangeur**, l'avenue de l'Est, le dessous du tablier et l'immeuble effondré (5).
-  - Pour sécuriser un secteur : abattre ses rôdeurs (« 🧟 0/4 »), puis poser son **checkpoint** (sacs de sable et glissières aux bouts de la rue). Il devient 🟩 **pour toujours** : portes ouvertes, nœuds accessibles aux survivants, largages possibles.
-  - Seuls les secteurs rouges voisins d'une zone verte ont des rôdeurs, 12 au plus à la fois.
+- **Le joueur.** Les secteurs 🟥 sont pleins de rôdeurs de jour, en meutes, derrière des portes barricadées, et les survivants n'y vont pas.
+  - Les secteurs (rôdeurs à abattre ; dehors en même temps ; coureurs ; brutes ; prime du dernier) :
+    - **Rue Haute** : 28 ; 16 ; 2 ; 0 ; 500 🪙 et 5 💎 ;
+    - **Centre**, l'avenue et la Rue Basse, facultatif : 34 ; 18 ; 5 ; 1 ; 800 🪙 et 8 💎 ;
+    - **Échangeur**, l'avenue de l'Est, le dessous du tablier et l'immeuble effondré : 40 ; 20 ; 7 ; 3 ; 1 200 🪙 et 10 💎.
+  - Une meute (5 à 8 maisons par secteur) réagit d'un bloc : dès qu'un rôdeur poursuit le joueur, les siens à moins de 11 m s'y mettent. Les renforts arrivent un à un (toutes les 1,2 s) par une maison à plus de 14 m du joueur ; au lever du jour, la rue se remplit d'un coup (maisons à plus de 8 m).
+  - Un rôdeur de rue sur quatre lâche un objet de sa rue (Rue Haute : ➰ 🥫 💊 ; Centre : 🥫 💊 🪚 ; Échangeur : 🔩 ➰ ⛽).
+  - Pour sécuriser un secteur : abattre ses rôdeurs (« 🧟 0/28 »), puis poser son **checkpoint** (sacs de sable et glissières aux bouts de la rue). Il devient 🟩 **pour toujours** : portes ouvertes, nœuds accessibles aux survivants, largages possibles.
+  - Seuls les secteurs rouges voisins d'une zone verte ont des rôdeurs, 40 au plus à la fois.
+  - Sauvegardes d'avant (clé `rues-v2` dans `seen`) : un secteur dont les 4 ou 5 anciens rôdeurs sont abattus reste nettoyé ; un secteur en cours garde ses abattus.
+  - **Rôdeurs du dehors** : de jour, dès l'objectif 24, le joueur qui travaille hors du Refuge et des rues rouges voit venir une meute (la première après 35 s dehors, puis toutes les 45 à 75 s, une à la fois) : 3 + menace/5 rôdeurs (8 au plus), coureurs dès la menace 12, sortis hors champ à 8,5-9,5 m, des deux côtés dès 4. Une alerte ⚠️ et « 🧟 Des rôdeurs t'ont repéré ! ». Semée (joueur à plus de 30 m, ou rentré au Refuge), elle rentre sous terre.
+  - **K.O. en ville** : 2 s, le sac reste plein, la rue garde ses abattus ; « 🪖 Un soldat te relève ! » au Refuge. Hors des murs, de jour, on regagne 6 PV/s (20 au Refuge).
 - **Pourquoi c'est satisfaisant.** On reconquiert la ville rue par rue et la carte « verdit ».
 - **Code.**
   - Nouveau `src/sectors.ts` : `SECTORS [{ id, rect, walkers, pad, opens }]`, `save.city.sectors`.
-  - zombies.ts : état `'idle'`. Pas traînant dans un rayon de 5 m, poursuite à 7 m, retour au-delà de 14 m. Les rôdeurs sortent du pool à l'aube et y retournent au crépuscule.
+  - zombies.ts : état `'idle'`. Pas traînant dans un rayon de 5 m, poursuite à 7 m, retour au-delà de 14 m. Les rôdeurs sortent du pool à l'aube et y retournent au crépuscule. Poursuite : marcheur 1,45 m/s, coureur ×1,9, brute ×0,72 ; un tir les repousse deux fois moins que la horde de la nuit (la brute à peine). Brute : PV ×5, taille 1,7, son coup compte triple.
+  - `src/zdraw.ts` : en ville, toute la horde est dessinée par instances (une vingtaine d'appels), l'ombre du tronc vient d'une forme à 270 faces.
   - `updateCombat()` vise aussi de jour un zombie hostile (`horde.dayHostile`).
   - `helperCtx.reachable()` refuse les secteurs rouges. Le checkpoint est un PadDef.
 
@@ -441,7 +447,8 @@ Les niveaux 9 et 10 coûtent de l'acier ⚙️ et des médicaments 💊.
 
 ### 4.11 Zombies de la ville et soldats du Refuge
 - **Tenues** : chemises de bureau, blouses vert d'hôpital, gilets fluo, treillis.
-- **Coureur**, dès la nuit 4 (15 %, puis 30 %) : sweat à capuche, vitesse 2,6 à 3, PV ×0,6, fonce sur le joueur à 10 m.
+- **Coureur**, dès la nuit 3 (12 %, 22 % à la nuit 6, 30 % à la nuit 9) : sweat à capuche, vitesse 2,6 à 3, PV ×0,6, fonce sur le joueur à 10 m.
+- **Nuits plus dures que dans la vallée** : un quart de zombies en plus (avant les bouches condamnées), sorties 15 % plus serrées, brutes une nuit sur deux (⌈n/5⌉).
 - **Soldat mort**, dès la nuit 9, une nuit sur trois en alternance avec les brutes, ⌈n/8⌉ par nuit : variante de la brute avec casque et gilet fusionnés. PV ×4, vitesse 1,1, dégâts des miradors ÷2. Il lâche 1 💊 et des pièces.
 - **Menace** : +3 en ville, puisqu'on arrive avec les armes du profil.
 - **Soldats** (ils remplacent les chasseurs de prime) : la sergente Inès, le caporal Marco et le soldat Théo, blessés pendant la chute. On les soigne au poste de commandement (3 000 / 6 500 / 10 000 🪙, plus 4 / 6 / 8 💊). Ensuite, ils défendent le Refuge ou l'hôpital.
@@ -563,7 +570,7 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
 - 21 🧱 Accueille Hugo, le démolisseur (palettes, puis gravats) [1 100 🪙, 8 🍲]. Facultatif dès 22 : Karim [2 400 🪙, 12 🍲].
 
 **ACTE 3 — La Rue Haute et le courant**
-- 22 🧟 Nettoie la Rue Haute (🧟 0/4).
+- 22 🧟 Nettoie la Rue Haute (🧟 0/28).
 - 23 🚧 Pose le checkpoint de la Rue Haute [1 600 🪙, 12 ⛓️, 10 🪚].
 - 24 🏢 Fouille un étage de la pharmacie de la Rue Haute.
 - 25 📡 Répare le camion-radio [1 200 🪙, 15 ➰, 10 🔩]. Les messages radio commencent.
@@ -585,7 +592,7 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
 - 39 🧑‍🦰 Accueille Léa, la pompeuse [5 000 🪙, 10 🍲, 4 💊].
 
 **ACTE 5 — Sous l'échangeur**
-- 40 🧟 Reprends l'échangeur : rôdeurs 0/5, puis checkpoint [4 000 🪙, 20 ⛓️, 20 🪚].
+- 40 🧟 Reprends l'échangeur : rôdeurs 0/40, puis checkpoint [4 000 🪙, 20 ⛓️, 20 🪚].
 - 41 🚗 Dégage le carambolage du supermarché (4 épaves). La station, les rayons et les clients de l'est s'ouvrent.
 - 42 ⛏️ Ouvre le chantier de démolition [11 000 🪙, 30 🪚, 10 ⛓️].
 - 43 🪨 Casse des gravats à la masse.
@@ -719,7 +726,7 @@ Il y a 53 objectifs ; l'index sert de `after` aux PADS. Les crochets donnent le 
 | Îlots du Centre | rez-de-chaussée fusionnés ; étages fusionnés par îlot, hors bake, pour la coupe | moins de 800 triangles par bâtiment, environ 6 appels |
 | Échangeur | tablier, parapets, piles ; matériau à part pour la coupe | environ 3k triangles, 1 ou 2 appels |
 | Clôture | panneau de grillage = 2 triangles en alphaTest 0,5, fils épais, mipmaps, `customDepthMaterial` partagé ; barbelé en tube à 3 côtés sans ombre ; gabions et murs en T en rbox de moins de 200 triangles ; panneau opaque à 35 % si `lookActive` est faux | moins cher que la palissade |
-| Zombies | pool de 60 inchangé (environ 7 appels chacun) ; rôdeurs de jour pris dans le pool, 12 au plus | inchangé |
+| Zombies | pool de 60 inchangé, dessiné par instances (`src/zdraw.ts`) ; rôdeurs de jour pris dans le pool, 40 au plus ; ombre du tronc simplifiée | environ 1 700 triangles par zombie à l'écran, une vingtaine d'appels pour toute la horde |
 | Bataille | 36 zombies au plus, foule de 240 en 1 appel, tentes instanciées, Refuge intact fusionné puis jeté | environ 340k triangles, environ 310 appels |
 | Lumières | aucune création en cours de partie ; SpotLights des miradors existantes, le reste en émissif, halos et flaques additives | 0 recompilation |
 | Processeur | graphe des coins précalculé et cache de route de 0,3 s ; coupe et secteurs en environ 20 tests de boîte par image ; courant = une minuterie | négligeable |
@@ -842,7 +849,7 @@ Pour chaque APK :
 | Grillage en alphaTest : crénelage et moiré | Fils épais, mipmaps, faible contraste, `customDepthMaterial` partagé, panneau opaque de repli. |
 | Trop d'objets et d'icônes | 14 types en ville ; ➰ ⛓️ 💊 🧱 invendables (10 bacs au comptoir) ; réserve affichée par familles ; test des émojis au démarrage avec repli (➰ → 🔗). |
 | Micro-gestion (courant, résidents) | Tout est automatique, aucun panneau, aucune pénalité ; le porteur fait le plein. |
-| Rôdeurs de jour frustrants | 3 secteurs, sécurisés une fois pour toutes, 12 au plus, seulement à côté du vert. |
+| Rôdeurs de jour frustrants | 3 secteurs, sécurisés une fois pour toutes, seulement à côté du vert ; un K.O. ne coûte rien (2 s, sac gardé, abattus gardés) ; les meutes du dehors se sèment en courant. |
 | Rythme des nuits (égouts à 6 m du mur sud, rampe lointaine) | Poids et délai de sortie réglables par bouche, fronts progressifs selon les nuits, réglage en mode test. |
 | Nuits trop faciles (électrification, soldats, armes du profil) | Menace +3, soldats morts (dégâts des tours ÷2), réglage avec `save.objT`. |
 | Bataille vécue comme injuste ou cassée | On ne peut pas mourir, elle est courte, elle rapporte des gemmes et une tenue ; « Passer » ; `persist()` coupé et `try/catch` ; prologue additif. |

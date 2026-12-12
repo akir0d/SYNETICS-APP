@@ -519,7 +519,7 @@ export const CITY_QUESTS: CityQuestDef[] = [
   { id: 'water', icon: '💧', text: 'Pompe {n} bidons d’eau', stat: 'water', goal: (d) => 15 + 3 * d, gems: 6, from: 15 },
   { id: 'soup', icon: '🍲', text: 'Prépare {n} rations', stat: 'soup', goal: (d) => 8 + 2 * d, gems: 8, from: 17 },
   { id: 'chest', icon: '📦', text: 'Récupère {n} objets au dépôt', stat: 'chest', goal: (d) => 30 + 8 * d, gems: 6, from: 20 },
-  { id: 'walkers', icon: '🧟', text: 'Abats {n} rôdeurs de jour', stat: 'walkers', goal: (d) => 4 + Math.floor(d / 3), gems: 8, from: 22 },
+  { id: 'walkers', icon: '🧟', text: 'Abats {n} rôdeurs de jour', stat: 'walkers', goal: (d) => 6 + Math.floor(d / 3), gems: 8, from: 22 },
   { id: 'loot', icon: '🏢', text: 'Fouille {n} étages', stat: 'loot', goal: (d) => 3 + Math.floor(d / 2), gems: 8, from: 24 },
   { id: 'fuel', icon: '⛽', text: 'Siphonne {n} bidons', stat: 'fuel', goal: (d) => 8 + d, gems: 10, from: 29 },
 ];
@@ -551,6 +551,13 @@ export const CITY_MILESTONES: { at: number; text: string }[] = [
   { at: 40, text: 'L’hôpital revit' }, { at: 50, text: 'Le Refuge tient tête à la ville' }, { at: 53, text: 'Ton pick-up est prêt' },
 ];
 
+// ================================================================== combat
+
+/** K.O. en ville (s) : court, le sac reste plein, un soldat te releve au Refuge. */
+export const CITY_KO = 2;
+/** Points de vie rendus par seconde, de jour, hors des murs (20 dans le Refuge). */
+export const CITY_REGEN_OUT = 6;
+
 // ================================================================== textes
 
 /** Tous les textes de la ville montres par le jeu (bulles, alertes, panneaux). */
@@ -581,6 +588,9 @@ export const CITY_TEXT = {
   planterHint: '🥕 Récolte le bac potager : ses carottes nourrissent la cantine',
   walkersNight: '🌙 Les rôdeurs sortent au jour : tiens la nuit',
   walkers: (n: number, total: number): string => `(🧟 ${n}/${total})`,
+  // K.O. en ville : rien n'est perdu.
+  ko: '💫 K.O. ! Tu gardes ton sac',
+  koUp: '🪖 Un soldat te relève !',
   percent: (p: number): string => `(${p} %)`,
   // Hors ligne (premier conseil qui s'applique).
   offDorm: '🏠 Le dortoir était en ruine : personne n’a travaillé. Répare-le avant de partir.',

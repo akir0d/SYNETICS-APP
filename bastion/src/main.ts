@@ -60,8 +60,8 @@ import { cityCaravanCart } from './city/refugees';
 import type { Box as CityBox, Disc, P2 } from './city/types';
 import {
   CITY_BLEVELS, CITY_CAMP_LEVELS, CITY_CORNER_COST, CITY_DONE, CITY_EXT, CITY_FARM_TOWER_COST, CITY_FARM_WALL, CITY_HOUSED, CITY_HOUSES,
-  CITY_HOUSE_TONE, CITY_HUNT_TEXT, CITY_MATERIALS, CITY_MILESTONES, CITY_NAMES, CITY_PORTABLE, CITY_REPAIR, CITY_RES_ORDER, CITY_ROLE,
-  CITY_STRUCT_HP, CITY_TEXT, CITY_WALLS, cityLootPick, cityObjectives, cityProducts, heliOf, type CityObjCtx, type CityObjective,
+  CITY_HOUSE_TONE, CITY_HUNT_TEXT, CITY_KO, CITY_MATERIALS, CITY_MILESTONES, CITY_NAMES, CITY_PORTABLE, CITY_REGEN_OUT, CITY_REPAIR,
+  CITY_RES_ORDER, CITY_ROLE, CITY_STRUCT_HP, CITY_TEXT, CITY_WALLS, cityLootPick, cityObjectives, cityProducts, heliOf, type CityObjCtx, type CityObjective,
 } from './content/city';
 import type { CityItem } from './city/types';
 import { cityNightCfg, createCityGame, type CityGame } from './city/game';
@@ -332,6 +332,11 @@ const particles = new Particles(scene);
 const tracers = new Tracers(scene);
 const flyers = new Flyers(scene);
 const horde = new Horde(scene);
+// Ville : la horde est dessinee par instances ; les zombies hors du champ ne sont pas recopies.
+if (horde.draw) {
+  horde.draw.camera = camera;
+  horde.draw.shadowsOf(renderer);
+}
 const drops = new CoinDrops(scene);
 const muzzle = new THREE.PointLight(0xffc870, 0, 9, 1.8);
 scene.add(muzzle);
@@ -5399,6 +5404,7 @@ function hurt(dt: number, contacts: number): void {
       player.hp = player.maxHp;
       invuln = 3;
       document.body.classList.remove('ko');
+      if (CITY) toast(CITY_TEXT.koUp);
     }
     return;
   }
@@ -5407,17 +5413,25 @@ function hurt(dt: number, contacts: number): void {
     player.hurtFlash = 1;
     shake = Math.max(shake, 0.06);
     if (player.hp <= 0) {
-      ko = 1.6;
+      ko = CITY ? CITY_KO : 1.6;
       setPanel(null); // le panneau (reserve, etabli) se ferme : plus rien a toucher pendant le K.O.
-      const lost = player.stack.clear();
-      pendingIn = 0;
       document.body.classList.add('ko');
       buzz(120);
+      // Ville : on ne perd rien (la rue garde ses abattus, le sac reste plein), un soldat te releve au Refuge.
+      if (CITY) {
+        player.hp = 0;
+        toast(CITY_TEXT.ko);
+        return;
+      }
+      const lost = player.stack.clear();
+      pendingIn = 0;
       if (lost.length >= 3) offerKeepBag(lost);
       else toast('💫 K.O. !');
     }
   } else if (contacts === 0) {
-    player.hp = Math.min(player.maxHp, player.hp + dt * (save.phase === 'night' ? 4 : 20) * (isBuilt('infirmary') ? 2.5 : 1));
+    // Ville : hors des murs, de jour, on se remet lentement (on rentre au Refuge se soigner).
+    const regen = save.phase === 'night' ? 4 : CITY && !insideCamp(player.position.x, player.position.z) ? CITY_REGEN_OUT : 20;
+    player.hp = Math.min(player.maxHp, player.hp + dt * regen * (isBuilt('infirmary') ? 2.5 : 1));
   }
 }
 

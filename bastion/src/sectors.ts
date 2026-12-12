@@ -1,7 +1,7 @@
 // Ville (chapitre 2) : les secteurs de rues a reprendre (Rue Haute, Centre, Echangeur), leurs
-// rodeurs de jour et leurs barricades. Un secteur rouge a des rodeurs qui trainent ; on les abat,
-// on pose son checkpoint et il devient vert pour toujours (portes ouvertes, aides admis, largages).
-// Seuls les secteurs rouges voisins d'une zone verte (ou du camp) sont actifs.
+// rodeurs de jour et leurs barricades. Un secteur rouge est plein de rodeurs en meutes (28, 34,
+// 40) ; on les abat, on pose son checkpoint et il devient vert pour toujours (portes ouvertes, aides
+// admis, largages). Seuls les secteurs rouges voisins d'une zone verte (ou du camp) sont actifs.
 //
 // Regle pour l'integration (I3a) : un rodeur a l'arret ou qui erre (etat 'idle') n'abime jamais un
 // mur ni une structure ; seuls les zombies de la nuit le font. walkerAim ne vise jamais le camp.
@@ -10,9 +10,19 @@ import * as THREE from 'three';
 import { mergeColored } from './bake';
 import { mat } from './kit';
 import type { Box, P2, SectorDef, SectorId, SectorState } from './city/types';
+import type { ZombieKind } from './zombies';
 
-/** Au plus 12 rodeurs dehors en meme temps, tous secteurs confondus. */
-const WALKER_CAP = 12;
+/**
+ * Rodeurs dehors en meme temps, tous secteurs confondus (chaque secteur en a au plus `live`). La horde
+ * de la ville est dessinee par instances : le nombre d'appels de dessin ne bouge plus ; ce sont les
+ * triangles des zombies a l'ecran qui comptent (environ 1 700 chacun, ombre comprise).
+ */
+const WALKER_CAP = 40;
+/** Totaux d'avant les rues pleines (sauvegardes : un secteur deja nettoye le reste). */
+const OLD_WALKERS: Record<SectorId, number> = { rueHaute: 4, centre: 5, echangeur: 5 };
+
+/** Les rodeurs de jour : pas de soldat mort (il ne sort que la nuit). */
+export type WalkerKind = Exclude<ZombieKind, 'armored'>;
 
 export class Sectors {
   private readonly defs: SectorDef[];
@@ -62,31 +72,64 @@ export class Sectors {
     return false;
   }
 
+  /** Ce qu'il reste a abattre dans ce secteur, plafonne a ce qui peut etre dehors a la fois. */
+  private out(d: SectorDef): number {
+    return Math.max(0, Math.min(d.live, d.walkers - this.s(d.id).killed));
+  }
+
   /**
-   * Rodeurs a sortir aujourd'hui : walkers - killed, plafonne a 12. Avec `obj`, le plafond de 12 est
-   * partage entre les secteurs actifs dans l'ordre des definitions (ceux d'avant servis d'abord).
+   * Rodeurs dehors voulus : ce qu'il reste, au plus `live` par secteur. Avec `obj`, le plafond commun
+   * (WALKER_CAP) est partage entre les secteurs actifs dans l'ordre des definitions.
    */
   wanted(id: SectorId, obj?: number): number {
     const d = this.byId.get(id);
     if (!d || this.green(id)) return 0;
-    const own = Math.max(0, d.walkers - this.s(id).killed);
     let room = WALKER_CAP;
     if (obj !== undefined) {
       if (!this.active(id, obj)) return 0;
       for (const o of this.defs) {
         if (o.id === id) break;
-        if (this.active(o.id, obj)) room -= Math.max(0, o.walkers - this.s(o.id).killed);
+        if (this.active(o.id, obj)) room -= this.out(o);
       }
     }
-    return Math.max(0, Math.min(own, room));
+    return Math.max(0, Math.min(this.out(d), room));
   }
 
-  /** Un rodeur de ce secteur est abattu. */
-  onKill(id: SectorId): void {
+  /**
+   * Genre du i-eme zombie du secteur (i = abattus + dehors) : les coureurs sont repartis sur toute
+   * la rue, les brutes ferment la marche (dans la deuxieme moitie).
+   */
+  kindAt(id: SectorId, i: number): WalkerKind {
+    const d = this.def(id);
+    for (let k = 0; k < d.brutes; k++) if (i === Math.floor(d.walkers * (0.55 + (0.4 * (k + 0.5)) / d.brutes))) return 'brute';
+    for (let k = 0; k < d.runners; k++) if (i === Math.floor((d.walkers * (k + 0.5)) / d.runners)) return 'runner';
+    return 'walker';
+  }
+
+  /** Un rodeur de ce secteur est abattu ; vrai si c'etait le dernier (le secteur vient d'etre nettoye). */
+  onKill(id: SectorId): boolean {
     const d = this.byId.get(id);
-    if (!d || this.green(id)) return;
+    if (!d || this.green(id)) return false;
     const s = this.s(id);
+    const was = s.killed >= d.walkers;
     s.killed = Math.min(d.walkers, s.killed + 1);
+    return !was && s.killed >= d.walkers;
+  }
+
+  /**
+   * Sauvegardes d'avant les rues pleines : un secteur deja nettoye (tous ses anciens rodeurs abattus,
+   * checkpoint pas encore pose) le reste ; un secteur en cours garde ses abattus (le total grandit).
+   */
+  migrate(): void {
+    for (const d of this.defs) {
+      const s = this.st[d.id];
+      if (s && !s.green && s.killed >= OLD_WALKERS[d.id]) s.killed = Math.max(s.killed, d.walkers);
+    }
+  }
+
+  /** Rodeurs deja abattus dans ce secteur. */
+  killed(id: SectorId): number {
+    return this.st[id]?.killed ?? 0;
   }
 
   /** Tous ses rodeurs sont tombes (le checkpoint peut etre pose). */

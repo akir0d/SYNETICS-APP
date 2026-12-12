@@ -328,25 +328,34 @@ const LOOT: LootDef[] = [
 
 // ------------------------------------------------------------------ secteurs, terrains, bouches
 
+// Des rues pleines : 28, 34 puis 40 zombies a abattre, en meutes autour de leurs maisons (16 a 20
+// dehors en meme temps, les autres arrivent des rues voisines a mesure qu'on les abat) ; quelques
+// coureurs, et des brutes au Centre et sous l'echangeur.
 const SECTORS: SectorDef[] = [
   {
-    id: 'rueHaute', name: 'Rue Haute', rects: [{ x0: -24, x1: 23, z0: -19.6, z1: -11.6 }], walkers: 4,
-    homes: [{ x: -16, z: -15.6 }, { x: -5, z: -17.2 }, { x: 6, z: -17.4 }, { x: 18, z: -16.4 }],
-    pad: { x: 3.6, z: -15.0 }, cost: { coins: 1650, mesh: 12, plank: 10 }, from: 22, neighbors: ['camp'],
+    id: 'rueHaute', name: 'Rue Haute', rects: [{ x0: -24, x1: 23, z0: -19.6, z1: -11.6 }],
+    walkers: 28, live: 16, runners: 2, brutes: 0,
+    homes: [{ x: -2, z: -17.4 }, { x: -11, z: -14.2 }, { x: 8, z: -14.2 }, { x: -19.5, z: -14.4 }, { x: 17.5, z: -17.0 }],
+    pad: { x: 3.6, z: -15.0 }, cost: { coins: 1650, mesh: 12, plank: 10 }, bonus: { coins: 500, gems: 5 }, drops: ['wire', 'cans', 'meds'],
+    from: 22, neighbors: ['camp'],
     barricades: [{ x: -22.8, z: -15.6, ry: PI / 2, len: 6 }, { x: 21.6, z: -15.6, ry: PI / 2, len: 6 }],
   },
   {
     id: 'centre', name: 'Centre',
     rects: [{ x0: -19, x1: 19, z0: -36.4, z1: -29.6 }, { x0: -3.4, x1: 3.4, z0: -46, z1: -19.6 }, { x0: -19, x1: -4, z0: -46, z1: -36.4 }],
-    walkers: 5, homes: [{ x: -12, z: -33 }, { x: 10, z: -32.6 }, { x: 0, z: -24 }, { x: 0, z: -42 }, { x: -12, z: -42 }],
-    pad: { x: 0, z: -33.0 }, cost: { coins: 2600, mesh: 16, plank: 14 }, from: 24, neighbors: ['rueHaute'],
+    walkers: 34, live: 18, runners: 5, brutes: 1,
+    homes: [{ x: 0, z: -24 }, { x: -4, z: -34.4 }, { x: 8, z: -31.4 }, { x: -14, z: -31.6 }, { x: 16, z: -34 }, { x: 0, z: -42 }, { x: -12, z: -41.6 }],
+    pad: { x: 0, z: -33.0 }, cost: { coins: 2600, mesh: 16, plank: 14 }, bonus: { coins: 800, gems: 8 }, drops: ['cans', 'meds', 'plank'],
+    from: 24, neighbors: ['rueHaute'],
     barricades: [{ x: 0, z: -45.4, ry: 0, len: 5 }, { x: -18.6, z: -33, ry: PI / 2, len: 5 }, { x: 18.6, z: -33, ry: PI / 2, len: 5 }],
   },
   {
     id: 'echangeur', name: 'Échangeur',
     rects: [{ x0: 19, x1: 23, z0: -46, z1: -11.6 }, { x0: 23, x1: 29, z0: -46, z1: -21 }, { x0: 29, x1: 53, z0: -46, z1: -11.6 }],
-    walkers: 5, homes: [{ x: 21, z: -30 }, { x: 26, z: -28 }, { x: 36, z: -24 }, { x: 44, z: -27 }, { x: 36, z: -38.6 }],
-    pad: { x: 21.0, z: -26.0 }, cost: { coins: 4200, mesh: 20, plank: 20 }, from: 40, neighbors: ['rueHaute'],
+    walkers: 40, live: 20, runners: 7, brutes: 3,
+    homes: [{ x: 21, z: -17 }, { x: 21, z: -33 }, { x: 26, z: -27.5 }, { x: 31.5, z: -25 }, { x: 41.5, z: -24.5 }, { x: 50, z: -20 }, { x: 26, z: -41 }, { x: 35, z: -37 }],
+    pad: { x: 21.0, z: -26.0 }, cost: { coins: 4200, mesh: 20, plank: 20 }, bonus: { coins: 1200, gems: 10 }, drops: ['scrap', 'wire', 'fuel'],
+    from: 40, neighbors: ['rueHaute'],
     barricades: [{ x: 21, z: -45.4, ry: 0, len: 4 }, { x: 40, z: -45.4, ry: 0, len: 10 }],
   },
 ];

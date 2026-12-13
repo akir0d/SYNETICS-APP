@@ -580,6 +580,26 @@ export const CITY_TEXT = {
   blockGrow: (who: string): string => `Agrandis le Refuge (🏰) pour loger ${who}`,
   blockDorm: 'Répare le dortoir : sans toit, les survivants ne travaillent plus',
   blockPost: 'Bâtis le poste de commandement',
+  /** Sac plein alors que l'objectif est d'aller ramasser : ou le vider d'abord. */
+  bagFull: {
+    depot: 'Sac plein : vide-le au dépôt (« Vider mon sac »)',
+    shelf: 'Sac plein : vends ton chargement au comptoir',
+    saw: 'Sac plein : pose ton fil de fer à l’atelier',
+    forge: 'Sac plein : pose ta ferraille à la fonderie',
+  },
+  /** Chantier a payer sans le materiau sur soi : « Répare l'établi : arrache du fil de fer (➰ 2/8) ». */
+  fetchDepot: 'au dépôt, touche « Pour les chantiers »',
+  /** Ce que fabrique chaque machine : ce qu'on y prend, ce qu'on y apporte, ou. */
+  makers: {
+    mesh: ['le grillage', 'ton fil de fer', 'à l’atelier'],
+    metal: ['l’acier', 'ta ferraille', 'à la fonderie'],
+    soup: ['les rations', 'tes conserves ou légumes', 'à la cantine'],
+    brick: ['les parpaings', 'tes gravats', 'à la centrale à béton'],
+  } as Partial<Record<CityItem, readonly [string, string, string]>>,
+  fetchNode: {
+    wreck: 'démonte des épaves', tank: 'siphonne un réservoir', pole: 'arrache du fil de fer aux poteaux',
+    pallet: 'démonte des palettes', shelf: 'vide des rayonnages', rubble: 'casse des gravats',
+  } satisfies Record<SalvageKind, string>,
   blockTentIcon: '⛺',
   blockGrowIcon: '🏰',
   blockDormIcon: '🔨',

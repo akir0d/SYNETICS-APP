@@ -329,6 +329,8 @@ export class CityGame {
   private readonly target: P2 = { x: 0, z: 0 };
   /** L'endroit ou le sac plein se vide (cible gardee tant qu'il reste a y poser). */
   private unloading: P2 | null = null;
+  /** Ou le sac plein se vide en ce moment (null : on ne decharge pas) ; nearestNode renvoie alors ce point. */
+  get unloadingAt(): P2 | null { return this.unloading; }
   /** Le groupe electrogene, son reservoir et ses lumieres. */
   readonly gen: Generator;
   /** Bidons en vol vers le reservoir. */

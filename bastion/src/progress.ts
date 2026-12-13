@@ -356,6 +356,8 @@ export function loadSave(): Save {
       // Les parties d'avant les materiaux avaient deja des pieux taillés.
       wallTier: d.wallTier ?? ((d.v ?? 3) < 4 ? 2 : 1),
     };
+    // Un nombre abime (null, texte) ferait planter chaque image : il reprend sa valeur neuve.
+    for (const k of ['obj', 'coins', 'gems', 'day', 'phaseT', 'playTime'] as const) if (!Number.isFinite(s[k])) s[k] = base[k];
     if (CITY) s.city = readCity(d.city);
     else delete s.city;
     // Version 4 : trois objectifs « agrandir le camp » inseres (avant le pecheur, le ferrailleur, le bus).

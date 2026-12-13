@@ -175,6 +175,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; background: 
   position: fixed; left: 50%; top: calc(118px + var(--safe-top)); z-index: 8; transform: translate(-50%, -10px);
   max-width: calc(100% - 32px); padding: 7px 16px; border-radius: 16px; font-size: 16px; font-weight: 800; text-align: center;
   background: var(--cream); border: 3px solid var(--wood); box-shadow: 0 4px 0 var(--wood-dark); opacity: 0; pointer-events: none;
+  transition: top .25s;
 }
 .toast.show { animation: toast 2.6s cubic-bezier(.3,1.5,.5,1) forwards; }
 
@@ -452,6 +453,9 @@ body.night .vignette { background: radial-gradient(ellipse at 50% 45%, rgba(0,0,
   transform: translate(-50%, -140%); opacity: 0; transition: transform .35s cubic-bezier(.3,1.5,.5,1), opacity .25s;
 }
 .obj-banner.show { transform: translate(-50%, 0); opacity: 1; }
+/* Sans largeur propre, le bandeau centre (left: 50 %) se plierait a la moitie de l'ecran. */
+.obj-banner { width: max-content; max-width: calc(100% - 32px); text-align: center; }
+.banner-on .toast { top: calc(146px + var(--safe-top)); }
 .obj-banner b { font-size: 19px; font-weight: 800; line-height: 1.1; }
 .obj-banner span { font-size: 14px; font-weight: 800; color: #fff6c4; }
 /* La position est dans le transform de l'etiquette : on anime l'interieur, pas elle. */

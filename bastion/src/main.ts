@@ -57,7 +57,8 @@ import { GarageLid } from './garage';
 import { departTo, markChapter, pickupReady, takeArrival } from './trip';
 import { Chopper } from './city/chopper';
 import { cityCaravanCart } from './city/refugees';
-import type { Box as CityBox, Disc, P2 } from './city/types';
+import type { Box as CityBox, Disc, P2, SalvageKind } from './city/types';
+import { SALVAGE } from './city/salvage';
 import {
   CITY_BLEVELS, CITY_CAMP_LEVELS, CITY_CORNER_COST, CITY_DONE, CITY_EXT, CITY_FARM_TOWER_COST, CITY_FARM_WALL, CITY_HOUSED, CITY_HOUSES,
   CITY_HOUSE_TONE, CITY_HUNT_TEXT, CITY_KO, CITY_MATERIALS, CITY_MILESTONES, CITY_NAMES, CITY_PORTABLE, CITY_REGEN_OUT, CITY_REPAIR,
@@ -354,6 +355,8 @@ const mill = new Converter(scene, L.millIn, L.millOut, ['wheat'], 2, 'bread', 2.
 const forge = new Converter(scene, L.foundryIn, L.foundryOut, ['scrap'], 2, 'metal', 3.2);
 /** La fonderie de pierre : une pierre donne une brique. */
 const brick = new Converter(scene, L.brickIn, L.brickOut, ['stone'], 1, 'brick', 2.6);
+/** Les machines a une entree (dans l'ordre ou le joueur les nourrit). */
+const MACHINES = [saw, cook, mill, forge, brick];
 const reserve = new Reserve(scene, labels, CITY ? cityDepotChest : undefined);
 const helpers: Helper[] = [];
 const nav: NavState = { northOpen: false, westOpen: false, eastOpen: false, merged: false };
@@ -452,6 +455,12 @@ const seenEl: HTMLElement[] = [];
 const seenXY: number[] = [];
 /** Ville : images avant de relire le bandeau et les boutons (0 : a la prochaine). */
 let hudBoxClock = 0;
+/** Ville : le bandeau, le porte-monnaie et les boutons a l'ecran (relus par placeCityCards). */
+const hudBoxes: CardBox[] = [];
+/** Tailles (pleine, puis sans le nom) des cartes et des autres etiquettes : relues seulement quand leur contenu change. */
+let lblSize = new WeakMap<HTMLElement, number[]>();
+/** Ville : le morceau du bandeau ou des boutons que cette boite toucherait. */
+const hudHit = (x0: number, y0: number, x1: number, y1: number) => hudBoxes.find((h) => x0 < h.x1 && x1 > h.x0 && y0 < h.y1 && y1 > h.y0);
 /** Ville : centres des fleches d'alerte posees cette image au bord de l'ecran (placeEdgeArrows). */
 const arrowAt: { x: number; y: number }[] = [];
 let arrowN = 0;
@@ -464,6 +473,14 @@ function placeLabel(el: HTMLElement, x: number, y: number, z: number): void {
   if (CLAMP_X && !off && Math.abs(projected.x) > 1) {
     const ex = projected.x > 0 ? window.innerWidth : 0;
     for (let i = 0; i < arrowN && !off; i++) off = Math.abs(arrowAt[i]!.x - ex) < 90 && Math.abs(arrowAt[i]!.y - sy + 14) < 44;
+  }
+  // Ville : une etiquette qui passerait sous le bandeau ou le porte-monnaie se cache (la fleche et le
+  // bandeau menent deja a la chose).
+  if (CITY && !off && sy < window.innerHeight * 0.35) {
+    const s = lblSize.get(el);
+    const w = s?.[0] ?? 120;
+    const x0 = Math.max(6, Math.min(window.innerWidth - 6 - w, sx - w / 2));
+    off = !!hudHit(x0, sy - (s?.[1] ?? 28), x0 + w, sy);
   }
   el.classList.toggle('off', off);
   if (off) return;
@@ -2235,7 +2252,12 @@ const objCtx: CityObjCtx = {
     return PADS.find((p) => p.id === id) ?? null;
   },
   nearestNode: (kind, opts) => {
-    if (cityGame) return cityGame.nearestNode(kind, player.position.x, player.position.z, opts?.notZone);
+    if (cityGame) {
+      const p = cityGame.nearestNode(kind, player.position.x, player.position.z, opts?.notZone);
+      // Sac plein : la ville vise alors ou le vider (cityBlock le dit dans le bandeau).
+      if (p && p === cityGame.unloadingAt) nodeUnload = p;
+      return p;
+    }
     let best: P2 | null = null;
     let bd = Infinity;
     for (const n of CP.salvage) {
@@ -2395,42 +2417,161 @@ function currentObjective(): Objective | null {
   return OBJECTIVES[save.obj] ?? null;
 }
 
-/** Ce qui empeche l'objectif en cours d'avancer, et ou aller pour le debloquer. */
-const blockAt = new THREE.Vector3();
-const blockBuf = { icon: '', text: '', at: blockAt };
-/** Ville : ce qui bloque l'objectif (tente, dortoir, poste de commandement), sans allocation. */
-function cityBlock(o: Objective): { icon: string; text: string; at: THREE.Vector3 } | null {
+/** Ce qui empeche l'objectif en cours d'avancer, et ou aller pour le debloquer (sans allocation). */
+type Block = { icon: string; text: string; at: THREE.Vector3 };
+const blockBuf: Block = { icon: '', text: '', at: new THREE.Vector3() };
+function block(icon: string, text: string, p: { x: number; z: number }): Block {
+  blockBuf.icon = icon;
+  blockBuf.text = text;
+  blockBuf.at.set(p.x, 0, p.z);
+  return blockBuf;
+}
+const samePos = (a: { x: number; z: number }, b: { x: number; z: number }) => a.x === b.x && a.z === b.z;
+
+/** Ville : ce qui bloque l'objectif (tente, dortoir, poste de commandement, sac plein, materiau). */
+function cityBlock(o: Objective): Block | null {
   const T = CITY_TEXT;
-  const set = (icon: string, text: string, p: { x: number; z: number }) => {
-    blockBuf.icon = icon;
-    blockBuf.text = text;
-    blockAt.set(p.x, 0, p.z);
-    return blockBuf;
-  };
   if (o.house && !freeHouse()) {
     const site = EXT.find((e) => e.id.startsWith('house') && save.campLv >= e.lv && !isBuilt(e.id));
-    return site ? set(T.blockTentIcon, T.blockTent(o.house), site.pad) : set(T.blockGrowIcon, T.blockGrow(o.house), CAMP_PAD);
+    return site ? block(T.blockTentIcon, T.blockTent(o.house), site.pad) : block(T.blockGrowIcon, T.blockGrow(o.house), CAMP_PAD);
   }
-  if (o.crew && isBroken('shelter')) return set(T.blockDormIcon, T.blockDorm, repairSpot('shelter'));
+  if (o.crew && isBroken('shelter')) return block(T.blockDormIcon, T.blockDorm, repairSpot('shelter'));
   if (save.obj === 35 && !isBuilt('armory')) {
     const e = EXT.find((x) => x.id === 'armory');
-    if (e && save.campLv >= e.lv) return set(T.blockPostIcon, T.blockPost, e.pad);
+    if (e && save.campLv >= e.lv) return block(T.blockPostIcon, T.blockPost, e.pad);
   }
-  return null;
+  // Sac plein : la ville vise deja ou le vider (objCtx.nearestNode, ici ou dans fetchBlock) ; le bandeau le dit.
+  nodeUnload = null;
+  const t = o.target();
+  const b = t && !nodeUnload ? materialBlock(o, t) : null;
+  if (!nodeUnload) return b;
+  const u = nodeUnload;
+  const where = samePos(u, reserve.zone) ? 'depot' : samePos(u, L.shelf) ? 'shelf' : samePos(u, forge.input) ? 'forge' : 'saw';
+  return block('🎒', T.bagFull[where], u);
 }
+const cityUnload = () => block('🎒', CITY_TEXT.bagFull.depot, reserve.zone);
+/** Ville : le dernier noeud demande etait en fait l'endroit ou vider le sac plein (voir objCtx.nearestNode). */
+let nodeUnload: P2 | null = null;
+/** Ville : le noeud qui donne chaque materiau (fil de fer : poteaux, planches : palettes...). */
+const NODE_OF = Object.fromEntries(Object.entries(SALVAGE).map(([k, v]) => [v.item, k])) as Partial<Record<ItemType, SalvageKind>>;
 
-function objectiveBlock(): { icon: string; text: string; at: THREE.Vector3 } | null {
+function objectiveBlock(): Block | null {
   const o = currentObjective();
   if (!o) return null;
   if (CITY) return cityBlock(o);
   if (o.house && !freeHouse()) {
     const site = EXT.find((e) => e.id.startsWith('house') && save.campLv >= e.lv && !isBuilt(e.id));
-    if (site) return { icon: '🏡', text: `Bâtis une maison pour loger ${o.house}`, at: new THREE.Vector3(site.pad.x, 0, site.pad.z) };
-    return { icon: '🏠', text: `Agrandis le camp (🏰 près du feu) pour loger ${o.house}`, at: new THREE.Vector3(CAMP_PAD.x, 0, CAMP_PAD.z) };
+    if (site) return block('🏡', `Bâtis une maison pour loger ${o.house}`, site.pad);
+    return block('🏠', `Agrandis le camp (🏰 près du feu) pour loger ${o.house}`, CAMP_PAD);
   }
-  if (o.crew && isBroken('shelter')) {
-    const r = repairSpot('shelter');
-    return { icon: '🔨', text: 'Répare l’abri : sans toit, les survivants ne travaillent plus', at: new THREE.Vector3(r.x, 0, r.z) };
+  if (o.crew && isBroken('shelter')) return block('🔨', 'Répare l’abri : sans toit, les survivants ne travaillent plus', repairSpot('shelter'));
+  const t = o.target();
+  if (!t) return null;
+  const b = materialBlock(o, t);
+  // Sac plein en route vers un arbre, une epave, un potager... : d'abord le vider.
+  return freeSpace() <= 0 && gatherAt(b ? b.at : t) ? valleyUnload() : b;
+}
+/** Vallee : ou vider un sac plein, l'etal s'il y a de quoi vendre, sinon la reserve. */
+function valleyUnload(): Block {
+  return player.stack.slots.some((x) => sellable(x.type) && shelfRoom(x.type) > 0)
+    ? block('🎒', 'Sac plein : vends ton chargement à l’étal', L.shelf)
+    : block('🎒', 'Sac plein : vide-le à la réserve (« Vider mon sac »)', reserve.zone);
+}
+
+const nearestTree = nearestOf(trees, (t) => t.standing);
+const nearestScrap = nearestOf(scraps, (s) => s.amount > 0 && (isBuilt('eastRoad') || !insideStation(s.x, s.z)));
+const nearestRock = nearestOf(rocks, (r) => r.amount > 0);
+const ripeOf = (kind: ItemType) => nearestOf(beds, (b) => b.unlocked && b.kind === kind && b.ripeCount() > 0);
+/** Vallee : ou trouver un materiau brut dans le monde (cible, pictogramme, consigne). */
+const SOURCES: Partial<Record<ItemType, [() => THREE.Vector3 | null, string, string]>> = {
+  log: [nearestTree, '🪓', 'coupe du bois'],
+  scrap: [nearestScrap, '🔨', 'démonte des épaves'],
+  stone: [() => (isBuilt('quarry') ? nearestRock() : null), '⛏️', 'extrais de la pierre'],
+  carrot: [ripeOf('carrot'), '🥕', 'récolte des légumes'],
+  tomato: [ripeOf('tomato'), '🍅', 'récolte des légumes'],
+  wheat: [ripeOf('wheat'), '🌾', 'récolte du blé'],
+};
+/** Vallee : la cible est un endroit ou l'on ramasse (arbre, epave, rocher, cuve, potager, bout du ponton). */
+function gatherAt(t: THREE.Vector3): boolean {
+  const on = (p: { x: number; z: number }) => samePos(p, t);
+  return trees.some(on) || scraps.some(on) || rocks.some(on) || pumps.some(on) || beds.some(on) || on(L.fishSpot);
+}
+/** Vallee : ce que fabrique chaque machine, pour la consigne (ce qu'on y prend, ce qu'on y apporte, ou). */
+type Makers = Partial<Record<ItemType, readonly [string, string, string]>>;
+const VALLEY_MAKERS: Makers = {
+  plank: ['les planches', 'ton bois', 'à la scierie'],
+  metal: ['le métal', 'ta ferraille', 'à la fonderie'],
+  soup: ['la soupe', 'tes légumes', 'à la cuisine'],
+  bread: ['le pain', 'ton blé', 'au moulin'],
+  brick: ['les briques', 'ta pierre', 'à la briqueterie'],
+};
+/**
+ * Ou prendre un materiau qui manque (`missing` : combien encore, sac compris) : la reserve (le depot) en
+ * a, sinon sa machine, sinon sa source dans le monde (null : rien a proposer, la cible reste celle de
+ * l'objectif). Une machine travaille par fournees, pas piece par piece : de quoi la nourrir plein le sac
+ * (ou assez), tout a l'entree, puis on prend ce qui sort et on paie.
+ */
+function fetchBlock(o: Objective, t: ItemType, missing: number, count: string): Block | null {
+  const say = (verb: string) => `${o.text} : ${verb}${count}`;
+  if ((reserve.counts.get(t) ?? 0) > 0) return block('📦', say(CITY ? CITY_TEXT.fetchDepot : 'à la réserve, touche « Pour les chantiers »'), reserve.zone);
+  const m = MACHINES.find((c) => c.built && c.product === t);
+  const w = (CITY ? CITY_TEXT.makers as Makers : VALLEY_MAKERS)[t];
+  if (m && w) {
+    const carried = m.accepts.reduce((n, a) => n + player.stack.countOf(a), 0);
+    const coming = Math.floor((carried + m.input.count) / m.perOutput) + m.output.count;
+    const full = freeSpace() <= 0;
+    if (carried > 0 && (full || coming >= missing || near(m.input.x, m.input.z, 2))) return block(ITEMS[t].icon, say(`apporte ${w[1]} ${w[2]}`), m.input);
+    if (full || coming >= missing) return full || coming === 0 ? null : block(ITEMS[t].icon, say(`prends ${w[0]} ${w[2]}`), m.output);
+    t = m.accepts[0]!;
+  }
+  if (CITY) {
+    const kind = NODE_OF[t];
+    const p = kind ? objCtx.nearestNode(kind) : null;
+    return kind && p ? block(ITEMS[t].icon, say(CITY_TEXT.fetchNode[kind]), p) : null;
+  }
+  const src = SOURCES[t];
+  const at = src?.[0]();
+  return src && at ? block(src[1], say(src[2]), at) : null;
+}
+/** Les sortes d'objets, relues a chaque image par materialBlock. */
+const ITEM_TYPES = Object.keys(ITEMS) as ItemType[];
+/**
+ * L'objectif attend un materiau que le joueur n'a pas sur lui (chantier a payer, machine a nourrir) :
+ * fetchBlock le guide vers la reserve (le depot) qui en a, ou vers sa source. Des qu'il en porte assez (ou
+ * que son sac est plein), la cible redevient celle de l'objectif. « Répare l'établi : coupe du bois
+ * (🪵 1/8) » : le chantier reste nomme.
+ */
+function materialBlock(o: Objective, t0: THREE.Vector3): Block | null {
+  const mach = MACHINES.find((c) => c.built && samePos(c.input, t0));
+  if (mach) {
+    // Elle a deja de quoi travailler, ou on lui en apporte : la cible reste la machine.
+    if (mach.input.count > 0 || mach.accepts.some((t) => player.stack.has(t))) return null;
+    for (const t of mach.accepts) {
+      const b = fetchBlock(o, t, 1, '');
+      if (b) return b;
+    }
+    return null;
+  }
+  const pad = pads.find((q) => q.shown && !isBuilt(q.def.id) && samePos(q.def, t0));
+  if (!pad) return null;
+  const rem = remaining(pad);
+  const kinds = ITEM_TYPES.filter((t) => (rem[t] ?? 0) > 0);
+  // Un chantier paye en pieces seulement : le sac n'y change rien.
+  if (!kinds.length) return null;
+  // Deja sur le chantier en train de payer, de quoi solder un materiau, ou sac plein de quoi payer :
+  // on y va. Sac plein surtout d'autre chose (ni a payer, ni a donner a la machine qui le fabrique) :
+  // on le vide d'abord.
+  const pay = kinds.some((t) => player.stack.has(t));
+  if (pay && (near(t0.x, t0.z, 2.5) || kinds.some((t) => player.stack.countOf(t) >= rem[t]!))) return null;
+  if (freeSpace() <= 0) {
+    const raws = kinds.flatMap((t) => MACHINES.find((c) => c.built && c.product === t)?.accepts ?? []);
+    const useful = player.stack.slots.filter((x) => kinds.includes(x.type) || raws.includes(x.type)).length;
+    if (useful * 2 < player.stack.count) return CITY ? cityUnload() : valleyUnload();
+    if (pay) return null;
+  }
+  for (const t of kinds) {
+    const have = player.stack.countOf(t);
+    if (have < rem[t]!) return fetchBlock(o, t, rem[t]! - have, ` (${ITEMS[t].icon}\u00a0${have}/${rem[t]})`);
   }
   return null;
 }
@@ -2492,8 +2633,13 @@ function objBanner(title: string, sub: string): void {
   bannerEl.classList.remove('show');
   void bannerEl.offsetWidth;
   bannerEl.classList.add('show');
+  // Le toast du meme instant (« Porte nord degagee ! ») descend sous le bandeau au lieu d'y passer dessous.
+  document.body.classList.add('banner-on');
   clearTimeout(bannerTimer);
-  bannerTimer = window.setTimeout(() => bannerEl?.classList.remove('show'), 2200);
+  bannerTimer = window.setTimeout(() => {
+    bannerEl?.classList.remove('show');
+    document.body.classList.remove('banner-on');
+  }, 2200);
 }
 
 /** Un message radio debloque par l'objectif atteint (une seule fois chacun). */
@@ -3802,7 +3948,7 @@ function bldCard(id: string): string {
   else {
     const k = 1 - totalCost(s.rem) / Math.max(1, totalCost(s.cost));
     foot = `<div class="bld-cost">${k > 0 ? 'Reste : ' : ''}${costIcons(s.rem)}</div>${k > 0 ? `<div class="bar"><i style="width:${Math.round(k * 100)}%"></i></div>` : ''}
-      <button class="btn big ${bCanDeposit(s) ? '' : 'poor'}" data-bup="${id}">${canAfford(s.rem) ? `⬆️ Niveau ${s.next}` : 'Déposer'}</button>`;
+      <button class="btn big ${bCanDeposit(s) ? '' : 'poor'}" data-bup="${id}">${canAfford(s.rem) ? `⬆️ Niveau ${s.next}` : `⬆️ Verser pour le niv. ${s.next}`}</button>`;
   }
   return `<div class="bld">
     <div class="bld-head"><span class="bld-icon">${d.icon}</span><div><div class="bld-name">${bName(id)} <span class="lv">niv. ${s.lv}/${BMAX}</span></div>
@@ -4574,7 +4720,7 @@ function interact(dt: number): void {
   // le bois va la ou on l'a voulu.
   const busyZone = near(L.shelf.x, L.shelf.z, 1.8) || near(reserve.zone.x, reserve.zone.z, 1.3)
     || pads.some((q) => q.shown && !isBuilt(q.def.id) && near(q.def.x, q.def.z, 1.6))
-    || [saw, cook, mill, forge, brick].some((c) => c.built && near(c.input.x, c.input.z, 1.5)) || onDynPad()
+    || MACHINES.some((c) => c.built && near(c.input.x, c.input.z, 1.5)) || onDynPad()
     || (CITY && cook.built && !!cook.input2 && near(cook.input2.x, cook.input2.z, 1.5));
   // Le troncon abime a portee, sur la palissade du camp ou sur celle de la ferme.
   repairTarget = null;
@@ -4598,7 +4744,7 @@ function interact(dt: number): void {
     }
   }
   // Nourrir les machines, ramasser ce qu'elles produisent.
-  for (const c of [saw, cook, mill, forge, brick]) {
+  for (const c of MACHINES) {
     if (!c.built) continue;
     if (settled && dropClock <= 0 && near(c.input.x, c.input.z, 1.35) && convRoom(c) > 0) {
       const item = player.stack.take((t) => c.accepts.includes(t));
@@ -6389,11 +6535,8 @@ interface CardBox { x0: number; y0: number; x1: number; y1: number }
 /** Ce qu'une carte garde d'une image a l'autre : son cote prefere et le dernier essai retenu. */
 interface CardMemo { x: number; z: number; dx: number; dz: number; pick: number }
 interface Card { el: HTMLElement; x: number; z: number; r: number; ring: number; m: CardMemo; goal: boolean; near: boolean; rank: number }
-/** Tailles (pleine, puis sans le nom) des cartes et des autres etiquettes : relues seulement quand leur contenu change. */
-let lblSize = new WeakMap<HTMLElement, number[]>();
 /** Le bandeau, le porte-monnaie, les boosts et les boutons : relus quand l'objectif change, sinon chaque seconde. */
 const hudEls = CITY ? ['.clock', '.purse', '.objective', '.boost-bar', '.shop-btn', '.menu-btn', '.ad-pill', '.hint'].map((s) => document.querySelector<HTMLElement>(s)).filter((e): e is HTMLElement => !!e) : [];
-const hudBoxes: CardBox[] = [];
 if (CITY && typeof MutationObserver !== 'undefined') {
   new MutationObserver((recs) => {
     for (const r of recs) {
@@ -6523,6 +6666,21 @@ function addCard(tgt: THREE.Vector3 | null, el: HTMLElement, key: string, x: num
   cards.push(c);
 }
 const byRank = (a: Card, b: Card) => a.rank - b.rank;
+/**
+ * Repli d'une carte importante (rien ne tient autour de son rond) : jamais sous le bandeau ni le
+ * porte-monnaie. Elle descend juste dessous, ou se cache si c'est trop loin de son rond (le bandeau
+ * et la fleche menent deja a l'objectif).
+ */
+function belowHud(b: CardBox, H: number): CardBox | null {
+  const y = b.y0;
+  for (let k = 0; k < hudBoxes.length; k++) {
+    const hit = hudHit(b.x0, b.y0, b.x1, b.y1);
+    if (!hit) break;
+    b.y1 += hit.y1 + 4 - b.y0;
+    b.y0 = hit.y1 + 4;
+  }
+  return b.y0 - y > 90 || b.y1 > H - 4 ? null : b;
+}
 function placeCityCards(tgt: THREE.Vector3 | null): void {
   const W = window.innerWidth;
   const H = window.innerHeight;
@@ -6631,7 +6789,7 @@ function placeCityCards(tgt: THREE.Vector3 | null): void {
         break;
       }
     }
-    if (!box && (c.goal || c.near) && first) { pick = cardTries[0]!; box = first; }
+    if (!box && (c.goal || c.near) && first) { pick = cardTries[0]!; box = belowHud(first, H); }
     c.m.pick = pick;
     if (!box) {
       c.el.classList.add('off');
@@ -6847,8 +7005,10 @@ function drawFrame(): void {
     if (!CITY) for (const pad of pads) if (pad.shown && !isBuilt(pad.def.id)) placeLabel(pad.label, pad.def.x, 0.3, pad.def.z - 1.4);
     // Bacs de l'etal : ce qu'il y a dedans et combien, des qu'on est dans le coin.
     const nearStall = Math.hypot(L.stall.x - player.position.x, L.stall.z - player.position.z) < 13;
+    // Un bac vide d'un produit qu'on ne vend pas encore n'a rien a dire (debut de partie : une etiquette, pas douze).
+    const sold = nearStall ? productsList() : null;
     market.bins.bins.forEach((bin, i) => {
-      if (!nearStall) { bin.label.classList.add('off'); return; }
+      if (!sold || (bin.count === 0 && !sold.includes(bin.type))) { bin.label.classList.add('off'); return; }
       // Deux rangees en quinconce : dix etiquettes sans se chevaucher.
       if (i % 2 === 0) placeLabel(bin.label, L.stall.x + bin.x, 0.35, L.stall.z + 0.6);
       else placeLabel(bin.label, L.stall.x + bin.x, 1.95, L.stall.z - 0.1);

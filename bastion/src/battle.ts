@@ -75,7 +75,10 @@ export interface BattleResult { kills: number; saved: number; skipped: boolean }
 export interface BattleView {
   night: number;
   dusk: number;
-  cam: { x: number; z: number; dist: number; yaw: number };
+  /** Point vise (x, y, z), recul et cap de la camera du jeu. */
+  cam: { x: number; y: number; z: number; dist: number; yaw: number };
+  /** Plan fixe (le depart de Faucon) : la camera est la et vise `cam`. */
+  eye: THREE.Vector3 | null;
   guide: P2 | null;
 }
 
@@ -110,6 +113,13 @@ const RAMP: P2 = { x: 26, z: -10.2 };
 /** Sortie du metro : la rue entre les deux blocs de la Rue Haute (x -4..4), face au poste nord. */
 const METRO: P2 = { x: 0, z: -23 };
 const SEWERS: P2[] = [{ x: -12.6, z: 16.8 }, { x: 9.6, z: 17 }];
+/** Juste derriere les breches du mur nord et de la porte sud (l'evacuation). */
+/** Le depart de Faucon : sa route (de la dalle vers le nord-est), l'oeil derriere lui, au-dessus du portail
+ * de l'hopital, et le point vise loin devant, vers les tours en feu. */
+const TAKEOFF_DIR = new THREE.Vector2(1.6, -2.2).normalize();
+const TAKEOFF_EYE = new THREE.Vector3(PAD.x - TAKEOFF_DIR.x * 22, 21, PAD.z - TAKEOFF_DIR.y * 22);
+const TAKEOFF_AIM = { x: PAD.x + TAKEOFF_DIR.x * 90, y: 14, z: PAD.z + TAKEOFF_DIR.y * 90 };
+const BREACHES: P2[] = [{ x: -3, z: -13 }, { x: 3, z: -13 }, { x: 0, z: 13.5 }];
 /** Fumees au nord (tours en feu) : la seule vue sur les toits de la ville, au depart de Faucon. */
 const PLUMES: P2[] = [{ x: -30, z: -46 }, { x: -8, z: -54 }, { x: 14, z: -48 }, { x: 34, z: -40 }, { x: 48, z: -22 }];
 const PUFFS = 7;
@@ -127,10 +137,15 @@ const LANES: CrowdLane[] = [
 // Durees des phases (s) : P0 arrivee, P1 accueil (au plus), P2 alerte, P3 vague 1, P4 maree,
 // P5 evacuation (au plus), P6 cachette (au plus), P7 le lendemain.
 const DUR = [14, 26, 10, 50, 40, 55, 20, 6];
-/** Le fusil prete : degats x2, cadence x2 (fusil niveau 1), portee 15 m. */
-const LOAN = { damage: 2, interval: 0.16, range: 15 };
+/** Le fusil prete : degats x2, cadence x2 (fusil niveau 1), portee 13 m. */
+const LOAN = { damage: 2, interval: 0.16, range: 13 };
 /** Les zombies de la bataille : la moitie d'une nuit 1 de la ville (2 coups de soldat, 1 du fusil prete). */
 const BATTLE_HP = 2;
+/** Pendant le combat, la camera regarde un peu au-dela du mur nord (m) et recule un peu (m). */
+const LOOK_AHEAD = 4;
+const LOOK_BACK = 5;
+/** Silhouettes de la premiere foule (vague 1, metro et rampe) ; la maree envoie toutes les autres. */
+const CROWD_WAVE1 = 70;
 /** Le mur prend 2,5 fois plus (le coup de base de la horde, 1,4, en plus 1,5 fois). */
 const WALL_EXTRA = 1.4 * 1.5;
 
@@ -142,7 +157,6 @@ const tmpV2 = new THREE.Vector3();
 const tmpM = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
 const tmpS = new THREE.Vector3();
-const HIDDEN_M = new THREE.Matrix4().makeScale(0, 0, 0);
 
 function el(cls: string, html = '', tag = 'div'): HTMLElement {
   const e = document.createElement(tag);
@@ -172,7 +186,8 @@ export class Battle {
   private fireClock = 0;
   private night = 0;
   private dusk = 0.8;
-  private readonly cam = { x: 0, z: 0, dist: 62, yaw: -0.55 };
+  private readonly cam = { x: 0, y: 0.8, z: 0, dist: 62, yaw: -0.55 };
+  private eye: THREE.Vector3 | null = null;
   private guide: P2 | null = null;
 
   readonly stage = new THREE.Group();
@@ -214,6 +229,9 @@ export class Battle {
   private readonly hud: HTMLElement;
   private readonly ui: { card: HTMLElement; alert: HTMLElement; kills: HTMLElement; skip: HTMLElement; radio: HTMLElement; fade: HTMLElement; tags: HTMLElement };
   private alertT = 0;
+  /** Le compteur d'abattus affiche (on n'ecrit dans la page que s'il change). */
+  private shownKills = 0;
+  private readonly killsN: HTMLElement;
   private radioT = 0;
   private readonly events = new Set<string>();
 
@@ -282,7 +300,7 @@ export class Battle {
     const tex = glowTexture();
     this.plumes = PLUMES.map((p) => ({ x: p.x, z: p.z, h: 26, on: true }));
     this.plumes.push({ x: GENERATOR.x, z: GENERATOR.z, h: 1.2, on: false });
-    this.smoke = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, color: 0x2e2a28, transparent: true, opacity: 0.62, depthWrite: false, fog: false }), this.plumes.length * PUFFS);
+    this.smoke = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, color: 0x4a3e38, transparent: true, opacity: 0.7, depthWrite: false, fog: false }), this.plumes.length * PUFFS);
     this.fires = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, color: 0xff7a2a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), this.plumes.length);
     for (const m of [this.smoke, this.fires]) {
       m.castShadow = false;
@@ -336,6 +354,7 @@ export class Battle {
       radio: el('bt-radio', '<i>📻</i><p></p>'),
       fade: el('bt-fade', '<p></p>'),
     };
+    this.killsN = this.ui.kills.querySelector('b')!;
     for (const r of this.rescues) this.ui.tags.appendChild(r.tag);
     this.hud.append(this.ui.tags, this.ui.card, this.ui.alert, this.ui.kills, this.ui.skip, this.ui.radio, this.ui.fade);
     document.body.appendChild(this.hud);
@@ -456,7 +475,7 @@ export class Battle {
 
   /** Ce que main.ts doit montrer : nuit, crepuscule, camera, cible guidee. */
   view(): BattleView {
-    return { night: this.night, dusk: this.dusk, cam: this.cam, guide: this.guide };
+    return { night: this.night, dusk: this.dusk, cam: this.cam, eye: this.eye, guide: this.guide };
   }
 
   /** Ou un soldat te releve apres un K.O. */
@@ -503,7 +522,10 @@ export class Battle {
     if (this.alertT <= 0) this.ui.alert.classList.remove('show');
     this.radioT -= dt;
     if (this.radioT <= 0) this.ui.radio.classList.remove('show');
-    this.ui.kills.querySelector('b')!.textContent = String(this.kills);
+    if (this.kills !== this.shownKills) {
+      this.shownKills = this.kills;
+      this.killsN.textContent = String(this.kills);
+    }
 
     const { player, horde } = this.ctx;
     this.safe = false;
@@ -584,9 +606,13 @@ export class Battle {
         this.siren(dt);
         this.ctx.objective('🧱', `Vague 1 : tiens le mur (${Math.ceil(DUR[3]! - this.t)} s)`);
         this.toPost();
+        camZ -= LOOK_AHEAD;
+        dist += LOOK_BACK;
+        // Derriere le mur nord, la rue se remplit : une premiere foule sort du metro et descend la rampe.
+        if (this.once('crowd', 0)) this.crowd.flood(CROWD_WAVE1, [2, 3]);
         this.spawnClock -= sdt;
         if (this.spawnClock <= 0 && this.t < DUR[3]! - 6) {
-          this.spawnClock = 0.75;
+          this.spawnClock = 0.55;
           // Surtout par le metro : ils arrivent face au poste nord, la ou se tient le joueur.
           const m = Math.random() < 0.3 ? RAMP : METRO;
           this.spawn(m, Math.random() < 0.15 ? 'runner' : 'walker');
@@ -603,6 +629,8 @@ export class Battle {
         this.siren(dt);
         this.ctx.objective('🧟', `La marée : tiens bon (${Math.ceil(DUR[4]! - this.t)} s)`);
         if (this.t < 15) this.toPost();
+        camZ -= LOOK_AHEAD;
+        dist += LOOK_BACK;
         if (this.once('flood', 0)) {
           this.alarm('🌊 La marée arrive !');
           this.crowd.flood(this.ctx.weak ? 200 : 240);
@@ -657,31 +685,30 @@ export class Battle {
           for (const r of this.rescues) r.tag.classList.remove('off');
         }
         if (this.once('crush', 4)) this.crush();
+        dist += LOOK_BACK;
+        // Ils entrent par les breches : le camp n'est plus sur.
         this.spawnClock -= sdt;
         if (this.spawnClock <= 0 && this.takeoffT < 0) {
-          this.spawnClock = 1.1;
-          this.spawn(Math.random() < 0.5 ? RAMP : METRO, 'walker');
+          this.spawnClock = 0.8;
+          this.spawn(BREACHES[Math.floor(Math.random() * BREACHES.length)]!, Math.random() < 0.25 ? 'runner' : 'walker');
         }
         this.rescue(sdt);
-        this.ctx.objective('🚁', `Ramène les réfugiés à l’hélistation : ${this.saved}/6`);
+        if (this.takeoffT < 0) this.ctx.objective('🚁', `Ramène les réfugiés à l’hélistation : ${this.saved}/6`);
         const left = this.rescues.filter((r) => !r.saved && !r.to.length);
         this.guide = left.length ? this.closest(left) : PAD;
         if (this.takeoffT < 0 && (this.t > DUR[5]! - 10 || (this.saved >= 6 && this.rescues.every((r) => !r.to.length)))) {
           this.takeoffT = 0;
+          this.ctx.objective('', '');
           this.say('Plus de place ! Cachez-vous, on reviendra !', 5);
           for (const r of this.rescues) r.tag.classList.add('off');
         }
         if (this.takeoffT >= 0) {
-          // La camera suit Faucon vers les tours en feu : la seule vue sur les toits.
+          // Plan fixe, de derriere la dalle, dans l'axe de son depart : Faucon monte dans l'image et file
+          // vers les tours en feu. La seule vue sur la ligne d'horizon.
           this.takeoffT += sdt;
           this.safe = true;
           this.guide = null;
-          camX = this.heliX;
-          camZ = this.heliZ - 4;
-          dist = 60;
-          yaw = 0.35;
-          camRate = 1.4;
-          if (this.takeoffT > 7) {
+          if (this.takeoffT > 7.5) {
             this.go(6);
             this.heliGone = true;
           }
@@ -732,6 +759,13 @@ export class Battle {
       this.casting = cast;
       for (const o of this.casters) o.castShadow = cast;
     }
+    // Le depart de Faucon : un plan fixe, coupe franc a l'entree comme a la sortie.
+    const fixed = this.phase === 5 && this.takeoffT >= 0;
+    if (fixed !== !!this.eye) {
+      this.eye = fixed ? TAKEOFF_EYE : null;
+      Object.assign(this.cam, fixed ? TAKEOFF_AIM : { x: camX, y: 0.8, z: camZ, dist, yaw });
+    }
+    if (fixed) return;
     // Camera (lissee : jamais de saut entre deux plans).
     this.cam.x = damp(this.cam.x, camX, camRate, dt);
     this.cam.z = damp(this.cam.z, camZ, camRate, dt);
@@ -949,12 +983,8 @@ export class Battle {
     const draw = (meshes: [THREE.InstancedMesh, THREE.InstancedMesh], list: Figure[], extra?: THREE.InstancedMesh) => {
       list.forEach((f, i) => {
         const moving = step(f);
+        // Monte a bord : elle retrecit jusqu'a l'echelle 0 (matrice vide, plus rien a dessiner).
         f.k = f.on ? 1 : Math.max(0, f.k - dt * 3);
-        if (f.k <= 0) {
-          for (const m of meshes) m.setMatrixAt(i, HIDDEN_M);
-          extra?.setMatrixAt(i, HIDDEN_M);
-          return;
-        }
         const bob = moving ? Math.abs(Math.sin(f.phase * 9)) * 0.07 : 0;
         const sway = moving ? Math.sin(f.phase * 9) * 0.06 : Math.sin(time * 1.3 + i) * 0.025;
         pose(meshes, i, f.x, bob, f.z, f.ry, sway, f.k);
@@ -992,13 +1022,11 @@ export class Battle {
       if (ch.root.visible) ch.hide();
       return;
     }
-    // Tout pres de la camera (il passe entre elle et le joueur), on montre les pales, pas le disque.
-    const near = ch.root.position.distanceTo(this.ctx.camera.position) < 24;
     if (this.phase <= 3) {
       const a = time * 0.32;
       const x = -4 + Math.cos(a) * 17;
       const z = 2 + Math.sin(a) * 13;
-      ch.pose(x, ALT, z, a + Math.PI, time, 0.12, -0.25, 1, near);
+      ch.pose(x, ALT, z, a + Math.PI, time, 0.12, -0.25);
       this.heliX = x;
       this.heliZ = z;
     } else if (this.takeoffT < 0) {
@@ -1006,14 +1034,14 @@ export class Battle {
       this.heliX = damp(this.heliX, PAD.x, 1.2, dt);
       this.heliZ = damp(this.heliZ, PAD.z, 1.2, dt);
       this.heliY = damp(this.heliY || ALT, 0.15, 0.8, dt);
-      ch.pose(this.heliX, this.heliY, this.heliZ, Math.PI / 2, time, 0.04, 0, 1, near);
+      ch.pose(this.heliX, this.heliY, this.heliZ, Math.PI / 2, time, 0.04, 0);
     } else {
       const k = this.takeoffT;
-      this.heliY = 0.15 + Math.min(1, k / 4) * 16 + Math.max(0, k - 2) * 1.2;
-      const go = Math.max(0, k - 1.5);
+      this.heliY = 0.15 + Math.min(1, k / 2.5) * 16 + Math.max(0, k - 2) * 1.2;
+      const go = Math.max(0, k - 1.2);
       this.heliX = PAD.x + go * go * 1.6;
       this.heliZ = PAD.z - go * go * 2.2;
-      ch.pose(this.heliX, this.heliY, this.heliZ, Math.atan2(1.6, -2.2), time, 0.06 + Math.min(0.2, go * 0.05), 0, 1, near);
+      ch.pose(this.heliX, this.heliY, this.heliZ, Math.atan2(1.6, -2.2), time, 0.06 + Math.min(0.2, go * 0.05), 0);
     }
     const d = Math.hypot(this.heliX - this.ctx.player.position.x, this.heliZ - this.ctx.player.position.z);
     if ((this.rotorClock -= dt) <= 0) {

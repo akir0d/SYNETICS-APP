@@ -185,19 +185,18 @@ export class Chopper {
 
   /**
    * Pose libre, hors passage (bataille d'arrivee : il tourne au-dessus du camp, attend sur sa dalle,
-   * decolle) : cap, nez et roulis donnes, rotor qui tourne a `spin` (0 : arrete, 1 : plein regime).
-   * `near` : tout pres de la camera, le disque flou (trame grossie) laisse la place aux pales.
+   * decolle) : cap, nez et roulis donnes. Les pales seules, sans le disque flou : les plans de la
+   * bataille passent tout pres de lui et sa trame s'y verrait.
    */
-  pose(x: number, y: number, z: number, yaw: number, time: number, pitch = 0, roll = 0, spin = 1, near = false): void {
+  pose(x: number, y: number, z: number, yaw: number, time: number, pitch = 0, roll = 0): void {
     this.active = false;
     this.root.visible = true;
     this.root.position.set(x, y, z);
     this.yaw = yaw;
     this.tilt.rotation.set(pitch, yaw, roll);
-    this.blades.rotation.y = time * 13 * spin;
-    this.blades.visible = near || spin < 0.6;
-    this.disc.visible = !near && spin >= 0.3;
-    this.disc.rotation.z = -time * 31 * spin;
+    this.blades.rotation.y = time * 13;
+    this.blades.visible = true;
+    this.disc.visible = false;
   }
 
   /** Fin d'une pose libre : cache, rotor normal. */

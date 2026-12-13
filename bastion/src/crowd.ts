@@ -115,11 +115,15 @@ export class Crowd {
     return this.open[l] ? c[c.length - 1]! : c[this.lanes[l]!.hold]!;
   }
 
-  /** Les silhouettes deferlent : `n` de plus, reparties sur toute leur file (la tete deja au mur). */
-  flood(n: number): void {
+  /**
+   * Les silhouettes deferlent : `n` de plus, reparties sur toute leur file (la tete deja au mur),
+   * sur les files `lanes` seulement si elles sont donnees.
+   */
+  flood(n: number, lanes?: number[]): void {
     const to = Math.min(this.bodies.length, this.shown + n);
     for (let i = this.shown; i < to; i++) {
       const b = this.bodies[i]!;
+      if (lanes) b.lane = lanes[i % lanes.length]!;
       b.s = Math.sqrt(Math.random()) * this.end(b.lane);
       b.k = 1;
       b.fading = false;

@@ -517,6 +517,8 @@ const REPLAY = CITY && (() => {
   } catch { return false; }
 })();
 let save: Save = REPLAY ? freshSave() : loadSave();
+/** La Chute du Refuge en cours (null : partie normale). Declaree ici : persist() et l'objectif la lisent. */
+let battle: Battle | null = null;
 const isBuilt = (id: string) => save.built.includes(id);
 /**
  * L'objectif qui regle l'economie : la vallee s'arrete a 45 (le bus pret). Le garage et le pick-up
@@ -6049,7 +6051,9 @@ function applyLighting(t: number, dusk: number, time: number): void {
   const fog = scene.fog as THREE.Fog;
   fog.color.copy(sky);
   // Les plans larges de la Chute du Refuge reculent aussi le brouillard.
-  const vd = battle ? battle.view().cam.dist : camDist;
+  // Le plan fixe du depart de Faucon va jusqu'aux tours de l'horizon.
+  const bvl = battle?.view();
+  const vd = bvl ? (bvl.eye ? 130 : bvl.cam.dist) : camDist;
   fog.near = vd + DAY.fogNear + (NIGHT.fogNear - DAY.fogNear) * t;
   fog.far = vd + DAY.fogFar + (NIGHT.fogFar - DAY.fogFar) * t;
   hemi.color.copy(lerpC(DAY.hemiSky, NIGHT.hemiSky));
@@ -6773,14 +6777,15 @@ function drawFrame(): void {
     updateUpPads(time);
   }
   shake = Math.max(0, shake - dt);
+  // La bataille mene sa camera : point vise, recul et cap, ou un plan fixe (`eye`).
   if (bv) {
     camTarget.set(bv.cam.x, 0, bv.cam.z);
-    camDir.copy(CAM_DIR).applyAxisAngle(THREE.Object3D.DEFAULT_UP, bv.cam.yaw);
-    camera.position.copy(camTarget).addScaledVector(camDir, bv.cam.dist);
+    if (bv.eye) camera.position.copy(bv.eye);
+    else camera.position.copy(camTarget).addScaledVector(camDir.copy(CAM_DIR).applyAxisAngle(THREE.Object3D.DEFAULT_UP, bv.cam.yaw), bv.cam.dist);
   } else camera.position.copy(camTarget).addScaledVector(CAM_DIR, camDist);
   camera.position.x += (Math.random() - 0.5) * shake * 0.8;
   camera.position.y += (Math.random() - 0.5) * shake * 0.8;
-  camera.lookAt(camTarget.x, 0.8, camTarget.z);
+  camera.lookAt(camTarget.x, bv ? bv.cam.y : 0.8, camTarget.z);
   sun.position.copy(camTarget).add(SUN_OFFSET);
   sun.target.position.copy(camTarget);
 
@@ -6855,8 +6860,6 @@ function drawFrame(): void {
 
 // ================================================================ la Chute du Refuge (ville)
 
-/** La bataille d'arrivee en cours (null : partie normale). */
-let battle: Battle | null = null;
 /** Ce que le decor de la bataille a change dans le monde (visibilite, collisions), pour le rendre tel quel. */
 const staged: { o: THREE.Object3D; v: boolean }[] = [];
 /** Les ronds au sol caches pendant la bataille : ils reviennent apres le bilan (pas sur le plan du matin). */

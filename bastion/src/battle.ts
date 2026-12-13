@@ -114,12 +114,12 @@ const RAMP: P2 = { x: 26, z: -10.2 };
 const METRO: P2 = { x: 0, z: -23 };
 const SEWERS: P2[] = [{ x: -12.6, z: 16.8 }, { x: 9.6, z: 17 }];
 /** Juste derriere les breches du mur nord et de la porte sud (l'evacuation). */
-/** Le depart de Faucon : sa route (de la dalle vers le nord-est), l'oeil derriere lui, au-dessus du portail
- * de l'hopital, et le point vise loin devant, vers les tours en feu. */
+const BREACHES: P2[] = [{ x: -3, z: -13 }, { x: 3, z: -13 }, { x: 0, z: 13.5 }];
+// Le depart de Faucon : sa route (de la dalle vers le nord-est), l'oeil derriere lui au-dessus du
+// portail de l'hopital, et le point vise loin devant, vers les tours en feu.
 const TAKEOFF_DIR = new THREE.Vector2(1.6, -2.2).normalize();
 const TAKEOFF_EYE = new THREE.Vector3(PAD.x - TAKEOFF_DIR.x * 22, 21, PAD.z - TAKEOFF_DIR.y * 22);
 const TAKEOFF_AIM = { x: PAD.x + TAKEOFF_DIR.x * 90, y: 14, z: PAD.z + TAKEOFF_DIR.y * 90 };
-const BREACHES: P2[] = [{ x: -3, z: -13 }, { x: 3, z: -13 }, { x: 0, z: 13.5 }];
 /** Fumees au nord (tours en feu) : la seule vue sur les toits de la ville, au depart de Faucon. */
 const PLUMES: P2[] = [{ x: -30, z: -46 }, { x: -8, z: -54 }, { x: 14, z: -48 }, { x: 34, z: -40 }, { x: 48, z: -22 }];
 const PUFFS = 7;
@@ -1038,10 +1038,12 @@ export class Battle {
     } else {
       const k = this.takeoffT;
       this.heliY = 0.15 + Math.min(1, k / 2.5) * 16 + Math.max(0, k - 2) * 1.2;
+      // Sur sa route, de plus en plus vite (2,7 m/s^2 environ) : il file droit dans l'axe du plan fixe.
       const go = Math.max(0, k - 1.2);
-      this.heliX = PAD.x + go * go * 1.6;
-      this.heliZ = PAD.z - go * go * 2.2;
-      ch.pose(this.heliX, this.heliY, this.heliZ, Math.atan2(1.6, -2.2), time, 0.06 + Math.min(0.2, go * 0.05), 0);
+      const run = go * go * 2.72;
+      this.heliX = PAD.x + TAKEOFF_DIR.x * run;
+      this.heliZ = PAD.z + TAKEOFF_DIR.y * run;
+      ch.pose(this.heliX, this.heliY, this.heliZ, Math.atan2(TAKEOFF_DIR.x, TAKEOFF_DIR.y), time, 0.06 + Math.min(0.2, go * 0.05), 0);
     }
     const d = Math.hypot(this.heliX - this.ctx.player.position.x, this.heliZ - this.ctx.player.position.z);
     if ((this.rotorClock -= dt) <= 0) {

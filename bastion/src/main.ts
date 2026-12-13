@@ -201,12 +201,12 @@ scene.add(sun, sun.target);
 
 // ================================================================ monde
 
-boot('decor');
+boot('décor');
 const world = LEVEL === 'ville' ? buildCityWorld(scene) : buildWorld(scene);
-boot('fusion du decor');
+boot('fusion du décor');
 bakeStatic(scene, world.keep);
 
-boot('cultures et foret');
+boot('cultures et forêt');
 // Ville : bacs de chantier et serres (un maillage par aspect, cles de cache a part).
 if (CITY) Bed.decoFn = cityBedDeco;
 const beds = L.beds.map((b, i) => new Bed(scene, b.x, b.z, i < 2 ? 'carrot' : 'tomato'));
@@ -220,7 +220,7 @@ const trees = CITY ? [] : plantForest(scene);
 for (const t of trees) world.solids.push(t.solid);
 const scraps = L.scrap.map((s) => new ScrapSource(scene, s.x, s.z, s.ry, s.kind, world.solids));
 
-boot('batiments');
+boot('bâtiments');
 const tower = watchTower(scene);
 /** Ville : ou se pose chaque installation (le plan), pour les modeles et les ruines de city/buildings. */
 const ANCHORS: CityAnchors = {
@@ -6929,7 +6929,7 @@ function paused(): boolean {
 
 function drawFrame(): void {
   // La premiere image est notee comme une etape : si elle bloque, on le saura.
-  if (firstFrame) boot('premiere image');
+  if (firstFrame) boot('première image');
   const dt = Math.min(0.05, clock.getDelta());
   const time = clock.elapsedTime;
   // Les tests automatiques peuvent accelerer la simulation.
@@ -7400,7 +7400,7 @@ boot('gains hors ligne');
 offlineGains();
 if (CITY && save.city && save.city.intro !== 'done') {
   if (fallNow) {
-    boot('la chute du refuge');
+    boot('la Chute du Refuge');
     try {
       startBattle();
     } catch (err) {
@@ -7418,7 +7418,7 @@ if (CITY && save.city && save.city.intro !== 'done') {
     persist();
   }
 }
-boot('shaders');
+boot('lumières');
 precompile();
 // Vallee : un appel radio en attente (le Refuge, une fois le bus pret) passe peu apres le lancement :
 // une partie deja a l'objectif 45 n'en avancerait aucun pour l'entendre. Une fenetre ouverte

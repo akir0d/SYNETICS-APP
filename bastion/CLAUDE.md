@@ -21,6 +21,8 @@ Dans `android/app/build.gradle` (`versionName` et `versionCode`) :
   s'installer par-dessus et il faut désinstaller, ce qui efface la sauvegarde.
 - Besoin d'un SDK Android : `android/local.properties` (ignoré) contient `sdk.dir=…`.
 - Committer l'APK et pousser sur la branche de travail.
+- **Version Play Store** : compiler avec `VITE_STORE=1` (`VITE_STORE=1 npm run build`, puis
+  `npx cap sync android`) : le mode test secret (7 touches sur le titre) n'existe plus du tout.
 
 ## Icône
 

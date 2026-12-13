@@ -444,6 +444,11 @@ function buzz(ms: number): void {
 
 const projected = new THREE.Vector3();
 /**
+ * Vallee : le bas de la bande du haut de l'ecran (horloge, bandeau d'objectif, porte-monnaie), en px,
+ * encoche comprise : relu a chaque redimensionnement.
+ */
+let valleyHudY = 120;
+/**
  * Ville : une etiquette reste entiere a l'ecran, bornee a 6 px des bords par le CSS (clamp sur sa
  * propre largeur : aucune lecture de mise en page). Une ancre juste hors de l'ecran (une trentaine de
  * px) la laisse collee au bord, du cote de la chose ; plus loin, elle se cache (elle mentirait sur
@@ -482,6 +487,9 @@ function placeLabel(el: HTMLElement, x: number, y: number, z: number): void {
     const x0 = Math.max(6, Math.min(window.innerWidth - 6 - w, sx - w / 2));
     off = !!hudHit(x0, sy - (s?.[1] ?? 28), x0 + w, sy);
   }
+  // Vallee : une etiquette tout entiere dans la bande du haut (horloge, bandeau, porte-monnaie)
+  // serait coupee par eux ; elle reapparait des qu'on s'approche.
+  if (!CITY && sy < valleyHudY) off = true;
   el.classList.toggle('off', off);
   if (off) return;
   el.style.transform = CLAMP_X
@@ -6365,6 +6373,8 @@ function resize(): void {
   const fovRad = THREE.MathUtils.degToRad(camera.fov);
   camDist = Math.max(22, Math.min(42, 14 / (2 * Math.tan(fovRad / 2) * camera.aspect)));
   camera.updateProjectionMatrix();
+  // Le haut de l'horloge : 10 px sous l'encoche.
+  if (!CITY) valleyHudY = 110 + $('.clock').getBoundingClientRect().top;
 }
 window.addEventListener('resize', resize);
 resize();

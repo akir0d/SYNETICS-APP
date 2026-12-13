@@ -349,8 +349,11 @@ export class Horde {
     }
   }
 
+  /** Zombies de la horde debout. */
   get alive(): number {
-    return this.zs.filter((z) => !z.day && (z.state === 'walking' || z.state === 'rising')).length;
+    let n = 0;
+    for (const z of this.zs) if (!z.day && (z.state === 'walking' || z.state === 'rising')) n++;
+    return n;
   }
 
   get remaining(): number {
@@ -412,10 +415,16 @@ export class Horde {
       } else p.set((Math.random() - 0.5) * 50, 0, 24 + Math.random() * 4);
       clamp();
     }
-    z.brute = this.brutes > 0 && this.toSpawn <= this.brutes + Math.floor(Math.random() * 3);
-    if (z.brute) this.brutes--;
-    z.kind = z.brute ? 'brute' : kind;
-    if (z.kind === 'armored') this.armoredLeft--;
+    const brute = this.brutes > 0 && this.toSpawn <= this.brutes + Math.floor(Math.random() * 3);
+    if (brute) this.brutes--;
+    if (!brute && kind === 'armored') this.armoredLeft--;
+    this.arise(z, brute ? 'brute' : kind);
+  }
+
+  /** Un zombie de la horde (pas un rodeur) se leve a sa place : genre, points de vie, allure. */
+  private arise(z: Zombie, kind: ZombieKind): void {
+    z.brute = kind === 'brute';
+    z.kind = kind;
     z.hit = 0.5 + Math.random() * 0.5;
     z.hp = this.hpPerZombie * (z.brute ? 7 : 1);
     z.rise = 0;
@@ -438,6 +447,28 @@ export class Horde {
     }
     if (z.armor) z.armor.visible = z.kind === 'armored';
   }
+
+  /**
+   * Bataille d'arrivee : un zombie de la horde sort exactement la (bouche, plaque d'egout, foule qui
+   * deborde ; `standing` : deja debout, sans sortir de terre). Null si le pool ou le plafond est plein.
+   */
+  spawnAt(x: number, z0: number, kind: ZombieKind, standing = false): Zombie | null {
+    if (this.alive >= this.maxAlive) return null;
+    const z = this.free(kind);
+    if (!z) return null;
+    z.mouth = null;
+    z.day = false;
+    z.root.position.set(x, 0, z0);
+    this.arise(z, kind);
+    if (standing) {
+      z.rise = 1;
+      z.state = 'walking';
+    }
+    return z;
+  }
+
+  /** Plafond de zombies debout en meme temps (bataille d'arrivee : 36, 28 sur un appareil modeste). */
+  maxAlive = Infinity;
 
   /** Genre du prochain zombie de la nuit (ville : soldats morts en fin de nuit, coureurs). */
   private nextKind(): ZombieKind {
@@ -634,7 +665,7 @@ export class Horde {
     this.clock += dt;
     if (this.active && this.toSpawn > 0) {
       this.spawnClock -= dt;
-      if (this.spawnClock <= 0) {
+      if (this.spawnClock <= 0 && (this.maxAlive === Infinity || this.alive < this.maxAlive)) {
         if (CITY) {
           const kind = this.nextKind();
           const free = this.free(kind);

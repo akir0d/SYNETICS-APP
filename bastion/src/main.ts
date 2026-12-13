@@ -3,7 +3,7 @@ import '@fontsource/baloo-2/latin-800.css';
 import './style.css';
 import * as THREE from 'three';
 import * as sfx from './audio';
-import { bakeStatic, consolidate } from './bake';
+import { bakeStatic, consolidate, mergeColored } from './bake';
 import {
   BDEFS, BMAX, WEAPON_NEED, awayOf, bCost, bdef, bonusText, capOf, carryOf, cashCapOf, crewOf, doubleOf, extraOf, fishOf, growOf, huntBonusOf, needOf, regenOf,
   resCapOf, sellOf, workOf,
@@ -67,6 +67,7 @@ import type { CityItem } from './city/types';
 import { cityNightCfg, createCityGame, type CityGame } from './city/game';
 import { simulateCityOffline } from './city/offline';
 import { CITY_CREW_LOOK, cityCrewTool } from './city/crew';
+import { Battle, type BattleResult } from './battle';
 
 /** Ville (chapitre 2) : tout ce qui differe de la vallee passe par ce drapeau ou une table par carte. */
 const CITY = LEVEL === 'ville';
@@ -392,7 +393,7 @@ const ui = {
   toast: $('.toast'), modal: $('.modal'), sheetBody: $('.sheet-body'), sheet: $('.sheet'), sheetHandle: $('.sheet-handle'), sheetTitle: $('.sheet-title'),
   joy: $('.joy'), knob: $('.joy-knob'), hp: $('.hpbar'), hpFill: $('.hpbar i'),
   adPill: $<HTMLButtonElement>('.ad-pill'),
-  menuBtn: $('.menu-btn'), menu: $('.menu'), sound: $<HTMLButtonElement>('.menu .m-sound'), reset: $<HTMLButtonElement>('.menu .m-reset'), menuTitle: $('.menu .m-title'), travel: $<HTMLButtonElement>('.menu .m-travel'),
+  menuBtn: $('.menu-btn'), menu: $('.menu'), sound: $<HTMLButtonElement>('.menu .m-sound'), reset: $<HTMLButtonElement>('.menu .m-reset'), menuTitle: $('.menu .m-title'), travel: $<HTMLButtonElement>('.menu .m-travel'), replay: $<HTMLButtonElement>('.menu .m-replay'),
 };
 
 /** Instant du dernier toast (temps de jeu) : les astuces attendent que l'ecran soit libre. */
@@ -506,7 +507,16 @@ function costIcons(c: Cost): string {
 
 // ================================================================ etat
 
-let save: Save = loadSave();
+/** Mode test : « Rejouer la chute » relance la ville sur une partie vierge en memoire, jamais sauvegardee. */
+const REPLAY_KEY = 'dernier-bastion.rejouer';
+const REPLAY = CITY && (() => {
+  try {
+    const on = sessionStorage.getItem(REPLAY_KEY) === '1';
+    sessionStorage.removeItem(REPLAY_KEY);
+    return on;
+  } catch { return false; }
+})();
+let save: Save = REPLAY ? freshSave() : loadSave();
 const isBuilt = (id: string) => save.built.includes(id);
 /**
  * L'objectif qui regle l'economie : la vallee s'arrete a 45 (le bus pret). Le garage et le pick-up
@@ -2423,6 +2433,8 @@ function objectiveBlock(): { icon: string; text: string; at: THREE.Vector3 } | n
 }
 
 function renderObjective(): void {
+  // Pendant la Chute du Refuge, le cadre d'objectif est celui de la bataille.
+  if (battle) return;
   const o = currentObjective();
   ui.objective.classList.toggle('off', !o);
   if (!o) return;
@@ -3188,7 +3200,7 @@ function renderShop(): void {
       const btns = on ? `<button class="btn" disabled>Portée</button>`
         : owned ? `<button class="btn" data-outfit="${o.id}">Porter</button>`
           : `<button class="btn gem" data-outfit="${o.id}">${o.gems} 💎</button>`;
-      h += card(o.icon, `${o.name} ${swatch}`, owned ? (o.gems < 0 ? 'Gagnée en convoi' : 'Dans ton sac') : 'Tenue', btns);
+      h += card(o.icon, `${o.name} ${swatch}`, owned ? (o.gems < 0 ? (o.earned ?? 'Gagnée en convoi') : 'Dans ton sac') : 'Tenue', btns);
     }
     h += `<h3>Pièces</h3>`;
     h += card('💰', 'Sac de pièces', `${packCoins() * 2} pièces`, `<button class="btn gem" data-coins="1">30 💎</button>`);
@@ -4167,10 +4179,17 @@ function toggleTestMode(): void {
   bldClock = 0;
   persist();
 }
+/** Ville, mode test : rejouer la Chute du Refuge sur une partie vierge en memoire (la vraie n'est pas touchee). */
+ui.replay.addEventListener('click', () => {
+  persist();
+  try { sessionStorage.setItem(REPLAY_KEY, '1'); } catch { return; }
+  location.reload();
+});
 /** Mode test : aller voir l'autre carte (chacune a sa sauvegarde ; le profil suit). */
 function refreshTravel(): void {
   ui.travel.classList.toggle('off', !testMode());
   ui.travel.textContent = LEVEL === 'ville' ? '🧪 Retour à la vallée' : '🧪 Aller en ville';
+  ui.replay.classList.toggle('off', !CITY || !testMode());
 }
 ui.travel.addEventListener('click', () => {
   persist();
@@ -5307,13 +5326,13 @@ function fadeTowerFlashes(dt: number): void {
   }
 }
 
-function shoot(z: Zombie, from: THREE.Vector3, dmg: number, light = true, isTower = false): void {
+function shoot(z: Zombie, from: THREE.Vector3, dmg: number, light = true, isTower = false): boolean {
   // Ville : le gilet du soldat mort encaisse la moitie des tirs des miradors.
   if (isTower && z.kind === 'armored') dmg /= 2;
   // Ville : dans une flaque de lumiere du groupe, les miradors frappent une fois et demie plus fort.
   if (CITY && isTower && cityGame) dmg *= cityGame.dmgMul(z);
   const hit = horde.damage(z, dmg, from);
-  if (!hit) return;
+  if (!hit) return false;
   tracers.fire(from, hit.pos, isTower ? 0.14 : 0.09);
   if (isTower) towerFlash(from);
   if (light) {
@@ -5325,6 +5344,8 @@ function shoot(z: Zombie, from: THREE.Vector3, dmg: number, light = true, isTowe
   if (hit.killed) {
     particles.burst(hit.pos, hit.colors, 24, { speed: 5, up: 5, size: 0.2, life: 1.1 });
     sfx.sfxSplat();
+    // La Chute du Refuge : ni butin ni sac (les abattus du joueur comptent au bilan).
+    if (battle) return true;
     buzz(20);
     save.stats.kills++;
     // Hordes nombreuses : un zombie sur deux lache une piece, les brutes un vrai butin.
@@ -5338,6 +5359,7 @@ function shoot(z: Zombie, from: THREE.Vector3, dmg: number, light = true, isTowe
   } else {
     particles.burst(hit.pos, hit.colors, 5, { speed: 3, up: 2, size: 0.12, life: 0.5 });
   }
+  return hit.killed;
 }
 
 function updateCombat(dt: number): void {
@@ -5400,7 +5422,8 @@ function hurt(dt: number, contacts: number): void {
   if (ko > 0) {
     ko -= dt;
     if (ko <= 0) {
-      player.position.set(L.spawn.x, 0, L.spawn.z);
+      const up = battle?.koSpot() ?? L.spawn;
+      player.position.set(up.x, 0, up.z);
       player.hp = player.maxHp;
       invuln = 3;
       document.body.classList.remove('ko');
@@ -5915,7 +5938,8 @@ function showOffline(): void {
 const CONVS: Record<string, Converter> = { saw, cook, mill, forge, brick };
 
 function persist(): void {
-  if (resetting) return;
+  // La Chute du Refuge (et sa repetition) ne touche jamais la sauvegarde avant sa fin.
+  if (resetting || (battle && !battle.done) || REPLAY) return;
   save.lastSeen = Date.now();
   save.clockHigh = Math.max(save.clockHigh, save.lastSeen);
   save.walls = palisade.hpList();
@@ -6024,8 +6048,10 @@ function applyLighting(t: number, dusk: number, time: number): void {
   sky.copy(lerpC(DAY.sky, NIGHT.sky)).lerp(DUSK_SKY, dusk * (1 - t) * 0.6);
   const fog = scene.fog as THREE.Fog;
   fog.color.copy(sky);
-  fog.near = camDist + DAY.fogNear + (NIGHT.fogNear - DAY.fogNear) * t;
-  fog.far = camDist + DAY.fogFar + (NIGHT.fogFar - DAY.fogFar) * t;
+  // Les plans larges de la Chute du Refuge reculent aussi le brouillard.
+  const vd = battle ? battle.view().cam.dist : camDist;
+  fog.near = vd + DAY.fogNear + (NIGHT.fogNear - DAY.fogNear) * t;
+  fog.far = vd + DAY.fogFar + (NIGHT.fogFar - DAY.fogFar) * t;
   hemi.color.copy(lerpC(DAY.hemiSky, NIGHT.hemiSky));
   hemi.groundColor.copy(lerpC(DAY.hemiGround, NIGHT.hemiGround));
   hemi.intensity = DAY.hemi + (NIGHT.hemi - DAY.hemi) * t;
@@ -6131,6 +6157,8 @@ window.addEventListener('resize', resize);
 resize();
 
 const CAM_DIR = new THREE.Vector3(0, 1, 0.78).normalize();
+/** Bataille d'arrivee : la direction de la camera tournee autour de la verticale (plans de trois quarts). */
+const camDir = new THREE.Vector3();
 
 function productsList(): ItemType[] {
   if (CITY) return cityProducts(isBuilt, (k) => (save.stats as unknown as Record<string, number>)[k] ?? 0) as ItemType[];
@@ -6151,6 +6179,12 @@ function productsList(): ItemType[] {
 }
 
 function step(dt: number, time: number): void {
+  if (battle) {
+    if (!battle.done) return battleStep(dt, time);
+    // Le bilan vient de s'ouvrir (meme image, jeu accelere) : la main ne revient qu'une fois ferme.
+    if (paused()) return;
+    endBattle();
+  }
   save.playTime += dt;
   applyMeta(dt);
   readMove();
@@ -6676,8 +6710,10 @@ function drawFrame(): void {
   // Les tests automatiques peuvent accelerer la simulation.
   if (!paused()) for (let i = 0; i < SIM.scale; i++) step(dt, time);
 
-  nightK = damp(nightK, save.cycle && save.phase === 'night' ? 1 : 0, 1.6, dt * SIM.scale);
-  const dusk = save.cycle && save.phase === 'day' ? Math.max(0, (save.phaseT - (dayLen(save.day) - 20)) / 20) : 0;
+  // La Chute du Refuge mene sa propre nuit, son crepuscule et sa camera.
+  const bv = battle?.view() ?? null;
+  nightK = bv ? bv.night : damp(nightK, save.cycle && save.phase === 'night' ? 1 : 0, 1.6, dt * SIM.scale);
+  const dusk = bv ? bv.dusk : save.cycle && save.phase === 'day' ? Math.max(0, (save.phaseT - (dayLen(save.day) - 20)) / 20) : 0;
   applyLighting(nightK, dusk, time);
 
   if (world.water?.bumpMap) world.water.bumpMap.offset.set(time * 0.018, time * 0.011);
@@ -6700,7 +6736,8 @@ function drawFrame(): void {
     const o = currentObjective();
     if (o?.progress && o.progress() !== objProg) renderObjective();
   }
-  const tgt = blk ? blk.at : currentObjective()?.target() ?? null;
+  const objTgt = blk ? blk.at : currentObjective()?.target() ?? null;
+  const tgt: P2 | null = bv ? bv.guide : objTgt;
   guide.visible = !!tgt;
   groundArrow.visible = false;
   if (tgt) {
@@ -6730,71 +6767,79 @@ function drawFrame(): void {
   const look = camFocus.t > 0;
   camTarget.x = damp(camTarget.x, look ? camFocus.x : player.position.x, look ? 3.2 : 5, dt);
   camTarget.z = damp(camTarget.z, look ? camFocus.z : player.position.z, look ? 3.2 : 5, dt);
-  placeHudBadges();
-  refreshBldReady();
-  updateUpPads(time);
+  if (!bv) {
+    placeHudBadges();
+    refreshBldReady();
+    updateUpPads(time);
+  }
   shake = Math.max(0, shake - dt);
-  camera.position.copy(camTarget).addScaledVector(CAM_DIR, camDist);
+  if (bv) {
+    camTarget.set(bv.cam.x, 0, bv.cam.z);
+    camDir.copy(CAM_DIR).applyAxisAngle(THREE.Object3D.DEFAULT_UP, bv.cam.yaw);
+    camera.position.copy(camTarget).addScaledVector(camDir, bv.cam.dist);
+  } else camera.position.copy(camTarget).addScaledVector(CAM_DIR, camDist);
   camera.position.x += (Math.random() - 0.5) * shake * 0.8;
   camera.position.y += (Math.random() - 0.5) * shake * 0.8;
   camera.lookAt(camTarget.x, 0.8, camTarget.z);
   sun.position.copy(camTarget).add(SUN_OFFSET);
   sun.target.position.copy(camTarget);
 
-  if (!CITY) for (const pad of pads) if (pad.shown && !isBuilt(pad.def.id)) placeLabel(pad.label, pad.def.x, 0.3, pad.def.z - 1.4);
-  // Bacs de l'etal : ce qu'il y a dedans et combien, des qu'on est dans le coin.
-  const nearStall = Math.hypot(L.stall.x - player.position.x, L.stall.z - player.position.z) < 13;
-  market.bins.bins.forEach((bin, i) => {
-    if (!nearStall) { bin.label.classList.add('off'); return; }
-    // Deux rangees en quinconce : dix etiquettes sans se chevaucher.
-    if (i % 2 === 0) placeLabel(bin.label, L.stall.x + bin.x, 0.35, L.stall.z + 0.6);
-    else placeLabel(bin.label, L.stall.x + bin.x, 1.95, L.stall.z - 0.1);
-  });
-  // Reserve : son contenu, quand on passe a cote.
-  if (Math.hypot(L.chest.x - player.position.x, L.chest.z - player.position.z) < 9) placeLabel(reserve.label, L.chest.x, 1.6, L.chest.z);
-  else reserve.label.classList.add('off');
-  placeWarnings(dt);
-  placeFloaters(dt);
-  placeEventLabels();
-  placeCrew(dt);
-  placeHunters(dt);
-  cityGame?.placeLabels(dt);
-  if (CITY) placeCityCards(tgt);
-  else {
-    for (const dp of dynPads.values()) placeLabel(dp.label, dp.x, 0.3, dp.z - 1.4);
-    if (tripZone?.on) placeLabel(tripZone.label, tripZone.at.x, 0.3, tripZone.at.z - 1.4);
-  }
-  // Palissade : une seule etiquette, celle du troncon abime le plus proche.
-  let wallLabel: Section | null = repairTarget;
-  const wl = allWalls();
-  if (!wallLabel) {
-    let bd = 7;
-    for (const pl of wl) {
-      for (const s of pl.sections) {
-        if (!s.enabled || s.hp >= s.max) continue;
-        const d = pl.distanceTo(s, player.position.x, player.position.z);
-        if (d < bd) { bd = d; wallLabel = s; }
+  // Pendant la Chute du Refuge, aucune etiquette du jeu (la bataille place les siennes).
+  if (!bv) {
+    if (!CITY) for (const pad of pads) if (pad.shown && !isBuilt(pad.def.id)) placeLabel(pad.label, pad.def.x, 0.3, pad.def.z - 1.4);
+    // Bacs de l'etal : ce qu'il y a dedans et combien, des qu'on est dans le coin.
+    const nearStall = Math.hypot(L.stall.x - player.position.x, L.stall.z - player.position.z) < 13;
+    market.bins.bins.forEach((bin, i) => {
+      if (!nearStall) { bin.label.classList.add('off'); return; }
+      // Deux rangees en quinconce : dix etiquettes sans se chevaucher.
+      if (i % 2 === 0) placeLabel(bin.label, L.stall.x + bin.x, 0.35, L.stall.z + 0.6);
+      else placeLabel(bin.label, L.stall.x + bin.x, 1.95, L.stall.z - 0.1);
+    });
+    // Reserve : son contenu, quand on passe a cote.
+    if (Math.hypot(L.chest.x - player.position.x, L.chest.z - player.position.z) < 9) placeLabel(reserve.label, L.chest.x, 1.6, L.chest.z);
+    else reserve.label.classList.add('off');
+    placeWarnings(dt);
+    placeFloaters(dt);
+    placeEventLabels();
+    placeCrew(dt);
+    placeHunters(dt);
+    cityGame?.placeLabels(dt);
+    if (CITY) placeCityCards(objTgt);
+    else {
+      for (const dp of dynPads.values()) placeLabel(dp.label, dp.x, 0.3, dp.z - 1.4);
+      if (tripZone?.on) placeLabel(tripZone.label, tripZone.at.x, 0.3, tripZone.at.z - 1.4);
+    }
+    // Palissade : une seule etiquette, celle du troncon abime le plus proche.
+    let wallLabel: Section | null = repairTarget;
+    const wl = allWalls();
+    if (!wallLabel) {
+      let bd = 7;
+      for (const pl of wl) {
+        for (const s of pl.sections) {
+          if (!s.enabled || s.hp >= s.max) continue;
+          const d = pl.distanceTo(s, player.position.x, player.position.z);
+          if (d < bd) { bd = d; wallLabel = s; }
+        }
       }
     }
-  }
-  for (const pl of wl) {
-    for (const s of pl.sections) {
-      if (s !== wallLabel) { s.label.classList.add('off'); continue; }
-      const html = `${ITEMS[pl.repairItem].icon} ${logsNeeded(s)}`;
-      if (s.label.innerHTML !== html) s.label.innerHTML = html;
-      s.label.classList.toggle('broken', s.hp <= 0);
-      s.label.classList.toggle('active', s === repairTarget);
-      placeLabel(s.label, s.x, wallTop(s, 2.2, 3.4), s.z);
+    for (const pl of wl) {
+      for (const s of pl.sections) {
+        if (s !== wallLabel) { s.label.classList.add('off'); continue; }
+        const html = `${ITEMS[pl.repairItem].icon} ${logsNeeded(s)}`;
+        if (s.label.innerHTML !== html) s.label.innerHTML = html;
+        s.label.classList.toggle('broken', s.hp <= 0);
+        s.label.classList.toggle('active', s === repairTarget);
+        placeLabel(s.label, s.x, wallTop(s, 2.2, 3.4), s.z);
+      }
+    }
+    for (const c of market.customers) {
+      const left = c.need - c.got;
+      const html = c.state === 'leave' ? (c.happy > 0 ? (c.sad ? '😞' : c.vip ? '🤩' : '😊') : '') : `${c.vip ? '👑 ' : ''}${ITEMS[c.want].icon} ${left}`;
+      if (c.label.innerHTML !== html) c.label.innerHTML = html;
+      c.label.classList.toggle('empty', !html);
+      if (html) placeLabel(c.label, c.human.root.position.x, 2.5, c.human.root.position.z);
     }
   }
-  for (const c of market.customers) {
-    const left = c.need - c.got;
-    const html = c.state === 'leave' ? (c.happy > 0 ? (c.sad ? '😞' : c.vip ? '🤩' : '😊') : '') : `${c.vip ? '👑 ' : ''}${ITEMS[c.want].icon} ${left}`;
-    if (c.label.innerHTML !== html) c.label.innerHTML = html;
-    c.label.classList.toggle('empty', !html);
-    if (html) placeLabel(c.label, c.human.root.position.x, 2.5, c.human.root.position.z);
-  }
-
   renderHud(dt);
   renderer.render(scene, camera);
   statSample();
@@ -6806,6 +6851,237 @@ function drawFrame(): void {
   adaptResolution();
   // Sauvegarde reguliere, en temps reel (independante de la fluidite).
   if (performance.now() - lastPersist > 4000) { lastPersist = performance.now(); persist(); }
+}
+
+// ================================================================ la Chute du Refuge (ville)
+
+/** La bataille d'arrivee en cours (null : partie normale). */
+let battle: Battle | null = null;
+/** Ce que le decor de la bataille a change dans le monde (visibilite, collisions), pour le rendre tel quel. */
+const staged: { o: THREE.Object3D; v: boolean }[] = [];
+/** Les ronds au sol caches pendant la bataille : ils reviennent apres le bilan (pas sur le plan du matin). */
+const stagedRings: THREE.Object3D[] = [];
+const stagedOff: { c: { off?: boolean }; off: boolean | undefined }[] = [];
+/**
+ * Les batiments pas encore restaures n'ont pas ete fusionnes (80 maillages pour un mirador) : pendant
+ * la bataille on montre une copie figee de chacun (un maillage), l'original reste cache et intact.
+ */
+const frozen = new Map<THREE.Object3D, { f: THREE.Group; own: Set<THREE.BufferGeometry> }>();
+const stageBox = new THREE.Box3();
+const stageAt = new THREE.Vector3();
+
+/**
+ * Le Refuge d'avant la chute : les vrais batiments du camp et de la cour de l'hopital debout a la
+ * place de leurs ruines, la palissade du camp effacee (la bataille a la sienne), la porte est de la
+ * cour ouverte. `false` remet chaque visibilite et chaque collision exactement comme avant.
+ */
+function stageRefuge(on: boolean): void {
+  if (!on) {
+    for (let i = staged.length - 1; i >= 0; i--) staged[i]!.o.visible = staged[i]!.v;
+    for (let i = stagedOff.length - 1; i >= 0; i--) stagedOff[i]!.c.off = stagedOff[i]!.off;
+    staged.length = 0;
+    stagedOff.length = 0;
+    for (const { f, own } of frozen.values()) {
+      f.removeFromParent();
+      f.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && !own.has(m.geometry)) m.geometry.dispose();
+      });
+    }
+    frozen.clear();
+    palisade.setHidden(false);
+    refreshTowerSkins();
+    return;
+  }
+  const inRefuge = (o: THREE.Object3D): boolean => {
+    stageBox.setFromObject(o);
+    if (stageBox.isEmpty()) o.getWorldPosition(stageAt);
+    else stageBox.getCenter(stageAt);
+    return stageAt.x > FARM.minX - 1 && stageAt.x < 21 && stageAt.z > CAMP.minZ - 1.5 && stageAt.z < CAMP.maxZ + 1.5;
+  };
+  const show = (o: THREE.Object3D, v: boolean): void => {
+    if (o.visible === v) return;
+    staged.push({ o, v: o.visible });
+    o.visible = v;
+  };
+  const turn = (c: { off?: boolean }, off: boolean): void => {
+    stagedOff.push({ c, off: c.off });
+    c.off = off;
+  };
+  const freeze = (g: THREE.Object3D): void => {
+    if (frozen.has(g) || !g.parent) return;
+    let inst = false;
+    g.traverse((o) => { inst ||= !!(o as THREE.InstancedMesh).isInstancedMesh; });
+    if (inst) return show(g, true);
+    // La copie partage les geometries de l'original (`own`) : seules celles fusionnees seront liberees.
+    const c = g.clone();
+    const hidden: THREE.Object3D[] = [];
+    const own = new Set<THREE.BufferGeometry>();
+    c.traverse((o) => {
+      if (o !== c && !o.visible) hidden.push(o);
+      if ((o as THREE.Mesh).isMesh) own.add((o as THREE.Mesh).geometry);
+    });
+    for (const o of hidden) o.removeFromParent();
+    const f = mergeColored(c);
+    g.parent.add(f);
+    frozen.set(g, { f, own });
+    show(g, false);
+  };
+  // Le Refuge au complet : miradors blindes (habillage 5), remis par refreshTowerSkins apres.
+  towerSkin(tower.group, 5);
+  for (const c of corners) towerSkin(c.tower.group, 5);
+  freeze(tower.group);
+  for (const r of Object.values(RUINS)) if (inRefuge(r)) show(r, false);
+  for (const b of Object.values(B)) if (inRefuge(b.group)) freeze(b.group);
+  for (const e of EXT) {
+    show(e.site, false);
+    freeze(e.group);
+  }
+  for (const b of [...beds, ...fields]) if (inRefuge(b.group)) freeze(b.group);
+  for (const lot of Object.values(CITY_LOTS)) {
+    if (!lot) continue;
+    for (const o of lot.stages) show(o, false);
+    for (const list of lot.solids) for (const c of list) turn(c, true);
+  }
+  // Aucun rond au sol pendant la bataille (zones, piles, noeuds) : seule la fleche guide.
+  const rings: THREE.Object3D[] = [];
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && (m.geometry.type === 'RingGeometry' || m.material === fillMat || m.name === 'loot-circles')) rings.push(m);
+  });
+  for (const r of rings) {
+    if (!r.visible) continue;
+    r.visible = false;
+    stagedRings.push(r);
+  }
+  show(world.farmEastBar.mesh, false);
+  turn(world.farmEastBar.seg, true);
+  palisade.setHidden(true);
+}
+
+/** Les ronds au sol reviennent (apres le bilan, ou si le decor n'a pas pu se monter). */
+function restoreRings(): void {
+  for (const r of stagedRings) r.visible = true;
+  stagedRings.length = 0;
+}
+
+/** Lance la Chute du Refuge (partie vierge de la ville, ou repetition du mode test). */
+function startBattle(): void {
+  stageRefuge(true);
+  // Les emprises des batiments que le camp de niveau 1 n'a pas encore (poste de commandement, tentes...).
+  const extra: Disc[] = [];
+  for (const e of EXT) if (!extShown.has(e.id)) extra.push(...(CP.foot[e.id] ? placeFoot(CP.foot[e.id]!, e.x, e.z, 0) : [{ x: e.x, z: e.z, r: e.r }]));
+  // Un essai : au prochain lancement, « Passer » est propose (seule ecriture avant la fin).
+  const canSkip = REPLAY || save.seen.includes('chute-essai');
+  if (!canSkip) {
+    save.seen.push('chute-essai');
+    persist();
+  }
+  const towers = [tower, ...corners.map((c) => c.tower)];
+  battle = new Battle({
+    scene, camera, player, horde, bus: bus as Pickup, chopper: chopper!, particles,
+    towers: towers.map((t) => ({ x: t.group.position.x, z: t.group.position.z, muzzle: t.muzzle, group: frozen.get(t.group)?.f ?? t.group })),
+    walls: world.walls, solids: [...world.solids, ...extra],
+    keepClear: [...beds, ...fields].map((b) => ({ x: b.x, z: b.z, r: Math.hypot(b.w, b.d) / 2 + 0.4 })),
+    casters: [...frozen.values()].flatMap(({ f }) => f.children.filter((o) => o.castShadow)),
+    weak: prLevel > 0, canSkip,
+    camDist: () => camDist,
+    ko: () => ko > 0,
+    shoot: (z, from, dmg, own) => shoot(z, from, dmg, own, !own),
+    objective: (icon, text) => {
+      ui.objective.classList.toggle('off', !icon);
+      setText(ui.objIcon, icon);
+      setText(ui.objText, text);
+    },
+    toast,
+    shake: (k) => { shake = Math.max(shake, k); },
+    floodlights: (lv) => {
+      const g = cityGame?.gen;
+      if (!g) return;
+      g.force = lv;
+      g.campLv = lv === null ? save.campLv : 5;
+    },
+    restore: () => stageRefuge(false),
+    finish: battleOver,
+  });
+}
+
+/** Une image de la bataille : le joueur, la horde, les effets ; l'economie est a l'arret. */
+function battleStep(dt: number, time: number): void {
+  const b = battle!;
+  try {
+    const sdt = dt * b.timeScale;
+    readMove();
+    if (b.locked) move.set(0, 0);
+    player.update(sdt, move, b.walls, b.solids, world.bounds, time);
+    if (world.cuts.length) updateCuts(world.cuts, player.position.x, player.position.z, sdt);
+    fadeTowerFlashes(sdt);
+    muzzle.intensity = Math.max(0, muzzle.intensity - sdt * 400);
+    const contacts = horde.update(sdt, player.position, b.zombieWalls, b.solids, nightK, b.pal, (s, at, z) => b.onWall(s, at, z));
+    hurt(sdt, b.safe ? 0 : contacts);
+    bus.update(sdt, time);
+    particles.update(sdt);
+    tracers.update(sdt);
+    flyers.update(sdt);
+    b.update(dt, time);
+  } catch (err) {
+    // Jamais bloque : une erreur saute au lendemain, la partie normale reprend.
+    console.error(err);
+    b.abort();
+  }
+}
+
+/** Le lendemain : le bilan, puis la ville dans son etat de depart (objectif 0). */
+function battleOver(r: BattleResult): void {
+  if (REPLAY) {
+    showModal(`
+      <div class="modal-big">🧪</div>
+      <h2>Fin de la répétition</h2>
+      <p>${r.kills} zombies abattus, ${r.saved}/6 réfugiés sauvés.</p>
+      <p class="muted">Rien n’a été sauvegardé : ta partie reprend telle quelle.</p>`, endBattle);
+    return;
+  }
+  const gems = Math.min(30, Math.floor(r.kills / 8));
+  // La partie est ecrite tout de suite (le monde est deja revenu) : une fenetre fermee autrement,
+  // une appli tuee sur le bilan, rien ne fait rejouer la bataille.
+  if (save.city) {
+    save.city.intro = 'done';
+    save.city.battleKills = r.kills;
+  }
+  save.stats.kills += r.kills;
+  save.gems += gems;
+  save.rescued += r.saved;
+  if (!save.outfits.includes('refuge')) save.outfits.push('refuge');
+  persist();
+  showModal(`
+    <div class="modal-big">🌅</div>
+    <h2>Le lendemain</h2>
+    <p>Le Refuge est tombé cette nuit. Faucon a emmené les survivants au nord : à toi de le relever.</p>
+    <div class="stats">
+      <div><b>🧟 ${r.kills}</b><span>zombies abattus</span></div>
+      <div><b>🏃 ${r.saved}/6</b><span>réfugiés sauvés</span></div>
+      <div><b>💎 +${gems}</b><span>gemmes (1 pour 8 zombies)</span></div>
+      <div><b>🪖</b><span>Treillis du Refuge</span></div>
+    </div>
+    <p class="muted">Ton pick-up, écrasé, a été poussé au garage, sur la voie express : trois chantiers le remettront en état.</p>`, endBattle);
+}
+
+/** Apres le bilan (ou des que la partie reprend sans lui) : la camera rend la main, les ronds reviennent. */
+function endBattle(): void {
+  if (!battle) return;
+  battle.dispose();
+  battle = null;
+  document.body.classList.remove('ko');
+  ko = 0;
+  restoreRings();
+  player.hp = player.maxHp;
+  player.position.set(L.spawn.x, 0, L.spawn.z);
+  camTarget.copy(player.position);
+  if (REPLAY) {
+    location.reload();
+    return;
+  }
+  renderObjective();
 }
 
 // ---------------------------------------------------------------- demarrage
@@ -6862,6 +7138,11 @@ player.position.set(L.spawn.x, 0, L.spawn.z);
 // garage, dans l'etat de la sauvegarde de cette carte. Rien d'autre ne change (hors ligne, quetes,
 // nuit en cours).
 const arrived = takeArrival();
+/**
+ * Ville : la Chute du Refuge a la premiere arrivee (partie vierge, ou repetition du mode test). Une
+ * partie deja avancee (un objectif, une construction) la saute sans rien demander.
+ */
+const fallNow = CITY && !!save.city && save.city.intro !== 'done' && (REPLAY || (save.obj === 0 && save.built.length === 0));
 /** Ville, premiere arrivee avec le pick-up encore a reparer : la fenetre « Le Refuge » (une fois). */
 let refugeCard = false;
 if (arrived) {
@@ -6871,9 +7152,9 @@ if (arrived) {
     for (const c of busSolids) c.off = false;
     if (!save.seen.includes('arrivee-ville')) {
       save.seen.push('arrivee-ville');
-      refugeCard = !isBuilt('pickup3');
+      refugeCard = !isBuilt('pickup3') && !fallNow;
     }
-    toast('🚙 Te voilà au Refuge : ton pick-up est au garage, sur la voie express');
+    if (!fallNow) toast('🚙 Te voilà au Refuge : ton pick-up est au garage, sur la voie express');
   } else toast('🚙 De retour à la vallée : ton pick-up est au garage');
 }
 const camTarget = player.position.clone();
@@ -6891,6 +7172,26 @@ if (save.cycle && save.phase === 'night') {
 if (save.convoyAt > 0) bus.root.visible = false;
 boot('gains hors ligne');
 offlineGains();
+if (CITY && save.city && save.city.intro !== 'done') {
+  if (fallNow) {
+    boot('la chute du refuge');
+    try {
+      startBattle();
+    } catch (err) {
+      // Le decor n'a pas pu se monter : la partie commence normalement (jamais de blocage).
+      // (`battle` n'est assigne qu'une fois la bataille construite : il est encore null ici.)
+      console.error(err);
+      player.root.visible = true;
+      stageRefuge(false);
+      restoreRings();
+      save.city.intro = 'done';
+      persist();
+    }
+  } else {
+    save.city.intro = 'done';
+    persist();
+  }
+}
 boot('shaders');
 precompile();
 // Vallee : un appel radio en attente (le Refuge, une fois le bus pret) passe peu apres le lancement :
@@ -6933,7 +7234,7 @@ requestAnimationFrame(frame);
 // Acces pour les tests automatiques.
 (window as unknown as { __bastion: unknown }).__bastion = {
   player, save: () => save, SIM, market, beds, pads, horde, trees, scraps, helpers, saw, cook, palisade,
-  renderer, reserve, pumps, fields, mill,
+  renderer, camera, reserve, pumps, fields, mill,
   farm: () => farmWall, farmTowers,
   hunters, merc: () => merc, faucon: () => faucon, chopper: () => chopper, hireHunter, setHuntZone, huntPost, huntDmg, renderHunters,
   give: (n: number) => { save.coins += n; },
@@ -6952,6 +7253,8 @@ requestAnimationFrame(frame);
   /** Le voyage en pick-up : sortie en cours, zone affichee, zone ouverte. */
   trip: () => ({ t: tripT, on: !!tripZone?.on, ready: tripReady(), armed: !!tripZone?.armed, zt: tripZone?.t ?? 0 }),
   truck, garageLid, garageReady: () => garageReady, threat: () => threat(),
+  /** La Chute du Refuge en cours (null sinon). */
+  battle: () => battle,
   /** Donne n objets : dans le sac tant qu'il y a de la place, puis au depot. */
   giveItem: (t: ItemType, n: number) => {
     for (let i = 0; i < n; i++) {

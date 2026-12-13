@@ -529,3 +529,60 @@ body.test-mode .money b::after { content: ' 🧪'; }
 /* Bouche de horde « 🧟×n » : une menace, pas un troncon a reparer (corps sombre, liseré rouge),
    posee sous le ⚠️ de la meme bouche au lieu d'etre cachee par lui. */
 .wall-label.mouth-label { margin-top: 30px; background: #231a1c; color: #fff; border: 2px solid #ff5a4a; box-shadow: 0 2px 0 #5a1610; }
+
+/* ---------------------------------------------------------------- la Chute du Refuge (bataille d'arrivee) */
+/* Rien que la bataille : ni bourse, ni boutique, ni cartes des zones ; la barre de vie reste. */
+body.battle .hud, body.battle .shop-btn, body.battle .boost-bar, body.battle .ad-pill, body.battle .hint, body.battle .sheet { display: none !important; }
+body.battle .labels > :not(.hpbar) { display: none !important; }
+body.battle .objective { top: calc(12px + var(--safe-top)); }
+body.battle .toast { top: calc(170px + var(--safe-top)); }
+.bt-layer { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+.bt-tags { position: absolute; inset: 0; }
+.bt-tags > * { position: absolute; left: 0; top: 0; will-change: transform; }
+.bt-tag {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 10px 5px; border-radius: 12px; white-space: nowrap;
+  background: var(--cream); border: 3px solid #5b6b3e; box-shadow: 0 3px 0 #3a4428;
+}
+.bt-tag b { font-size: 15px; font-weight: 800; line-height: 1; }
+.bt-tag i { display: block; width: 46px; height: 6px; border-radius: 4px; background: rgba(0, 0, 0, .14); overflow: hidden; }
+.bt-tag u { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffd84a, #5fcf4a); }
+/* Le carton du chapitre : une bande de toile olive, bordee de sable, en travers de l'ecran. */
+.bt-card {
+  position: absolute; left: 0; right: 0; top: 30%; display: flex; flex-direction: column; align-items: center; padding: 14px 16px 16px;
+  background: linear-gradient(180deg, #6b7a48, #4f5a34); border-top: 4px solid #c9b48a; border-bottom: 4px solid #c9b48a; color: var(--cream);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35); transform: scaleY(0); opacity: 0; transition: transform .45s cubic-bezier(.3,1.4,.5,1), opacity .3s;
+}
+.bt-card.show { transform: scaleY(1); opacity: 1; }
+.bt-card span { font-size: 17px; font-weight: 800; color: #e9dcae; }
+.bt-card b { font-size: 46px; font-weight: 800; line-height: 1.05; text-shadow: 0 3px 0 rgba(0, 0, 0, .3); }
+.bt-alert {
+  position: absolute; left: 50%; top: calc(112px + var(--safe-top)); width: max-content; max-width: calc(100% - 28px); padding: 8px 18px 9px; border-radius: 16px;
+  background: linear-gradient(180deg, #e8533f, #b8301f); color: #fff; border: 3px solid #fff; box-shadow: 0 4px 0 #7a1a12, 0 8px 18px rgba(0, 0, 0, .3);
+  font-size: 18px; font-weight: 800; line-height: 1.2; text-align: center; text-shadow: 0 2px 0 rgba(0, 0, 0, .25);
+  transform: translate(-50%, -24px); opacity: 0; transition: transform .35s cubic-bezier(.3,1.5,.5,1), opacity .25s;
+}
+.bt-alert.show { transform: translate(-50%, 0); opacity: 1; }
+.bt-kills {
+  position: absolute; left: max(12px, var(--safe-left)); top: calc(66px + var(--safe-top)); padding: 2px 14px 2px 10px; border-radius: 999px;
+  background: rgba(59, 36, 16, .64); border: 3px solid #fff; color: #fff; font-size: 20px; font-weight: 800; line-height: 1.25;
+}
+.bt-kills b { font-variant-numeric: tabular-nums; }
+.bt-skip {
+  position: absolute; right: max(12px, var(--safe-right)); top: calc(66px + var(--safe-top)); pointer-events: auto; padding: 4px 14px; border-radius: 999px;
+  background: var(--cream); border: 3px solid var(--wood); box-shadow: 0 3px 0 var(--wood-dark); font-size: 15px; font-weight: 800;
+}
+.bt-radio {
+  position: absolute; left: 50%; bottom: calc(96px + var(--safe-bottom)); width: min(calc(100% - 28px), 380px); display: flex; gap: 10px; align-items: flex-start;
+  padding: 10px 14px; border-radius: 16px; background: rgba(38, 46, 28, .92); border: 3px solid #8a9a5a; color: #f2ecd6;
+  transform: translate(-50%, 16px); opacity: 0; transition: transform .3s cubic-bezier(.3,1.4,.5,1), opacity .25s;
+}
+.bt-radio.show { transform: translate(-50%, 0); opacity: 1; }
+.bt-radio i { font-style: normal; font-size: 22px; line-height: 1.2; }
+.bt-radio p { margin: 0; font-size: 15.5px; font-weight: 800; line-height: 1.3; }
+.bt-fade { position: absolute; inset: 0; display: grid; place-items: center; background: #000; opacity: 0; transition: opacity 1.1s ease; }
+.bt-fade.show { opacity: 1; }
+.bt-fade p { margin: 0; padding: 0 24px; color: var(--cream); font-size: 24px; font-weight: 800; text-align: center; opacity: 0; transition: opacity .8s ease .6s; }
+.bt-fade.show p { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .bt-card, .bt-alert, .bt-radio { transition: opacity .2s; }
+}

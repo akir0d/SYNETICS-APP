@@ -1364,6 +1364,36 @@ export class Palisade {
     }
   }
 
+  /** Visibilite des troncons avant `setHidden(true)`. */
+  private hiddenVis: boolean[] | null = null;
+
+  /**
+   * Bataille d'arrivee : la palissade s'efface (ni rendu, ni collision, ni etiquette), puis revient
+   * exactement comme elle etait (etats et collisions recalcules d'apres les points de vie).
+   */
+  setHidden(on: boolean): void {
+    const parts = [...this.extras, ...this.overlayMeshes];
+    if (on) {
+      if (this.hiddenVis) return;
+      this.hiddenVis = this.sections.map((s) => s.root.visible);
+      for (const s of this.sections) {
+        s.root.visible = false;
+        s.seg.off = true;
+        s.label.classList.add('off');
+      }
+      for (const o of parts) o.visible = false;
+      return;
+    }
+    const vis = this.hiddenVis;
+    if (!vis) return;
+    this.hiddenVis = null;
+    this.sections.forEach((s, i) => {
+      s.root.visible = vis[i] ?? true;
+      this.refresh(s);
+    });
+    for (const o of parts) o.visible = true;
+  }
+
   /** Retire toute la palissade de la scene (le camp s'agrandit, on la reconstruit). */
   dispose(): void {
     for (const s of this.sections) {

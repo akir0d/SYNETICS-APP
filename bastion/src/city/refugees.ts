@@ -59,7 +59,7 @@ function figureGeo(): FigureGeo {
 }
 
 /** Les deux InstancedMesh d'un groupe de silhouettes (sans ombre portee). */
-function figureMeshes(scene: THREE.Scene, n: number): [THREE.InstancedMesh, THREE.InstancedMesh] {
+export function figureMeshes(scene: THREE.Object3D, n: number): [THREE.InstancedMesh, THREE.InstancedMesh] {
   const f = figureGeo();
   const make = (geo: THREE.BufferGeometry): THREE.InstancedMesh => {
     const m = new THREE.InstancedMesh(geo, f.material, n);
@@ -86,7 +86,7 @@ const tmpS = new THREE.Vector3();
 const tmpC = new THREE.Color();
 
 /** Ecrit la pose d'une silhouette dans les deux maillages. */
-function pose(meshes: [THREE.InstancedMesh, THREE.InstancedMesh], i: number, x: number, y: number, z: number, ry: number, rz: number, s: number): void {
+export function pose(meshes: [THREE.InstancedMesh, THREE.InstancedMesh], i: number, x: number, y: number, z: number, ry: number, rz: number, s: number): void {
   tmpE.set(0, ry, rz);
   tmpQ.setFromEuler(tmpE);
   tmpP.set(x, y, z);

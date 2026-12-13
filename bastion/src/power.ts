@@ -275,10 +275,14 @@ export class Generator {
     return this.lit(x, z) ? POOL_DMG : 1;
   }
 
+  /** Bataille d'arrivee : niveau impose aux projecteurs (null : le groupe decide). */
+  force: number | null = null;
+
   /** t : 0 (jour) .. 1 (nuit noire). Flaques, tetes et halos ne brillent qu'avec le courant. */
   setNight(t: number): void {
     let level = 0;
-    if (this.on) level = 1;
+    if (this.force !== null) level = this.force;
+    else if (this.on) level = 1;
     else if (this.flicker > 0) {
       // Le groupe tousse : les lumieres hoquettent puis s'eteignent.
       const w = Math.sin(this.time * 37) + Math.sin(this.time * 23.3);

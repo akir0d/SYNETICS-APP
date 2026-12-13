@@ -309,6 +309,8 @@ function readCity(d: unknown): CitySave {
   if (isRec(d.loot)) for (const [k, v] of Object.entries(d.loot)) if (isNum(v)) c.loot[k] = v;
   if (isRec(d.lootAt)) for (const [k, v] of Object.entries(d.lootAt)) if (Array.isArray(v) && v.every(isNum)) c.lootAt[k] = v as number[];
   if (isNum(d.dropDay)) c.dropDay = d.dropDay;
+  if (d.intro === 'done') c.intro = 'done';
+  if (isNum(d.battleKills)) c.battleKills = d.battleKills;
   return c;
 }
 

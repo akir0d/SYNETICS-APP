@@ -54,4 +54,8 @@ export interface CitySave {
   lootAt: Record<string, number[]>;
   /** Jour du dernier largage de Faucon sur l'helistation. */
   dropDay: number;
+  /** La Chute du Refuge (bataille d'arrivee) : 'done' une fois jouee, passee ou sautee (partie deja avancee). */
+  intro?: 'done';
+  /** Zombies abattus pendant la Chute. */
+  battleKills?: number;
 }

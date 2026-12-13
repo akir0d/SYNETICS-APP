@@ -124,3 +124,20 @@ export function sfxCoin(): void {
   tone(1568 + Math.random() * 200, 0.06, 'square', 0.05);
   tone(2093, 0.1, 'triangle', 0.08, 0.04);
 }
+
+/** La sirene du Refuge : une montee, une descente (bataille d'arrivee, ~2,2 s). */
+export function sfxSiren(): void {
+  tone(380, 1.1, 'sawtooth', 0.06, 0, 820);
+  tone(820, 1.1, 'sawtooth', 0.06, 1.1, 380);
+}
+
+/** Un battement du rotor de Faucon (vol : proche ou lointain). */
+export function sfxRotor(vol = 0.3): void {
+  burst(0.08, vol, 150, 1.6);
+}
+
+/** Explosion sourde : groupe electrogene touche, mirador qui s'effondre. */
+export function sfxBoom(): void {
+  burst(0.4, 0.7, 120, 0.5);
+  tone(72, 0.7, 'sine', 0.32, 0, 32);
+}

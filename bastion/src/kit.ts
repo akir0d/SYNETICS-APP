@@ -842,8 +842,8 @@ export function rng(seed: number): () => number {
 }
 
 let glowTex: THREE.Texture | null = null;
-/** Halo additif : simule un « bloom » sans post-traitement (couteux sur mobile). */
-export function glow(color: number, size: number): THREE.Sprite {
+/** Le degrade radial des halos, partage (aussi par les quads instancies : fumees, yeux). */
+export function glowTexture(): THREE.Texture {
   if (!glowTex) {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
@@ -857,8 +857,13 @@ export function glow(color: number, size: number): THREE.Sprite {
     glowTex = new THREE.CanvasTexture(c);
     glowTex.colorSpace = THREE.SRGBColorSpace;
   }
+  return glowTex;
+}
+
+/** Halo additif : simule un « bloom » sans post-traitement (couteux sur mobile). */
+export function glow(color: number, size: number): THREE.Sprite {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0,
+    map: glowTexture(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0,
   }));
   s.scale.setScalar(size);
   return s;

@@ -191,7 +191,8 @@ export const WEAPONS: WeaponDef[] = [
     range: (l) => 16 + 0.5 * l, interval: (l) => 0.7 - 0.02 * l, damage: (l) => 3 + l, targets: 1 },
 ];
 
-export interface OutfitDef { id: string; name: string; icon: string; gems: number; jacket: number; cap: number; pants: number }
+/** `gems` < 0 : tenue gagnee, pas achetee ; `earned` dit ou (par defaut : en convoi). */
+export interface OutfitDef { id: string; name: string; icon: string; gems: number; jacket: number; cap: number; pants: number; earned?: string }
 
 export const OUTFITS: OutfitDef[] = [
   { id: 'base', name: 'Veste de route', icon: '🧥', gems: 0, jacket: 0x3d7fd6, cap: 0xe0443a, pants: 0x34495e },
@@ -202,6 +203,8 @@ export const OUTFITS: OutfitDef[] = [
   // Tenues gagnees, pas achetees : convois vers la Ville.
   { id: 'convoy', name: 'Convoyeur', icon: '🚌', gems: -1, jacket: 0xd9b44a, cap: 0x3a4a5a, pants: 0x3a3a3a },
   { id: 'legend', name: 'Légende de la vallée', icon: '🏅', gems: -1, jacket: 0xf0f0f0, cap: 0xd94a3a, pants: 0x2a3a5a },
+  // Bataille d'arrivee de la ville.
+  { id: 'refuge', name: 'Treillis du Refuge', icon: '🪖', gems: -1, jacket: 0x5b6b3e, cap: 0xc9b48a, pants: 0x4a4a3a, earned: 'Gagnée à la Chute du Refuge' },
 ];
 
 // ---------------------------------------------------------------- personnages et radio

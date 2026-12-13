@@ -2456,12 +2456,16 @@ function cityBlock(o: Objective): Block | null {
   nodeUnload = null;
   const t = o.target();
   const b = t && !nodeUnload ? materialBlock(o, t) : null;
-  if (!nodeUnload) return b;
-  const u = nodeUnload;
-  const where = samePos(u, reserve.zone) ? 'depot' : samePos(u, L.shelf) ? 'shelf' : samePos(u, forge.input) ? 'forge' : 'saw';
-  return block('🎒', T.bagFull[where], u);
+  return nodeUnload ? cityUnload(nodeUnload) : b;
 }
-const cityUnload = () => block('🎒', CITY_TEXT.bagFull.depot, reserve.zone);
+/**
+ * Ville : ou vider un sac plein, et le bandeau qui le dit : le depot ; depot plein, l'atelier, la
+ * fonderie ou le comptoir (CityGame.unloadTarget, la regle des noeuds).
+ */
+function cityUnload(u: P2 = cityGame?.unloadAim() ?? reserve.zone): Block {
+  const where = samePos(u, reserve.zone) ? 'depot' : samePos(u, L.shelf) ? 'shelf' : samePos(u, forge.input) ? 'forge' : 'saw';
+  return block('🎒', CITY_TEXT.bagFull[where], u);
+}
 /** Ville : le dernier noeud demande etait en fait l'endroit ou vider le sac plein (voir objCtx.nearestNode). */
 let nodeUnload: P2 | null = null;
 /** Ville : le noeud qui donne chaque materiau (fil de fer : poteaux, planches : palettes...). */
@@ -2517,6 +2521,10 @@ const VALLEY_MAKERS: Makers = {
   bread: ['le pain', 'ton blé', 'au moulin'],
   brick: ['les briques', 'ta pierre', 'à la briqueterie'],
 };
+/** La reserve (le depot) en a au moins un. */
+const inReserve = (t: ItemType) => (reserve.counts.get(t) ?? 0) > 0;
+/** La machine construite qui fabrique cet objet (planches, grillage...). */
+const makerOf = (t: ItemType) => MACHINES.find((c) => c.built && c.product === t);
 /**
  * Ou prendre un materiau qui manque (`missing` : combien encore, sac compris) : la reserve (le depot) en
  * a, sinon sa machine, sinon sa source dans le monde (null : rien a proposer, la cible reste celle de
@@ -2526,8 +2534,10 @@ const VALLEY_MAKERS: Makers = {
 function fetchBlock(o: Objective, t: ItemType, missing: number, count: string): Block | null {
   // L'action en gros (« Coupe du bois (🪵 1/8) »), le chantier en petit dessous.
   const go = (icon: string, verb: string, at: { x: number; z: number }) => block(icon, verb[0]!.toUpperCase() + verb.slice(1) + count, at, o.text);
-  if ((reserve.counts.get(t) ?? 0) > 0) return go('📦', CITY ? CITY_TEXT.fetchDepot : 'à la réserve, touche «\u00a0Pour les chantiers\u00a0»', reserve.zone);
-  const m = MACHINES.find((c) => c.built && c.product === t);
+  // La case de l'objet, pas « Pour les chantiers » : ce bouton prend aussi ce que veulent les autres
+  // chantiers (le sac se remplirait de planches pour un autre), et rien pour une machine (la cantine).
+  if (inReserve(t)) return go('📦', `${CITY ? CITY_TEXT.fetchDepot : 'à la réserve'}, touche «\u00a0${ITEMS[t].icon}\u00a0${ITEMS[t].name}\u00a0»`, reserve.zone);
+  const m = makerOf(t);
   const w = (CITY ? CITY_TEXT.makers as Makers : VALLEY_MAKERS)[t];
   if (m && w) {
     const carried = m.accepts.reduce((n, a) => n + player.stack.countOf(a), 0);
@@ -2576,17 +2586,26 @@ function materialBlock(o: Objective, t0: THREE.Vector3): Block | null {
   // on le vide d'abord.
   const pay = kinds.some((t) => player.stack.has(t));
   if (pay && (near(t0.x, t0.z, 2.5) || kinds.some((t) => player.stack.countOf(t) >= rem[t]!))) return null;
-  if (freeSpace() <= 0) {
-    const raws = kinds.flatMap((t) => MACHINES.find((c) => c.built && c.product === t)?.accepts ?? []);
-    const useful = player.stack.slots.filter((x) => kinds.includes(x.type) || raws.includes(x.type)).length;
-    if (useful * 2 < player.stack.count) return CITY ? cityUnload() : valleyUnload();
-    if (pay) return null;
-  }
-  for (const t of kinds) {
+  const fetch = (t: ItemType) => {
     const have = player.stack.countOf(t);
-    if (have < rem[t]!) return fetchBlock(o, t, rem[t]! - have, `\u00a0(${ITEMS[t].icon}\u00a0${have}/${rem[t]})`);
+    return fetchBlock(o, t, rem[t]! - have, `\u00a0(${ITEMS[t].icon}\u00a0${have}/${rem[t]})`);
+  };
+  const unload = () => (CITY ? cityUnload() : valleyUnload());
+  if (freeSpace() <= 0) {
+    // Sac plein surtout de matiere a transformer (fil de fer pour le grillage) : a sa machine d'abord,
+    // jamais au depot chercher autre chose avec un sac sans place.
+    const fedBy = (t: ItemType) => makerOf(t)?.accepts ?? [];
+    const useful = player.stack.slots.filter((x) => kinds.some((t) => t === x.type || fedBy(t).includes(x.type))).length;
+    // Depot plein : on paie d'abord ce qu'on porte (le vider ailleurs vendrait les planches au comptoir).
+    if (useful * 2 < player.stack.count && (!pay || reserveRoom())) return unload();
+    if (pay) return null;
+    const t = kinds.find((k) => fedBy(k).some((a) => player.stack.has(a)));
+    return t ? fetch(t) : unload();
   }
-  return null;
+  // Ce que le depot a d'abord (un seul passage), puis le reste a sa source.
+  const lacking = (t: ItemType) => player.stack.countOf(t) < rem[t]!;
+  const t = kinds.find((k) => lacking(k) && inReserve(k)) ?? kinds.find(lacking);
+  return t ? fetch(t) : null;
 }
 
 function renderObjective(): void {
@@ -2875,7 +2894,7 @@ function takeFromReserve(accept: (t: ItemType) => boolean): number {
 /** Vide le sac dans la reserve (dans la limite des places). */
 function storeBag(): number {
   let n = 0;
-  while (reserve.total + reservePending < reserve.cap) {
+  while (reserveRoom()) {
     const it = player.stack.take(() => true);
     if (!it) break;
     putInReserve(it.type, it.pos);
@@ -4958,6 +4977,8 @@ function landOnPad(pad: Pad): void {
 
 /** Les survivants deposent tout dans la reserve ; le joueur s'y sert. */
 let reservePending = 0;
+/** La reserve (le depot) a encore une place, objets en vol compris. */
+const reserveRoom = () => reserve.total + reservePending < reserve.cap;
 function putInReserve(t: ItemType, from: THREE.Vector3): void {
   reservePending++;
   flyers.launch(itemMesh(t), from, () => reserve.topWorld(), () => {
@@ -4973,7 +4994,7 @@ const helperCtx: HelperCtx = {
   beds, trees, scraps, walls: world.walls, solids: world.solids, nav: navAll, night: false, dockReady: false,
   fishVia: CITY ? { x: L.fishSpot.x, z: L.fishSpot.z - 2.5 } : undefined,
   reachable: (x, z) => (!insideFarm(x, z) || nav.westOpen) && (!insideStation(x, z) || nav.eastOpen) && (!CITY || (!cityRedAt(x, z) && !(cityGame?.litNight() && !insideCamp(x, z)))),
-  reserve: { at: reserve.zone, room: () => reserve.total + reservePending < reserve.cap, put: putInReserve },
+  reserve: { at: reserve.zone, room: reserveRoom, put: putInReserve },
   onHarvest: (from, _to, t) => {
     if (t === 'wheat') save.stats.wheat++;
     particles.burst(from, [0x7fdc5a, 0x5a3a20], 4, { speed: 2, up: 3, size: 0.08, life: 0.4 });
@@ -5033,7 +5054,7 @@ const cityGame: CityGame | null = CITY ? createCityGame({
   axe: () => save.up.axe, aiming: () => !!aimTarget, zoneOpen: zoneOpenId, reachable: (x, z) => helperCtx.reachable(x, z),
   pads: PADS, padShown: (id) => pads.find((q) => q.def.id === id)?.shown ?? false,
   machines: { saw, cook, forge, brick }, pileRoom, putInPile, shelfRoom, putOnShelf, reserve,
-  reserveRoom: () => reserve.total + reservePending < reserve.cap, sellable,
+  reserveRoom, sellable,
   horde, threat, isDay: () => !save.cycle || save.phase === 'day', renderObjective, warn,
   nightSecs: () => nightLen(save.day), blv: blvOf,
   fly: (t, from, to, done) => flyers.launch(itemMesh(t), from, () => to, done, 0.26, 1.0),

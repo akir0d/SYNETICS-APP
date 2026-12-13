@@ -587,8 +587,8 @@ export const CITY_TEXT = {
     saw: 'Sac plein : pose ton fil de fer à l’atelier',
     forge: 'Sac plein : pose ta ferraille à la fonderie',
   },
-  /** Chantier a payer sans le materiau sur soi : « Répare l'établi : arrache du fil de fer (➰ 2/8) ». */
-  fetchDepot: 'au dépôt, touche «\u00a0Pour les chantiers\u00a0»',
+  /** Le depot en a : « Au dépôt, touche « 🪚 Planches » (🪚 0/10) » (main.ts nomme la case). */
+  fetchDepot: 'au dépôt',
   /** Ce que fabrique chaque machine : ce qu'on y prend, ce qu'on y apporte, ou. */
   makers: {
     mesh: ['le grillage', 'ton fil de fer', 'à l’atelier'],

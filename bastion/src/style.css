@@ -73,6 +73,8 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; background: 
 }
 .objective .oi { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #fff3c4; font-size: 20px; flex: none; }
 .objective .ot { font-size: 15px; font-weight: 800; line-height: 1.15; }
+/* Sous l'action a faire (« Coupe du bois (🪵 1/8) »), le chantier qu'elle sert, en petit. */
+.objective .ot small { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; line-height: 1.15; color: var(--wood-dark); }
 .objective.off { display: none; }
 
 .menu-btn {

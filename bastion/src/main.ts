@@ -2417,12 +2417,16 @@ function currentObjective(): Objective | null {
   return OBJECTIVES[save.obj] ?? null;
 }
 
-/** Ce qui empeche l'objectif en cours d'avancer, et ou aller pour le debloquer (sans allocation). */
-type Block = { icon: string; text: string; at: THREE.Vector3 };
-const blockBuf: Block = { icon: '', text: '', at: new THREE.Vector3() };
-function block(icon: string, text: string, p: { x: number; z: number }): Block {
+/**
+ * Ce qui empeche l'objectif en cours d'avancer, et ou aller pour le debloquer (sans allocation).
+ * `goal` : l'objectif, redit en petit sous l'action quand l'action seule ne le nomme pas.
+ */
+type Block = { icon: string; text: string; at: THREE.Vector3; goal: string };
+const blockBuf: Block = { icon: '', text: '', at: new THREE.Vector3(), goal: '' };
+function block(icon: string, text: string, p: { x: number; z: number }, goal = ''): Block {
   blockBuf.icon = icon;
   blockBuf.text = text;
+  blockBuf.goal = goal;
   blockBuf.at.set(p.x, 0, p.z);
   return blockBuf;
 }
@@ -2475,7 +2479,7 @@ function objectiveBlock(): Block | null {
 function valleyUnload(): Block {
   return player.stack.slots.some((x) => sellable(x.type) && shelfRoom(x.type) > 0)
     ? block('🎒', 'Sac plein : vends ton chargement à l’étal', L.shelf)
-    : block('🎒', 'Sac plein : vide-le à la réserve (« Vider mon sac »)', reserve.zone);
+    : block('🎒', 'Sac plein : vide-le à la réserve («\u00a0Vider mon sac\u00a0»)', reserve.zone);
 }
 
 const nearestTree = nearestOf(trees, (t) => t.standing);
@@ -2512,26 +2516,27 @@ const VALLEY_MAKERS: Makers = {
  * (ou assez), tout a l'entree, puis on prend ce qui sort et on paie.
  */
 function fetchBlock(o: Objective, t: ItemType, missing: number, count: string): Block | null {
-  const say = (verb: string) => `${o.text} : ${verb}${count}`;
-  if ((reserve.counts.get(t) ?? 0) > 0) return block('📦', say(CITY ? CITY_TEXT.fetchDepot : 'à la réserve, touche « Pour les chantiers »'), reserve.zone);
+  // L'action en gros (« Coupe du bois (🪵 1/8) »), le chantier en petit dessous.
+  const go = (icon: string, verb: string, at: { x: number; z: number }) => block(icon, verb[0]!.toUpperCase() + verb.slice(1) + count, at, o.text);
+  if ((reserve.counts.get(t) ?? 0) > 0) return go('📦', CITY ? CITY_TEXT.fetchDepot : 'à la réserve, touche «\u00a0Pour les chantiers\u00a0»', reserve.zone);
   const m = MACHINES.find((c) => c.built && c.product === t);
   const w = (CITY ? CITY_TEXT.makers as Makers : VALLEY_MAKERS)[t];
   if (m && w) {
     const carried = m.accepts.reduce((n, a) => n + player.stack.countOf(a), 0);
     const coming = Math.floor((carried + m.input.count) / m.perOutput) + m.output.count;
     const full = freeSpace() <= 0;
-    if (carried > 0 && (full || coming >= missing || near(m.input.x, m.input.z, 2))) return block(ITEMS[t].icon, say(`apporte ${w[1]} ${w[2]}`), m.input);
-    if (full || coming >= missing) return full || coming === 0 ? null : block(ITEMS[t].icon, say(`prends ${w[0]} ${w[2]}`), m.output);
+    if (carried > 0 && (full || coming >= missing || near(m.input.x, m.input.z, 2))) return go(ITEMS[t].icon, `apporte ${w[1]} ${w[2]}`, m.input);
+    if (full || coming >= missing) return full || coming === 0 ? null : go(ITEMS[t].icon, `prends ${w[0]} ${w[2]}`, m.output);
     t = m.accepts[0]!;
   }
   if (CITY) {
     const kind = NODE_OF[t];
     const p = kind ? objCtx.nearestNode(kind) : null;
-    return kind && p ? block(ITEMS[t].icon, say(CITY_TEXT.fetchNode[kind]), p) : null;
+    return kind && p ? go(ITEMS[t].icon, CITY_TEXT.fetchNode[kind], p) : null;
   }
   const src = SOURCES[t];
   const at = src?.[0]();
-  return src && at ? block(src[1], say(src[2]), at) : null;
+  return src && at ? go(src[1], src[2], at) : null;
 }
 /** Les sortes d'objets, relues a chaque image par materialBlock. */
 const ITEM_TYPES = Object.keys(ITEMS) as ItemType[];
@@ -2571,7 +2576,7 @@ function materialBlock(o: Objective, t0: THREE.Vector3): Block | null {
   }
   for (const t of kinds) {
     const have = player.stack.countOf(t);
-    if (have < rem[t]!) return fetchBlock(o, t, rem[t]! - have, ` (${ITEMS[t].icon}\u00a0${have}/${rem[t]})`);
+    if (have < rem[t]!) return fetchBlock(o, t, rem[t]! - have, `\u00a0(${ITEMS[t].icon}\u00a0${have}/${rem[t]})`);
   }
   return null;
 }
@@ -2586,6 +2591,11 @@ function renderObjective(): void {
   ui.objIcon.textContent = fixEmoji(b ? b.icon : o.icon);
   objProg = !b && o.progress ? o.progress() : '';
   ui.objText.textContent = placeText(b ? b.text : o.text) + (objProg ? ` ${objProg}` : '');
+  if (b?.goal) {
+    const goal = document.createElement('small');
+    goal.textContent = placeText(b.goal);
+    ui.objText.appendChild(goal);
+  }
   objBlocked = b ? b.text : '';
   bump(ui.objective);
   // Ville : les cartes des zones relisent la taille du bandeau.

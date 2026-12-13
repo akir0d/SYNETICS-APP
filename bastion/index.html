@@ -56,7 +56,7 @@
         var prev = null;
         try { prev = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { prev = null; }
         function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
-        var cur = { ok: false, step: 'page', t: 0, err: '' };
+        var cur = { ok: false, step: 'page', t: 0, err: '', hung: false };
         function show(msg) {
           var d = document.getElementById('boot-error');
           if (!d) {
@@ -72,22 +72,32 @@
           var el = document.getElementById('boot-step');
           if (el) el.textContent = s + '…';
         };
+        // Une fois le jeu affiche, une erreur isolee ne couvre plus l'ecran (le jeu continue) : console seulement.
+        var booted = false;
         window.__bootDone = function () {
+          booted = true;
           save({ ok: true, t: Date.now() - t0 });
           var l = document.getElementById('boot-load');
           if (l) l.remove();
         };
         window.addEventListener('error', function (e) {
+          if (booted) return;
           cur.err = String(e.message) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ':' + e.colno + ')' : '');
           save(cur);
           show('Le jeu a planté à l\'étape « ' + cur.step + ' » :\n' + cur.err);
         });
-        window.addEventListener('unhandledrejection', function (e) { show('Promesse rejetée : ' + String(e.reason)); });
+        window.addEventListener('unhandledrejection', function (e) { if (!booted) show('Promesse rejetée : ' + String(e.reason)); });
         // Affiche tout de suite (pas a DOMContentLoaded : il attend le jeu, qui peut bloquer).
-        if (prev && !prev.ok) show('Le lancement précédent s\'est arrêté à l\'étape « ' + prev.step + ' » après ' + Math.round(prev.t / 1000) + ' s.' + (prev.err ? '\nErreur : ' + prev.err : ''));
+        // Lancement precedent interrompu : seulement s'il a plante ou bloque (pas une appli fermee pendant le chargement).
+        if (prev && !prev.ok && (prev.err || prev.hung)) show('Le lancement précédent s\'est arrêté à l\'étape « ' + prev.step + ' » après ' + Math.round(prev.t / 1000) + ' s.' + (prev.err ? '\nErreur : ' + prev.err : ''));
         save(cur);
         // Au bout de 25 s sans premiere image, on le dit (si la page repond encore).
-        setTimeout(function () { if (document.getElementById('boot-load')) show('Toujours en chargement après 25 s, étape « ' + cur.step + ' ».'); }, 25000);
+        setTimeout(function () {
+          if (!document.getElementById('boot-load')) return;
+          cur.hung = true;
+          save(cur);
+          show('Toujours en chargement après 25 s, étape « ' + cur.step + ' ».');
+        }, 25000);
       })();
     </script>
     <script type="module" src="/src/main.ts"></script>

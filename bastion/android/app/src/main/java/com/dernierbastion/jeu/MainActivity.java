@@ -15,6 +15,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Bouton Retour, arriere-plan et fermeture : voir BastionPlugin (avant super.onCreate).
+        registerPlugin(BastionPlugin.class);
         super.onCreate(savedInstanceState);
         // Plein ecran : le jeu occupe tout l'ecran, barres systeme masquees.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);

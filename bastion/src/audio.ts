@@ -9,8 +9,15 @@ export function setMuted(m: boolean): void {
   muted = m;
 }
 
+/** Appli en arriere-plan : le son se tait tout de suite, et rien ne le relance avant le retour. */
+let away = false;
+export function setAway(on: boolean): void {
+  away = on;
+  if (on && ctx?.state === 'running') void ctx.suspend();
+}
+
 function ac(): AudioContext | null {
-  if (muted) return null;
+  if (muted || away) return null;
   if (!ctx) {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;

@@ -68,6 +68,7 @@ import { cityNightCfg, createCityGame, type CityGame } from './city/game';
 import { simulateCityOffline } from './city/offline';
 import { CITY_CREW_LOOK, cityCrewTool } from './city/crew';
 import { Battle, type BattleResult } from './battle';
+import { onNative, quitApp } from './native';
 
 /** Ville (chapitre 2) : tout ce qui differe de la vallee passe par ce drapeau ou une table par carte. */
 const CITY = LEVEL === 'ville';
@@ -4156,7 +4157,12 @@ function statSample(): void {
   statTris = 0;
 }
 
-const testMode = () => save.seen.includes('mode-test');
+/**
+ * Version du Play Store (`VITE_STORE=1 npm run build`) : pas de mode test du tout (ni les 7 touches sur le
+ * titre, ni un mode test reste dans une sauvegarde). Les APK de test le gardent.
+ */
+const TEST_OK = import.meta.env?.VITE_STORE !== '1';
+const testMode = () => TEST_OK && save.seen.includes('mode-test');
 let titleTaps: number[] = [];
 function toggleTestMode(): void {
   if (testMode()) {
@@ -4202,7 +4208,7 @@ ui.menuTitle.addEventListener('click', () => {
   const now = performance.now();
   titleTaps = titleTaps.filter((t) => now - t < 3000);
   titleTaps.push(now);
-  if (titleTaps.length >= 7) {
+  if (titleTaps.length >= 7 && TEST_OK) {
     titleTaps = [];
     toggleTestMode();
   }
@@ -5520,7 +5526,9 @@ let cityWinWait = 0;
 /** Une fenetre a plusieurs boutons (le premier en grand, les autres discrets). */
 function choiceModal(html: string, buttons: { label: string; act?: () => void }[]): void {
   html = sink(html);
-  ui.modal.innerHTML = `<div class="modal-card">${html}${buttons.map((b, i) => `<button class="btn ${i === 0 ? 'big' : 'ghost'}" data-choice="${i}">${sink(b.label)}</button>`).join('')}</div>`;
+  // Le bouton Retour d'Android choisit le dernier (« Rester », « Quitter » sur la fenetre de sortie).
+  const last = buttons.length - 1;
+  ui.modal.innerHTML = `<div class="modal-card">${html}${buttons.map((b, i) => `<button class="btn ${i === 0 ? 'big' : 'ghost'}" data-choice="${i}"${i === last ? ' data-back' : ''}>${sink(b.label)}</button>`).join('')}</div>`;
   ui.modal.classList.add('show');
   buttons.forEach((b, i) => {
     ui.modal.querySelector(`[data-choice="${i}"]`)?.addEventListener('click', () => {
@@ -5978,7 +5986,14 @@ function restoreStock(): void {
     if (c.input2 && Array.isArray(in2)) for (const t of in2) if (ok(t) && !c.input2.full) c.input2.add(t);
   }
 }
+// Arriere-plan : la page cachee (l'appli quittee de vue) sauvegarde et se tait ; au retour, le temps
+// ecoule passe par les gains hors ligne (plafonnes, horloge protegee), jamais par la simulation.
+// L'appli Android previent aussi a la pause (volet de notifications, appel) : le son se coupe et le
+// monde s'arrete (paused) jusqu'au retour.
+let nativePaused = false;
+const awayAudio = () => sfx.setAway(nativePaused || document.hidden);
 document.addEventListener('visibilitychange', () => {
+  awayAudio();
   if (document.hidden) persist();
   else {
     clock.getDelta();
@@ -5986,6 +6001,44 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 window.addEventListener('pagehide', persist);
+onNative('pause', () => {
+  nativePaused = true;
+  awayAudio();
+  persist();
+});
+onNative('resume', () => {
+  nativePaused = false;
+  awayAudio();
+  clock.getDelta();
+});
+
+/**
+ * Bouton Retour d'Android : il ferme ce qui est ouvert (pub ou achat simule, fenetre, boutique, menu,
+ * panneau du bas), sinon il demande avant de quitter. Jamais de fermeture sans le dire.
+ */
+function onBack(): void {
+  const ad = document.querySelector<HTMLElement>('.ad-layer.show [data-ad-cancel]');
+  if (ad) return ad.click();
+  if (ui.modal.classList.contains('show')) {
+    // La sortie sure : « Continuer » d'une fenetre simple, le choix marque (ou le dernier, « Rester ») sinon.
+    ui.modal.querySelector<HTMLElement>('[data-close], [data-back]')?.click();
+    return;
+  }
+  if (ui.shop.classList.contains('show')) return ui.shop.classList.remove('show');
+  if (ui.menu.classList.contains('on')) return ui.menu.classList.remove('on');
+  if (sheetOpen && !ui.sheet.classList.contains('min')) {
+    if (tapPanel) {
+      tapPanel = null;
+      setPanel(null);
+    } else ui.sheet.classList.add('min');
+    return;
+  }
+  choiceModal(`<div class="modal-big">🚪</div><h2>Quitter le jeu ?</h2><p class="muted">Ta partie est sauvegardée : tu reprendras ici.</p>`, [
+    { label: 'Continuer à jouer' },
+    { label: 'Quitter', act: () => { persist(); quitApp(); } },
+  ]);
+}
+onNative('back', onBack);
 
 // ================================================================ commandes
 
@@ -6701,9 +6754,9 @@ function frame(): void {
   }
 }
 
-/** Le jeu est en pause sous une fenetre (radio, retour, pub, boutique). */
+/** Le jeu est en pause sous une fenetre (radio, retour, pub, boutique) ou appli en pause (volet, appel). */
 function paused(): boolean {
-  return ui.modal.classList.contains('show') || ui.shop.classList.contains('show') || !!document.querySelector('.ad-layer.show');
+  return nativePaused || ui.modal.classList.contains('show') || ui.shop.classList.contains('show') || !!document.querySelector('.ad-layer.show');
 }
 
 function drawFrame(): void {
@@ -7276,6 +7329,8 @@ requestAnimationFrame(frame);
     return true;
   },
   showOffline, offlineGains,
+  /** Le bouton Retour d'Android (fermer ce qui est ouvert, sinon « Quitter ? »). */
+  back: onBack,
   /** Ville : save.city et les comptes vivants (noeuds, coups, etages). */
   city: {
     state: () => cityGame?.state() ?? null, game: cityGame,

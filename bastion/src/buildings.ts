@@ -704,13 +704,15 @@ export function watchTower(scene: THREE.Scene, x: number = L.tower.x, z: number 
   const gun = group(box(0.06, 0.06, 0.62, 0x2b2b2b, 0, 0, 0.16), plank(0.08, 0.12, 0.3, BOARD2, 0, -0.03, -0.25));
   gun.position.set(0.28, legH + 0.98, 0.15);
   gun.rotation.x = -0.5;
-  g.add(part(legH,
+  const guard = part(legH,
     pill(0.19, 0.23, 0.78, 0x6b7f4a, 0, legH + 0.64, 0),
     pill(0.07, 0.07, 0.5, 0x5d6f40, -0.24, legH + 0.78, 0.04), pill(0.07, 0.07, 0.5, 0x5d6f40, 0.24, legH + 0.82, 0.08),
     sphere(0.21, C.skin, 0, legH + 1.2, 0, 12),
     lathe([[0, 0], [0.27, 0], [0.28, 0.03], [0.24, 0.06], [0.22, 0.14], [0.14, 0.22], [0, 0.24]], 0x4a5a3a, 0, legH + 1.26, 0),
     gun,
-  ));
+  );
+  guard.name = 'guard';
+  g.add(guard);
   const lampMat = uniqueMat(0xfff7d6, 0xfff2cc);
   lampMat.emissiveIntensity = 0;
   // Projecteur : boitier fusionne, verre a part (il s'allume).

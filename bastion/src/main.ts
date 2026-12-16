@@ -7132,7 +7132,7 @@ const stagedOff: { c: { off?: boolean }; off: boolean | undefined }[] = [];
  * Les batiments pas encore restaures n'ont pas ete fusionnes (80 maillages pour un mirador) : pendant
  * la bataille on montre une copie figee de chacun (un maillage), l'original reste cache et intact.
  */
-const frozen = new Map<THREE.Object3D, { f: THREE.Group; own: Set<THREE.BufferGeometry> }>();
+const frozen = new Map<THREE.Object3D, { f: THREE.Group; own: Set<THREE.BufferGeometry>; guard?: THREE.Group }>();
 const stageBox = new THREE.Box3();
 const stageAt = new THREE.Vector3();
 
@@ -7147,12 +7147,14 @@ function stageRefuge(on: boolean): void {
     for (let i = stagedOff.length - 1; i >= 0; i--) stagedOff[i]!.c.off = stagedOff[i]!.off;
     staged.length = 0;
     stagedOff.length = 0;
-    for (const { f, own } of frozen.values()) {
-      f.removeFromParent();
-      f.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh && !own.has(m.geometry)) m.geometry.dispose();
-      });
+    for (const { f, own, guard } of frozen.values()) {
+      for (const g of guard ? [f, guard] : [f]) {
+        g.removeFromParent();
+        g.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh && !own.has(m.geometry)) m.geometry.dispose();
+        });
+      }
     }
     frozen.clear();
     palisade.setHidden(false);
@@ -7188,9 +7190,21 @@ function stageRefuge(on: boolean): void {
       if ((o as THREE.Mesh).isMesh) own.add((o as THREE.Mesh).geometry);
     });
     for (const o of hidden) o.removeFromParent();
+    // Le garde d'un mirador a sa propre copie : la bataille peut l'arracher de sa tour.
+    const man = c.getObjectByName('guard');
+    let guard: THREE.Group | undefined;
+    if (man) {
+      const w = new THREE.Group();
+      w.position.copy(c.position);
+      w.quaternion.copy(c.quaternion);
+      w.scale.copy(c.scale);
+      w.add(man);
+      guard = mergeColored(w);
+      g.parent.add(guard);
+    }
     const f = mergeColored(c);
     g.parent.add(f);
-    frozen.set(g, { f, own });
+    frozen.set(g, { f, own, guard });
     show(g, false);
   };
   // Le Refuge au complet : miradors blindes (habillage 5), remis par refreshTowerSkins apres.
@@ -7248,7 +7262,8 @@ function startBattle(): void {
   const towers = [tower, ...corners.map((c) => c.tower)];
   battle = new Battle({
     scene, camera, player, horde, bus: bus as Pickup, chopper: chopper!, particles,
-    towers: towers.map((t) => ({ x: t.group.position.x, z: t.group.position.z, muzzle: t.muzzle, group: frozen.get(t.group)?.f ?? t.group })),
+    towers: towers.map((t) => ({ x: t.group.position.x, z: t.group.position.z, muzzle: t.muzzle, group: frozen.get(t.group)?.f ?? t.group, guard: frozen.get(t.group)?.guard ?? null })),
+    props: [...frozen.entries()].filter(([g]) => !towers.some((t) => t.group === g)).map(([, v]) => v.f),
     walls: world.walls, solids: [...world.solids, ...extra],
     keepClear: [...beds, ...fields].map((b) => ({ x: b.x, z: b.z, r: Math.hypot(b.w, b.d) / 2 + 0.4 })),
     casters: [...frozen.values()].flatMap(({ f }) => f.children.filter((o) => o.castShadow)),

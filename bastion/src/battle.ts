@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import * as sfx from './audio';
 import { mergeColored } from './bake';
 import { CITY_CREW } from './content/city';
-import { Crowd, type CrowdLane } from './crowd';
+import { Crowd, crowdGeo, type CrowdLane, type CrowdSpill } from './crowd';
 import { CITY_CREW_LOOK } from './city/crew';
 import type { Chopper } from './city/chopper';
 import { tent } from './city/beds';
@@ -26,7 +26,7 @@ import { figureMeshes, pose } from './city/refugees';
 import { armyTruck } from './city/refuge';
 import type { P2 } from './city/types';
 import type { Particles } from './fx';
-import { damp, glow, glowTexture, group } from './kit';
+import { damp, glow, glowTexture, group, lookMat } from './kit';
 import { CAMP } from './layout';
 import { Palisade, stateOf, type Section } from './palisade';
 import type { Circle, Segment } from './physics';
@@ -34,7 +34,7 @@ import type { Player } from './player';
 import type { Horde, Zombie, ZombieKind } from './zombies';
 
 /** Une tour de guet du Refuge (nord, puis les coins NE, NO, SO) : le decor du mirador et sa bouche. */
-export interface BattleTower { x: number; z: number; muzzle: THREE.Vector3; group: THREE.Object3D }
+export interface BattleTower { x: number; z: number; muzzle: THREE.Vector3; group: THREE.Object3D; guard: THREE.Object3D | null }
 
 export interface BattleCtx {
   scene: THREE.Scene;
@@ -51,6 +51,8 @@ export interface BattleCtx {
   solids: Circle[];
   /** Ce que les tentes et les camions laissent libre (potagers, serres). */
   keepClear: Circle[];
+  /** Les batiments du camp et de la cour montres intacts (copies figees, jetees apres) : la horde les defonce. */
+  props: THREE.Object3D[];
   /** Ce qui porte une ombre dans le Refuge de main.ts (batiments) : plus d'ombre la nuit, le budget de la maree. */
   casters: THREE.Object3D[];
   /** Appareil modeste (resolution deja baissee) : foule et horde plus petites. */
@@ -145,7 +147,7 @@ const PAD_SHOT = 3.4;
 const PLUMES: P2[] = [{ x: -30, z: -46 }, { x: -8, z: -54 }, { x: 14, z: -48 }, { x: 34, z: -40 }, { x: 48, z: -22 }];
 const PUFFS = 7;
 /** Foyers d'incendie qui naissent pendant la chute (tentes, groupe, pick-up, miradors). */
-const FIRE_SLOTS = 14;
+const FIRE_SLOTS = 24;
 /** Altitude de Faucon quand il tourne au-dessus du camp (sous la camera du jeu, qui est a ~24 m). */
 const ALT = 15;
 
@@ -157,13 +159,15 @@ const ALT = 15;
  * 5 : la rampe de l'echangeur contre le mur est.
  */
 const TO_PAD: P2[] = [{ x: -8, z: 0.6 }, PASSAGE[0]!, PASSAGE[1]!, { x: -27.5, z: -2.2 }];
+/** Au bout, dans la cour de l'hopital : la masse s'y repand (pas de file d'attente devant la dalle). */
+const COURT: CrowdSpill = { x: -33, z: -0.5, r: 10.5, minX: -46.5, maxX: -24.6, minZ: -10, maxZ: 10 };
 const LANES: CrowdLane[] = [
-  { pts: [{ x: 58, z: 19.6 }, { x: 26, z: 19.2 }, { x: 13, z: 15.4 }, { x: 5, z: 13.6 }, { x: 0.6, z: 12.2 }, { x: 0.4, z: 5 }, ...TO_PAD], width: 6.5, hold: 2 },
-  { pts: [{ x: -58, z: 19.2 }, { x: -26, z: 18.8 }, { x: -13, z: 15.4 }, { x: -5, z: 13.6 }, { x: 0.2, z: 12.2 }, { x: 0.4, z: 5 }, ...TO_PAD], width: 6.5, hold: 2 },
-  { pts: [{ x: -5.8, z: -50 }, { x: -1, z: -34 }, { x: 0, z: -21 }, { x: 0, z: -12.1 }, { x: 0.4, z: -6 }, CENTER, ...TO_PAD], width: 7, hold: 3 },
-  { pts: [{ x: -3, z: -52 }, { x: -2, z: -34 }, { x: -2.5, z: -21 }, { x: -9.5, z: -15.5 }, { x: -9.5, z: -12.1 }, { x: -2, z: -12.6 }, { x: -0.6, z: -6 }, CENTER, ...TO_PAD], width: 7, hold: 4 },
-  { pts: [{ x: 3, z: -52 }, { x: 2, z: -34 }, { x: 2.5, z: -21 }, { x: 9.5, z: -15.5 }, { x: 9.5, z: -12.1 }, { x: 2, z: -12.6 }, { x: 1.4, z: -6 }, CENTER, ...TO_PAD], width: 7, hold: 4 },
-  { pts: [{ x: 48, z: -17 }, { x: 29, z: -11 }, { x: 20.4, z: -2 }, { x: 13, z: 0.6 }, { x: 5, z: 0.4 }, ...TO_PAD], width: 6, hold: 2 },
+  { pts: [{ x: 58, z: 19.6 }, { x: 26, z: 19.2 }, { x: 13, z: 15.4 }, { x: 5, z: 13.6 }, { x: 0.6, z: 12.2 }, { x: 0.4, z: 5 }, ...TO_PAD], width: 6.5, hold: 2, spill: COURT },
+  { pts: [{ x: -58, z: 19.2 }, { x: -26, z: 18.8 }, { x: -13, z: 15.4 }, { x: -5, z: 13.6 }, { x: 0.2, z: 12.2 }, { x: 0.4, z: 5 }, ...TO_PAD], width: 6.5, hold: 2, spill: COURT },
+  { pts: [{ x: -5.8, z: -50 }, { x: -1, z: -34 }, { x: 0, z: -21 }, { x: 0, z: -12.1 }, { x: 0.4, z: -6 }, CENTER, ...TO_PAD], width: 7, hold: 3, spill: COURT },
+  { pts: [{ x: -3, z: -52 }, { x: -2, z: -34 }, { x: -2.5, z: -21 }, { x: -9.5, z: -15.5 }, { x: -9.5, z: -12.1 }, { x: -2, z: -12.6 }, { x: -0.6, z: -6 }, CENTER, ...TO_PAD], width: 7, hold: 4, spill: COURT },
+  { pts: [{ x: 3, z: -52 }, { x: 2, z: -34 }, { x: 2.5, z: -21 }, { x: 9.5, z: -15.5 }, { x: 9.5, z: -12.1 }, { x: 2, z: -12.6 }, { x: 1.4, z: -6 }, CENTER, ...TO_PAD], width: 7, hold: 4, spill: COURT },
+  { pts: [{ x: 48, z: -17 }, { x: 29, z: -11 }, { x: 20.4, z: -2 }, { x: 13, z: 0.6 }, { x: 5, z: 0.4 }, ...TO_PAD], width: 6, hold: 2, spill: COURT },
 ];
 const NORTH_LANES = [2, 3, 4];
 
@@ -192,7 +196,17 @@ const WALL_BRUTE = 6;
 /** Dans les cartons et les plans fixes, plus de shake de fond au-dela de ce niveau. */
 const SHAKE_MAX = 0.16;
 
-interface Figure { x: number; z: number; ry: number; to: P2[]; speed: number; phase: number; on: boolean; k: number; dead: number; crouch: boolean }
+interface Figure { x: number; z: number; ry: number; to: P2[]; speed: number; phase: number; on: boolean; k: number; dead: number; crouch: boolean; fly?: Fly }
+/** Un vol : de (x0, y0, z0) a (x1, 0, z1) en `dur` s, en cloche de `h` m ; tant que t < 0, il se debat sur place. */
+interface Fly { x0: number; y0: number; z0: number; x1: number; z1: number; h: number; t: number; dur: number }
+/** Un batiment du camp (copie figee) ou une tente, que la foule assiege et fait tomber. */
+interface Site { o: THREE.Object3D | null; tent: TentSlot | null; wall: boolean; x: number; z: number; hx: number; hz: number; h: number; hp: number; max: number; fall: number; y0: number; q0: THREE.Quaternion; s0: THREE.Vector3; ax: THREE.Vector3; debris: number }
+/** Une cle d'un figurant : ou il est (x, y, z) a l'instant t, et de combien il se penche (p). */
+interface Key { x: number; y: number; z: number; t: number; p: number }
+/** Un figurant scripte (une silhouette de la foule) : grimpe, se rue, s'acharne ; puis devient un vrai zombie ou s'enfonce. */
+interface Extra { on: boolean; t: number; keys: Key[]; fx: number; fz: number; real: boolean; sink: number; ph: number }
+/** Un garde arrache de son mirador : son centre (repere du garde et monde), son cap de depart, le dehors. */
+interface Tear { i: number; t: number; local: THREE.Vector3; q0: THREE.Quaternion; ox: number; oz: number; cx: number; cy: number; cz: number; landed: boolean }
 interface Rescue extends Figure { name: string; follow: boolean; slot: number; tag: HTMLElement }
 interface TentSlot { x: number; z: number; ry: number; fall: number; burn: boolean }
 
@@ -202,6 +216,7 @@ const tmpAim = new THREE.Vector3();
 const tmpM = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
 const tmpQ2 = new THREE.Quaternion();
+const tmpE = new THREE.Euler();
 const tmpS = new THREE.Vector3();
 const frustum = new THREE.Frustum();
 const projView = new THREE.Matrix4();
@@ -233,6 +248,13 @@ function cross(a: P2, b: P2, s: Segment): boolean {
   const d4 = o(a.x, a.z, b.x, b.z, s.x2, s.z2);
   return d1 * d2 < 0 && d3 * d4 < 0;
 }
+
+/** Figurants scripts en meme temps (au plus). */
+const EXTRAS = 14;
+/** Coups par seconde d'une silhouette contre un batiment. */
+const SIEGE_DPS = 0.55;
+const tmpBox = new THREE.Box3();
+const tmpC = new THREE.Vector3();
 
 const NUMBERS = ['aucun soldat', 'un soldat', 'deux soldats', 'trois soldats', 'quatre soldats', 'cinq soldats'];
 
@@ -334,6 +356,20 @@ export class Battle {
   private readonly shown = { kills: -1, men: -1, wall: -1, ammo: '', hurt: -1 };
   private radioT = 0;
   private readonly events = new Set<string>();
+  /** Les batiments et les tentes que la foule assiege, et combien sont tombes. */
+  private readonly sites: Site[] = [];
+  private razed = 0;
+  /** Les figurants (garde arrache, refugie rattrape, soldat emporte) et leur maillage. */
+  private readonly extras: Extra[] = [];
+  private readonly extraMesh: THREE.InstancedMesh;
+  /** Un garde tient encore chaque mirador (il tire) ; ceux qu'on arrache. */
+  private readonly towerMan: boolean[];
+  private readonly tears: Tear[] = [];
+  /** Petits rendez-vous des scenes (temps de la simulation). */
+  private readonly timers: { t: number; fn: () => void }[] = [];
+  /** Un coup d'oeil sur le chaos : la camera y va, le joueur ne prend aucun coup. */
+  private glanceT = 0;
+  private readonly glanceAt = { x: 0, y: 0.8, z: 0, dist: 32, eye: null as THREE.Vector3 | null };
 
   constructor(private readonly ctx: BattleCtx) {
     const { scene, horde } = ctx;
@@ -367,6 +403,14 @@ export class Battle {
     this.decor();
     this.crowd = new Crowd(this.stage, LANES, ctx.weak ? 200 : 290);
     this.crowd.hpMax = BATTLE_HP;
+    this.buildSites();
+    this.extraMesh = new THREE.InstancedMesh(crowdGeo(), lookMat({ vertexColors: true, emissive: 0x141a10 }), EXTRAS);
+    this.extraMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.extraMesh.castShadow = false;
+    this.extraMesh.frustumCulled = false;
+    this.extraMesh.count = 0;
+    this.stage.add(this.extraMesh);
+    for (let i = 0; i < EXTRAS; i++) this.extras.push({ on: false, t: 0, keys: [], fx: 0, fz: 0, real: false, sink: -1, ph: i });
 
     // Soldats (tenue olive, casque, fusil) et refugies : silhouettes par instances, sans ombre.
     this.soldierMesh = figureMeshes(this.stage, POSTS.length);
@@ -430,6 +474,7 @@ export class Battle {
       this.towerClock.push(0.3 + Math.random());
     }
     this.towerFall = ctx.towers.map(() => 0);
+    this.towerMan = ctx.towers.map(() => true);
     this.towerQ = ctx.towers.map((tw) => tw.group.quaternion.clone());
     // Vers l'interieur : une tour s'abat sur le camp, sous les yeux du joueur.
     this.fallAxis = ctx.towers.map((tw) => {
@@ -639,6 +684,15 @@ export class Battle {
     return this.soldiers.filter((s) => s.dead < 0).length;
   }
 
+  /** Batiments a terre, debout, et ceux qu'on assiege (tests). */
+  get siege(): { razed: number; sites: number; up: number; mobbed: number; list: { x: number; z: number; hx: number; hz: number; h: number; tent: boolean; on: boolean; hp: number }[] } {
+    const cs = this.crowd.sites;
+    return {
+      razed: this.razed, sites: this.sites.length, up: cs.filter((c) => c.on).length, mobbed: this.crowd.mob.filter((m) => m > 0).length,
+      list: this.sites.map((st, i) => ({ x: +st.x.toFixed(1), z: +st.z.toFixed(1), hx: +st.hx.toFixed(1), hz: +st.hz.toFixed(1), h: +st.h.toFixed(1), tent: !!st.tent, on: cs[i]!.on, hp: Math.round(st.hp) })),
+    };
+  }
+
   /** Silhouettes de la foule en jeu (tests). */
   get crowdCount(): number {
     return this.crowd.count;
@@ -689,6 +743,12 @@ export class Battle {
     }
     const sdt = dt * this.timeScale;
     this.t += sdt;
+    for (let k = this.timers.length - 1; k >= 0; k--) {
+      const tm = this.timers[k]!;
+      if ((tm.t -= sdt) > 0) continue;
+      this.timers.splice(k, 1);
+      tm.fn();
+    }
     this.alertT -= dt;
     if (this.alertT <= 0) this.ui.alert.classList.remove('show');
     this.radioT -= dt;
@@ -805,6 +865,7 @@ export class Battle {
         if (this.once('sewerW', 13)) this.sewer(0, 3);
         if (this.once('r2', 21)) this.say('Le mur nord craque ! Tenez-le !');
         if (this.once('sewerE', 28)) this.sewer(1, 4);
+        if (this.once('lookout', 26)) this.tear(0, true);
         if (this.once('dragged', 35)) this.killSoldier(2, true);
         if (this.once('brute1', 24)) this.fromCrowd({ x: -4, z: -13 }, NORTH_LANES, 8, 'brute');
         if (this.once('brute2', 40)) this.fromCrowd({ x: 5, z: -13 }, NORTH_LANES, 8, 'brute');
@@ -844,6 +905,9 @@ export class Battle {
           this.safe = true;
         }
         if (this.once('k1', 3)) this.killSoldier(3);
+        if (this.once('civ1', 7)) this.catchCivilian(true);
+        if (this.once('civ2', 33)) this.catchCivilian(false);
+        if (this.once('lookout3', 42)) this.tear(3, false);
         if (this.once('gen', 9)) this.blowGenerator();
         if (this.t > 9 && this.t < 10.6) this.ctx.floodlights(Math.sin(this.t * 41) > 0.2 ? 0.8 : 0.1);
         else if (this.once('dark', 10.6)) {
@@ -856,15 +920,6 @@ export class Battle {
         }
         if (this.once('k2', 17)) this.killSoldier(4);
         if (this.once('tower', 23)) this.topple(1, true);
-        // Le mirador NE qui tombe : un coup d'oeil pendant sa chute.
-        if (this.towerFall[1]! > 0 && this.towerFall[1]! < 1) {
-          const tw = this.ctx.towers[1]!;
-          camX = tw.x * 0.8;
-          camZ = tw.z * 0.8;
-          dist = 50;
-          camRate = 3;
-          this.safe = true;
-        }
         if (this.once('south', 30)) {
           this.breakSouth();
           this.killSoldier(0);
@@ -906,6 +961,7 @@ export class Battle {
           this.breakWest();
         }
         if (this.once('nw', 3)) this.topple(2, false);
+        if (this.once('civ3', 5)) this.catchCivilian(false);
         const atPad = Math.hypot(player.position.x - BOARD.x, player.position.z - BOARD.z) < 5.5;
         // Arrive a la dalle (ou trop tard) : Faucon descend, il faut tenir jusqu'a ce qu'il touche.
         if (this.padT < 0 && (atPad || this.t >= DUR[4]!)) {
@@ -986,6 +1042,21 @@ export class Battle {
       }
     }
 
+    // Un coup d'oeil sur le chaos (garde arrache, refugie rattrape, batiment qui tombe), puis retour ;
+    // avec un oeil, c'est un plan fixe (coupe franche aller et retour).
+    let insert = false;
+    if (this.glanceT > 0) {
+      this.glanceT -= dt;
+      if (this.phase < 5 && this.fadeT < 0) {
+        insert = !!this.glanceAt.eye;
+        camX = this.glanceAt.x;
+        camZ = this.glanceAt.z;
+        dist = this.glanceAt.dist;
+        yaw = 0;
+        camRate = 3.4;
+        this.safe = true;
+      }
+    }
     this.navigate(goal);
     if (this.fadeT >= 0) this.fade(dt);
     if (this.phase < 7) this.live(sdt, time);
@@ -998,11 +1069,12 @@ export class Battle {
       for (const o of this.casters) o.castShadow = cast;
     }
     // Le depart de Faucon : deux plans fixes (la dalle envahie, puis l'horizon), coupes francs.
-    const shot = this.phase !== 5 ? 0 : this.takeoffT < PAD_SHOT ? 1 : 2;
+    const shot = this.phase !== 5 ? (insert ? 3 : 0) : this.takeoffT < PAD_SHOT ? 1 : 2;
     if (shot !== this.shot) {
       this.shot = shot;
-      this.eye = shot === 1 ? PAD_EYE : shot === 2 ? TAKEOFF_EYE : null;
-      Object.assign(this.cam, shot === 1 ? PAD_AIM : shot === 2 ? TAKEOFF_AIM : { x: camX, y: 0.8, z: camZ, dist, yaw });
+      const ga = this.glanceAt;
+      this.eye = shot === 1 ? PAD_EYE : shot === 2 ? TAKEOFF_EYE : shot === 3 ? ga.eye : null;
+      Object.assign(this.cam, shot === 1 ? PAD_AIM : shot === 2 ? TAKEOFF_AIM : shot === 3 ? { x: ga.x, y: ga.y, z: ga.z } : { x: camX, y: 0.8, z: camZ, dist, yaw });
     }
     if (shot) return;
     // Camera (lissee : jamais de saut entre deux plans).
@@ -1353,6 +1425,10 @@ export class Battle {
       this.timeScale = 0.4;
     }
     this.alarm('🗼 Le mirador s’effondre !');
+    if (slow) {
+      const tw = this.ctx.towers[i]!;
+      this.look(tw.x * 0.8, tw.z * 0.8, 1.7, 50);
+    }
   }
 
   /** Un soldat est submerge : il tombe, la horde se jette dessus. `dragged` : arrache par-dessus le mur. */
@@ -1360,8 +1436,22 @@ export class Battle {
     const s = this.soldiers[i];
     if (!s || s.dead >= 0) return;
     s.dead = 0;
-    s.to = dragged ? [{ x: s.x, z: CAMP.minZ - 1.4 }] : [];
-    s.speed = 1.6;
+    s.to = [];
+    if (dragged) {
+      // Des bras passent par-dessus le mur et l'emportent : il vole au-dessus du grillage, dans la masse.
+      const wz = CAMP.minZ;
+      s.ry = Math.PI;
+      s.fly = { x0: s.x, y0: 0, z0: s.z, x1: s.x + (Math.random() - 0.5) * 1.5, z1: wz - 2.6, h: 2.6, t: -0.55, dur: 0.95 };
+      for (const d of [-0.8, 0, 0.8]) {
+        const x = s.x + d;
+        this.extra([
+          { x, y: 0, z: wz - 1.9, t: 0, p: 0.2 }, { x, y: 1.05, z: wz - 0.55, t: 0.45, p: 0.95 }, { x, y: 1.05, z: wz - 0.55, t: 0.7, p: 1.1 },
+          { x: x * 1.05, y: 0, z: wz - 2.4, t: 1.3, p: 0.4 },
+        ], s.x, s.z, false);
+      }
+      this.look(s.x, wz + 0.5, 2.6, 28);
+      this.later(0.5, () => this.slow(0.9));
+    } else this.swarm(s, 4);
     const left = this.men;
     this.ui.men.classList.remove('hit');
     void this.ui.men.offsetWidth;
@@ -1370,9 +1460,346 @@ export class Battle {
     else if (left <= 3 && left > 0) this.say(`Il ne reste que ${NUMBERS[left]} !`, 3.4);
     else if (left === 0) this.say('Plus personne aux murs !', 3);
     else this.say('On a perdu un soldat ! On ne tient plus !', 3.4);
-    if (!dragged) for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI * 2 + Math.random();
-      this.spawnAt(s.x + Math.cos(a) * 1.3, s.z + Math.sin(a) * 1.3, 'walker', a + Math.PI);
+  }
+
+  // ---------------------------------------------------------------- les scenes du chaos
+
+  /** Un rendez-vous dans `t` s (temps de la simulation). */
+  private later(t: number, fn: () => void): void {
+    this.timers.push({ t, fn });
+  }
+
+  /** Ralenti pendant `secs` s de vrai temps. */
+  private slow(secs: number): void {
+    this.slowT = Math.max(this.slowT, secs);
+    this.timeScale = 0.4;
+  }
+
+  /** La camera va voir (x, z) pendant `secs` s (rien si un coup d'oeil est en cours, ou apres la fuite). */
+  private look(x: number, z: number, secs: number, dist = 32, eye: THREE.Vector3 | null = null, y = 0.8): void {
+    if (this.glanceT > 0 || this.phase >= 5) return;
+    this.glanceT = secs;
+    Object.assign(this.glanceAt, { x, y, z, dist, eye });
+  }
+
+  /** Un figurant libre suit ses cles ; `real` : a la fin, il devient un vrai zombie (sinon il s'enfonce dans la masse). */
+  private extra(keys: Key[], fx: number, fz: number, real: boolean): void {
+    const e = this.extras.find((x) => !x.on);
+    if (!e) return;
+    Object.assign(e, { on: true, t: 0, keys, fx, fz, real, sink: -1 });
+  }
+
+  /** Une curee : n silhouettes se ruent sur `f` et s'acharnent, puis repartent en vrais zombies. */
+  private swarm(f: Figure, n: number): void {
+    const a0 = Math.random() * Math.PI * 2;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + (k / n) * Math.PI * 2;
+      const r0 = 3.2 + Math.random() * 1.2;
+      const x1 = f.x + Math.cos(a) * 0.68;
+      const z1 = f.z + Math.sin(a) * 0.68;
+      this.extra([
+        { x: f.x + Math.cos(a) * r0, y: 0, z: f.z + Math.sin(a) * r0, t: 0, p: 0.12 }, { x: x1, y: 0, z: z1, t: 0.5 + k * 0.07, p: 0.3 },
+        { x: x1, y: 0, z: z1, t: 4.2, p: 0.85 },
+      ], f.x, f.z, true);
+    }
+  }
+
+  /** Un refugie (pas un des six) est rattrape : la horde se jette dessus. `glance` : la camera va voir. */
+  private catchCivilian(glance: boolean): void {
+    const p = this.ctx.player.position;
+    let best: Figure | null = null;
+    let bd = 26;
+    for (const f of this.people) {
+      if ((f as Rescue).name || !f.on || f.dead >= 0) continue;
+      sph.center.set(f.x, 1, f.z);
+      sph.radius = 1.2;
+      if (!glance && !frustum.intersectsSphere(sph)) continue;
+      const d = Math.hypot(f.x - p.x, f.z - p.z);
+      if (d < bd) { bd = d; best = f; }
+    }
+    if (!best) return;
+    const f = best;
+    f.to = [];
+    this.swarm(f, 4);
+    this.later(0.45, () => {
+      f.dead = 0;
+      sfx.sfxSplat();
+    });
+    this.alarm('😱 Un réfugié est rattrapé !', 2.6);
+    if (glance) {
+      this.look(f.x, f.z, 2.4, 26);
+      this.later(0.35, () => this.slow(0.9));
+    }
+  }
+
+  /**
+   * Le garde d'un mirador est arrache : deux silhouettes grimpent la tour par dehors, l'empoignent, il
+   * bascule par-dessus le garde-corps et tombe dans la masse. Le mirador se tait. `glance` : la camera va voir.
+   */
+  private tear(i: number, glance: boolean): void {
+    const tw = this.ctx.towers[i];
+    if (!tw || !this.towerMan[i] || this.towerFall[i]! > 0) return;
+    // Le dehors : perpendiculaire au mur qui porte la tour (est, ouest, ou nord).
+    const side = Math.abs(tw.x) > 15;
+    const ox = side ? Math.sign(tw.x) : 0;
+    const oz = side ? 0 : Math.sign(tw.z) || -1;
+    const top = tw.muzzle.y - 1.45;
+    for (const sd of [-0.75, 0.75]) {
+      const px = -oz * sd;
+      const pz = ox * sd;
+      const bx = tw.x + ox * 1.55 + px;
+      const bz = tw.z + oz * 1.55 + pz;
+      this.extra([
+        { x: tw.x + ox * 2.8 + px, y: 0, z: tw.z + oz * 2.8 + pz, t: 0, p: 0.1 }, { x: bx, y: 0, z: bz, t: 0.3, p: 0.25 },
+        { x: bx, y: top, z: bz, t: 1.15, p: 0.3 }, { x: bx, y: top, z: bz, t: 1.4, p: 0.75 },
+        { x: tw.x + ox * 3.7 + px * 1.6, y: 0, z: tw.z + oz * 3.7 + pz * 1.6, t: 2.05, p: 1.3 },
+      ], tw.x, tw.z, false);
+    }
+    const g = tw.guard;
+    if (g) {
+      tmpBox.setFromObject(g);
+      if (!tmpBox.isEmpty()) {
+        tmpBox.getCenter(tmpC);
+        const q0 = g.quaternion.clone();
+        const local = tmpC.clone().sub(g.position).applyQuaternion(q0.clone().invert());
+        this.tears.push({ i, t: 0, local, q0, ox, oz, cx: tmpC.x, cy: tmpC.y, cz: tmpC.z, landed: false });
+      }
+    }
+    // Il tire encore pendant qu'ils grimpent ; empoigne, il se tait.
+    this.later(1.15, () => {
+      this.towerMan[i] = false;
+      this.alarm('🗼 Un garde est arraché du mirador !', 2.8);
+      sfx.sfxNope();
+      if (glance) this.slow(1.1);
+    });
+    // Plan fixe depuis la rue, face au mirador : les grimpeurs de face, le garde tire par-dessus le
+    // garde-corps vers nous, qui tombe dans la masse au premier plan.
+    if (glance) {
+      const eye = new THREE.Vector3(tw.x + ox * 19 + oz * 3, 12.5, tw.z + oz * 19 - ox * 3);
+      this.look(tw.x + ox * 1.8, tw.z + oz * 1.8, 3.6, 30, eye, top - 0.4);
+    }
+  }
+
+  /** Le garde arrache : il se debat, bascule, tombe dans la masse, puis disparait dessous. */
+  private tearTick(dt: number): void {
+    for (let k = this.tears.length - 1; k >= 0; k--) {
+      const tr = this.tears[k]!;
+      const g = this.ctx.towers[tr.i]!.guard!;
+      tr.t += dt;
+      const t = tr.t;
+      let px = tr.cx;
+      let py = tr.cy;
+      let pz = tr.cz;
+      let th = 0;
+      let out = 0;
+      if (t < 1.15) th = t > 0.85 ? Math.sin((t - 0.85) * 40) * 0.06 : 0;
+      else if (t < 1.45) {
+        const u = (t - 1.15) / 0.3;
+        out = 0.9 * u;
+        py += 0.25 * u;
+        th = 0.85 * u;
+      } else if (t < 2.1) {
+        const u = (t - 1.45) / 0.65;
+        out = 0.9 + 2.4 * u;
+        py = (tr.cy + 0.25) * (1 - u * u) + 0.32 * u * u;
+        th = 0.85 + 0.7 * u;
+      } else {
+        out = 3.3;
+        py = 0.32 - Math.max(0, t - 2.9) * 0.5;
+        th = 1.55;
+        if (!tr.landed) {
+          tr.landed = true;
+          sfx.sfxSplat();
+          this.ctx.particles.burst(tmpV.set(px + tr.ox * out, 0.4, pz + tr.oz * out), [0xb9a58a, 0x9a8a72], 14, { speed: 3, up: 2.5, size: 0.24, life: 0.9 });
+        }
+        if (t > 4.6) {
+          g.visible = false;
+          this.tears.splice(k, 1);
+          continue;
+        }
+      }
+      px += tr.ox * out;
+      pz += tr.oz * out;
+      tmpQ.setFromAxisAngle(tmpV.set(tr.oz, 0, -tr.ox), th).multiply(tr.q0);
+      g.quaternion.copy(tmpQ);
+      tmpV.copy(tr.local).applyQuaternion(tmpQ);
+      g.position.set(px - tmpV.x, py - tmpV.y, pz - tmpV.z);
+    }
+  }
+
+  /** Les figurants : position sur leurs cles, cap, buste qui cogne a l'arret ; puis vrai zombie ou enfoncement. */
+  private extrasTick(dt: number): void {
+    let n = 0;
+    for (const e of this.extras) {
+      if (!e.on) continue;
+      e.t += dt;
+      e.ph += dt * 9;
+      const keys = e.keys;
+      const last = keys[keys.length - 1]!;
+      let x = last.x;
+      let y = last.y;
+      let z = last.z;
+      let p = last.p;
+      let ry = Math.atan2(e.fx - x, e.fz - z);
+      let moving = false;
+      if (e.t >= last.t) {
+        if (e.sink < 0) {
+          if (e.real && this.room() && this.spawnAt(last.x, last.z, Math.random() < 0.3 ? 'runner' : 'walker', ry)) {
+            e.on = false;
+            continue;
+          }
+          e.sink = 0;
+        }
+        e.sink += dt;
+        if (e.sink > 0.7) {
+          e.on = false;
+          continue;
+        }
+        y -= e.sink * 2.4;
+      } else {
+        let k = 1;
+        while (k < keys.length - 1 && keys[k]!.t <= e.t) k++;
+        const a = keys[k - 1]!;
+        const b = keys[k]!;
+        const u = Math.max(0, Math.min(1, (e.t - a.t) / Math.max(1e-3, b.t - a.t)));
+        x = a.x + (b.x - a.x) * u;
+        y = a.y + (b.y - a.y) * u;
+        z = a.z + (b.z - a.z) * u;
+        p = a.p + (b.p - a.p) * u;
+        const hx = b.x - a.x;
+        const hz = b.z - a.z;
+        moving = Math.hypot(hx, hz) > 0.05;
+        if (moving) ry = Math.atan2(hx, hz);
+        else ry = Math.atan2(e.fx - x, e.fz - z);
+      }
+      if (moving) y += Math.abs(Math.sin(e.ph)) * 0.07;
+      else if (e.sink < 0 && y < 0.1) p += Math.abs(Math.sin(e.ph * 0.8)) * 0.28;
+      tmpQ.setFromEuler(tmpE.set(p, ry, Math.sin(e.ph * 0.5) * 0.12));
+      tmpM.compose(tmpV.set(x, y, z), tmpQ, tmpS.setScalar(1));
+      this.extraMesh.setMatrixAt(n++, tmpM);
+    }
+    this.extraMesh.count = n;
+    this.extraMesh.visible = n > 0;
+    if (n > 0) this.extraMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * Les batiments du camp et de la cour (assez hauts, hors de la dalle et du pavillon des urgences) et
+   * les tentes : ce que la foule assiege une fois entree.
+   */
+  private buildSites(): void {
+    const size = new THREE.Vector3();
+    for (const o of this.ctx.props) {
+      tmpBox.setFromObject(o);
+      if (tmpBox.isEmpty()) continue;
+      tmpBox.getSize(size);
+      tmpBox.getCenter(tmpC);
+      // Dans la cour, les potagers et les serres comptent aussi (ils sont bas).
+      if (size.y < (tmpC.x < -21 ? 0.5 : 1.4) || Math.max(size.x, size.z) > 18) continue;
+      const near = (p: P2, m: number) => p.x > tmpBox.min.x - m && p.x < tmpBox.max.x + m && p.z > tmpBox.min.z - m && p.z < tmpBox.max.z + m;
+      if (near(PAD, 3) || near(ER_DOOR, 2.5) || near(BOARD, 2)) continue;
+      const hx = size.x / 2;
+      const hz = size.z / 2;
+      const ax = Math.random() * Math.PI * 2;
+      this.sites.push({
+        o, tent: null, wall: false, x: tmpC.x, z: tmpC.z, hx, hz, h: size.y, hp: 0, max: 26 + hx * hz * 6, fall: 0, y0: o.position.y, q0: o.quaternion.clone(), s0: o.scale.clone(),
+        ax: new THREE.Vector3(Math.cos(ax), 0, Math.sin(ax)), debris: 0,
+      });
+    }
+    for (const t of this.tents) {
+      this.sites.push({ o: null, tent: t, wall: false, x: t.x, z: t.z, hx: 1.25, hz: 1.25, h: 2, hp: 0, max: 12, fall: 0, y0: 0, q0: new THREE.Quaternion(), s0: new THREE.Vector3(1, 1, 1), ax: new THREE.Vector3(1, 0, 0), debris: 0 });
+    }
+    // La facade de l'hopital derriere la dalle (nord de la cour) : on la cogne, le feu y prend ; elle tient.
+    for (const x of [-36.5, -32, -27.5]) {
+      this.sites.push({ o: null, tent: null, wall: true, x, z: -10.75, hx: 2, hz: 0.25, h: 3, hp: 0, max: 30, fall: 0, y0: 0, q0: new THREE.Quaternion(), s0: new THREE.Vector3(1, 1, 1), ax: new THREE.Vector3(1, 0, 0), debris: 0 });
+    }
+    for (const st of this.sites) st.hp = st.max;
+    this.crowd.sites = this.sites.map((st) => ({ x: st.x, z: st.z, hx: st.hx, hz: st.hz, on: true, zone: st.x < -21 ? 1 : 0, side: st.wall ? 1 : undefined }));
+    // En se repandant dans la cour : ni dans un batiment, ni dans un vehicule, ni sous Faucon.
+    this.crowd.avoid = [
+      ...this.sites.filter((st) => !st.wall && st.x < -21).map((st) => ({ x: st.x, z: st.z, hx: st.hx, hz: st.hz })),
+      ...this.solids.filter((c) => !c.off && c.x < -21 && c.x > -50).map((c) => ({ x: c.x, z: c.z, hx: c.r, hz: c.r })),
+      { x: PAD.x, z: PAD.z, hx: 3.6, hz: 3.6 },
+    ];
+  }
+
+  /** Les batiments assieges tremblent, des eclats en sautent ; a bout, ils s'effondrent (une tente s'affaisse). */
+  private sitesTick(dt: number, time: number): void {
+    const p = this.ctx.player.position;
+    this.sites.forEach((st, i) => {
+      const cs = this.crowd.sites[i]!;
+      const o = st.o;
+      if (cs.on) {
+        if (st.tent && st.tent.fall > 0) {
+          cs.on = false;
+          return;
+        }
+        const m = this.crowd.mob[i] ?? 0;
+        if (o) {
+          const w = m ? Math.sin(time * 23 + i * 1.7) * 0.014 * Math.min(1, m / 6) : 0;
+          o.quaternion.setFromAxisAngle(st.ax, w).multiply(st.q0);
+        }
+        if (!m) return;
+        st.hp -= m * dt * SIEGE_DPS;
+        if ((st.debris -= dt) <= 0) {
+          st.debris = 0.35 + Math.random() * 0.6;
+          const a = Math.random() * Math.PI * 2;
+          tmpV.set(st.x + Math.cos(a) * cs.hx, 0.4 + Math.random() * Math.min(2, st.h * 0.5), st.z + Math.sin(a) * cs.hz);
+          this.ctx.particles.burst(tmpV, [0x8a8578, 0x6a665c, 0xb9a58a, 0x5a5650], 5, { speed: 2.6, up: 3, size: 0.18, life: 0.8 });
+          if (Math.hypot(st.x - p.x, st.z - p.z) < 14 && Math.random() < 0.4) sfx.sfxChop();
+        }
+        if (st.hp <= 0 && !st.wall) this.raze(i);
+        else if (st.wall && st.hp <= 0 && st.fall === 0) {
+          // La facade est defoncee : fracas, le feu y prend ; ils continuent de cogner.
+          st.fall = 1;
+          tmpV.set(st.x, 1.6, st.z);
+          this.ctx.particles.burst(tmpV, [0x8a8578, 0x6a665c, 0x9a9488, 0xb9a58a], 26, { speed: 5, up: 4, size: 0.3, life: 1.2 });
+          if (Math.hypot(st.x - p.x, st.z - p.z) < 26) sfx.sfxBoom();
+          this.ignite(st.x + (Math.random() - 0.5) * 2, st.z - 0.2, 0.55);
+        }
+        return;
+      }
+      if (!o || st.fall <= 0 || st.fall >= 1) return;
+      // L'effondrement (1,3 s) : il s'ecrase sur lui-meme, de travers, dans la poussiere.
+      const was = st.fall;
+      st.fall = Math.min(1, st.fall + dt / 1.3);
+      const k = st.fall * st.fall;
+      o.position.y = st.y0 - k * st.h * 0.1;
+      o.scale.set(st.s0.x * (1 + 0.1 * k), st.s0.y * (1 - 0.66 * k), st.s0.z * (1 + 0.1 * k));
+      o.quaternion.setFromAxisAngle(st.ax, k * 0.22).multiply(st.q0);
+      if (was < 0.6 && st.fall >= 0.6) {
+        tmpV.set(st.x, 0.6, st.z);
+        this.ctx.particles.burst(tmpV, [0xb9a58a, 0x9a8a72, 0xd8cbb5, 0x6a665c], 36, { speed: 5.5, up: 3.5, size: 0.4, life: 1.5, gravity: 2 });
+      }
+    });
+  }
+
+  /** Le batiment `i` cede : poussiere, fracas, parfois le feu ; le premier, la camera va le voir. */
+  private raze(i: number): void {
+    const st = this.sites[i]!;
+    const cs = this.crowd.sites[i]!;
+    cs.on = false;
+    const p = this.ctx.player.position;
+    const d = Math.hypot(st.x - p.x, st.z - p.z);
+    if (st.tent) {
+      if (st.tent.fall <= 0) {
+        st.tent.fall = 0.001;
+        sfx.sfxChop();
+        this.ctx.particles.burst(tmpV.set(st.x, 0.8, st.z), [0x6f7a4a, 0x8a8a5a, 0xb9a58a], 16, { speed: 3.5, up: 3, size: 0.3, life: 1.1 });
+        if (st.tent.burn) this.ignite(st.x, st.z, 0.4);
+      }
+      return;
+    }
+    st.fall = 0.001;
+    this.razed++;
+    tmpV.set(st.x, Math.min(2.5, st.h * 0.5), st.z);
+    this.ctx.particles.burst(tmpV, [0x8a8578, 0x6a665c, 0x9a9488, 0x5a5650], 30, { speed: 6, up: 5, size: 0.32, life: 1.3 });
+    if (d < 30) sfx.sfxBoom();
+    if (d < 20) this.ctx.shake(0.3);
+    if (Math.random() < 0.6) this.ignite(st.x, st.z, 0.5);
+    if (this.razed === 1) {
+      this.alarm('🏚️ Ils défoncent les bâtiments !', 2.8);
+      if (this.phase === 3) this.look(st.x, st.z, 2.2, 36);
     }
   }
 
@@ -1499,7 +1926,7 @@ export class Battle {
         this.hitTarget(tg, tmpV.set(s.x + Math.sin(s.ry) * 0.7, 1.15, s.z + Math.cos(s.ry) * 0.7), 1, false);
       });
       this.ctx.towers.forEach((tw, i) => {
-        if (this.towerFall[i]! > 0) return;
+        if (this.towerFall[i]! > 0 || !this.towerMan[i]) return;
         this.towerClock[i]! -= dt;
         if (this.towerClock[i]! > 0) return;
         const tg = this.pick(tmpV.set(tw.x, 0, tw.z), 17);
@@ -1514,6 +1941,8 @@ export class Battle {
       const nf = Math.min(1, f + dt / 1.2);
       this.towerFall[i] = nf;
       tw.group.quaternion.setFromAxisAngle(this.fallAxis[i]!, nf * nf * 1.45).multiply(this.towerQ[i]!);
+      // Son garde tombe avec lui (s'il y est encore).
+      if (tw.guard && this.towerMan[i]) tw.guard.quaternion.copy(tw.group.quaternion);
       if (nf >= 1) {
         this.ctx.particles.burst(tmpV.set(tw.x * 0.75, 0.6, tw.z * 0.75), [0xb9a58a, 0x9a8a72, 0xd8cbb5], 50, { speed: 6, up: 4, size: 0.34, life: 1.3 });
         this.ctx.shake(0.6);
@@ -1526,6 +1955,9 @@ export class Battle {
       b.material.opacity = (0.5 + 0.5 * Math.sin(time * 5 + b.position.x)) * this.night;
     });
     this.tentsTick(dt);
+    this.sitesTick(dt, time);
+    this.tearTick(dt);
+    this.extrasTick(dt);
     this.wallTick(dt, time);
     this.walkFigures(dt, time);
     const convert = (x: number, z: number, ry: number): boolean => {
@@ -1643,7 +2075,25 @@ export class Battle {
         f.k = f.on ? 1 : Math.max(0, f.k - dt * 3);
         let y = moving ? Math.abs(Math.sin(f.phase * 9)) * 0.07 : 0;
         let rz = moving ? Math.sin(f.phase * 9) * 0.06 : Math.sin(time * 1.3 + i) * 0.025;
-        if (f.dead >= 0) {
+        if (f.fly) {
+          // Emporte : il se debat, puis vole par-dessus le mur et retombe dans la masse.
+          const fl = f.fly;
+          fl.t += dt;
+          if (fl.t < 0) rz = Math.sin(time * 34) * 0.14;
+          else {
+            const k = Math.min(1, fl.t / fl.dur);
+            f.x = fl.x0 + (fl.x1 - fl.x0) * k;
+            f.z = fl.z0 + (fl.z1 - fl.z0) * k;
+            y = fl.y0 * (1 - k) + Math.sin(k * Math.PI) * fl.h;
+            rz = k * 1.45;
+            if (k >= 1) {
+              f.fly = undefined;
+              f.dead = 0.5;
+              sfx.sfxSplat();
+              this.ctx.particles.burst(tmpV.set(f.x, 0.4, f.z), [0xb9a58a, 0x9a8a72], 10, { speed: 2.5, up: 2.2, size: 0.22, life: 0.8 });
+            }
+          }
+        } else if (f.dead >= 0) {
           // Tombe sur le cote, puis la horde le recouvre (il s'efface sous la masse).
           f.dead += dt;
           rz = Math.min(1.45, f.dead * 3);

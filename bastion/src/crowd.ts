@@ -7,10 +7,12 @@
 //   grimpent sur les premiers, d'autant plus que le mur souffre (`strain`).
 // - Une breche ouvre la file : elles s'y engouffrent en riviere et coulent dans le camp jusqu'au bout
 //   de leur trace, ou elles restent en cohue.
+// - Entrees dans le camp, plus de la moitie quittent la riviere pour assieger les batiments (`sites`) :
+//   elles les entourent et cognent ; `mob` compte les coups, la bataille les fait s'effondrer.
 // - Rien n'apparait ni ne disparait a l'ecran : une silhouette nouvelle (ou recyclee) sort de terre au
 //   tout debut de sa file, loin hors du champ (la bouche du metro, le bout de la voie express). Une
 //   silhouette qui devient un vrai zombie (`take`, conversion dans le camp) lui cede sa place exacte.
-// On ne leur tire pas dessus.
+// Toutes se tuent : `nearest`, `aim`, `hit` (elles tombent, puis repartent du bout de leur file).
 
 import * as THREE from 'three';
 import { mergeColored } from './bake';
@@ -31,6 +33,14 @@ const DEPTH = 7;
 const FRONT = 0.6;
 /** Un vrai zombie pris dans la foule apparait au moins a cette distance devant le mur (m). */
 const TAKE_BACK = 1.3;
+/** Un batiment est assiege par les silhouettes a moins de cette distance (m). */
+const SIEGE_R = 15;
+
+/**
+ * Ce que la foule assiege une fois entree : centre, demi-largeurs, debout ou non, cote (camp 0, cour 1).
+ * `side` (une facade) : on ne s'y presse que d'un cote, vers +z (1) ou -z (-1).
+ */
+export interface CrowdSite { x: number; z: number; hx: number; hz: number; on: boolean; zone: number; side?: number }
 
 /** Une file : son trace (du lointain vers le camp), sa largeur, son arret devant le mur. */
 export interface CrowdLane {
@@ -39,7 +49,13 @@ export interface CrowdLane {
   width: number;
   /** Indice du point ou la file bute sur la palissade (tant qu'elle n'est pas ouverte). */
   hold: number;
+  /** Ouverte, au bout de sa course : on se repand dans cette zone (centre, rayon, bornes) au lieu de faire la queue. */
+  spill?: CrowdSpill;
 }
+
+export interface CrowdSpill { x: number; z: number; r: number; minX: number; maxX: number; minZ: number; maxZ: number }
+/** Ce qu'on evite en se repandant (emprises des batiments, vehicules, dalle) : centre et demi-largeurs. */
+export interface CrowdBox { x: number; z: number; hx: number; hz: number }
 
 interface Body {
   lane: number;
@@ -60,13 +76,22 @@ interface Body {
   dead: number;
   /** Dans le champ a la derniere image (on ne vise que ce qu'on voit). */
   vis: boolean;
+  /** Elle peut quitter la riviere pour assieger un batiment. */
+  siege: boolean;
+  /** Hors de sa file : elle marche droit vers (fx, fz). */
+  free: boolean;
+  /** Le batiment assiege (-1 aucun, -2 : elle retourne a sa file, a l'abscisse `rs` ; -3 : elle erre au bout, `rs` compte). */
+  tgt: number;
+  fx: number;
+  fz: number;
+  rs: number;
   x: number;
   z: number;
   ry: number;
 }
 
 /** La silhouette : grosse tete verte, bras tendus, un peu voutee, de face vers +z. */
-function crowdGeo(): THREE.BufferGeometry {
+export function crowdGeo(): THREE.BufferGeometry {
   const root = group(
     lpBall(0.26, SKIN, 6, 4, 0.02, 1.52, 0.14),
     lpRot(lpCyl(0.29, 0.25, 0.68, SHIRT, 6, 0, 1.06, 0.04), 0.22, 0, 0),
@@ -105,6 +130,13 @@ export class Crowd {
   private time = 0;
   /** Points de vie d'une silhouette (comme un zombie de la bataille). */
   hpMax = 3;
+  /** Les batiments a assieger (la bataille les remplit) et les silhouettes au contact de chacun. */
+  sites: CrowdSite[] = [];
+  /** Ce qu'on evite en se repandant au bout des files. */
+  avoid: CrowdBox[] = [];
+  readonly mob: number[] = [];
+  private readonly load: number[] = [];
+  private frame = 0;
 
   constructor(private readonly root: THREE.Object3D, private readonly lanes: CrowdLane[], count: number) {
     this.mesh = new THREE.InstancedMesh(crowdGeo(), lookMat({ vertexColors: true, emissive: 0x141a10 }), count);
@@ -133,6 +165,7 @@ export class Crowd {
       this.bodies.push({
         lane: i % lanes.length, s: 0, side: Math.random() * 2 - 1, speed: 0.8 + Math.random() * 0.7, phase: Math.random() * 6,
         depth, tint: i % TINTS.length, rise: 1, climber: depth < 2.4 && i % 3 === 0, hp: 3, dead: -1, vis: false, x: 0, z: 0, ry: 0,
+        siege: i % 5 < 3, free: false, tgt: -1, fx: 0, fz: 0, rs: 0,
       });
     }
   }
@@ -181,6 +214,88 @@ export class Crowd {
     b.rise = 0;
     b.hp = this.hpMax;
     b.dead = -1;
+    b.free = false;
+    b.tgt = -1;
+  }
+
+  /**
+   * Une silhouette entree dans le camp choisit un batiment debout, pres d'elle et de son cote du mur
+   * (les moins entoures d'abord), et une place contre sa facade, du cote d'ou elle vient.
+   */
+  private besiege(b: Body): boolean {
+    if (b.x < -18 && b.x > -24) return false;
+    const zone = b.x < -21 ? 1 : 0;
+    let best = -1;
+    let bs = Infinity;
+    for (let t = 0; t < this.sites.length; t++) {
+      const st = this.sites[t]!;
+      if (!st.on || st.zone !== zone) continue;
+      const d = Math.hypot(st.x - b.x, st.z - b.z);
+      if (d > SIEGE_R + Math.max(st.hx, st.hz) || this.load[t]! > 4 + (st.hx + st.hz) * 3.2) continue;
+      const score = d + this.load[t]! * 0.9;
+      if (score < bs) { bs = score; best = t; }
+    }
+    if (best < 0) return false;
+    const st = this.sites[best]!;
+    if (st.side) {
+      b.fx = st.x + (Math.random() * 2 - 1) * st.hx;
+      b.fz = st.z + st.side * (st.hz + 0.4 + Math.random() * 0.9);
+    } else {
+      const a = Math.atan2(b.z - st.z, b.x - st.x) + (Math.random() - 0.5) * 1.9;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const k = Math.min(st.hx / Math.max(1e-3, Math.abs(c)), st.hz / Math.max(1e-3, Math.abs(s))) + 0.4 + Math.random() * 0.7;
+      b.fx = st.x + c * k;
+      b.fz = st.z + s * k;
+    }
+    b.tgt = best;
+    b.free = true;
+    this.load[best]!++;
+    return true;
+  }
+
+  /** Au bout de sa file : une place libre au hasard dans la zone (elle y marche, puis erre). */
+  private spillTo(b: Body, sp: CrowdSpill): void {
+    for (let k = 0; k < 5; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 2 + (sp.r - 2) * Math.sqrt(Math.random());
+      const x = Math.max(sp.minX, Math.min(sp.maxX, sp.x + Math.cos(a) * r));
+      const z = Math.max(sp.minZ, Math.min(sp.maxZ, sp.z + Math.sin(a) * r));
+      if (this.avoid.some((o) => Math.abs(o.x - x) < o.hx + 0.5 && Math.abs(o.z - z) < o.hz + 0.5)) continue;
+      b.fx = x;
+      b.fz = z;
+      b.free = true;
+      b.tgt = -3;
+      b.rs = -Math.random() * 3;
+      return;
+    }
+  }
+
+  /** Plus rien a cogner : elle marche vers le point le plus proche de sa file, puis la suit a nouveau. */
+  private rejoin(b: Body): void {
+    const l = this.lanes[b.lane]!;
+    const c = this.cum[b.lane]!;
+    let bs = b.s;
+    let bd = Infinity;
+    for (let i = 1; i < l.pts.length; i++) {
+      const a = l.pts[i - 1]!, p = l.pts[i]!;
+      const vx = p.x - a.x;
+      const vz = p.z - a.z;
+      const l2 = vx * vx + vz * vz || 1;
+      const k = Math.max(0, Math.min(1, ((b.x - a.x) * vx + (b.z - a.z) * vz) / l2));
+      const d = Math.hypot(a.x + vx * k - b.x, a.z + vz * k - b.z);
+      if (d < bd) { bd = d; bs = c[i - 1]! + k * Math.sqrt(l2); }
+    }
+    const x = b.x;
+    const z = b.z;
+    b.s = Math.max(bs, this.holdS(b.lane) + 3.1);
+    this.at(b);
+    b.fx = b.x;
+    b.fz = b.z;
+    b.x = x;
+    b.z = z;
+    b.rs = b.s;
+    b.tgt = -2;
   }
 
   /** La silhouette debout et visible la plus proche de `p`, a moins de `r` m (null sinon). */
@@ -283,6 +398,16 @@ export class Crowd {
     let ne = 0;
     const lit = nightK > 0.05;
     sphere.radius = 1.4 + MARGIN;
+    const ns = this.sites.length;
+    this.frame++;
+    for (let t = 0; t < ns; t++) {
+      this.mob[t] = 0;
+      this.load[t] = 0;
+    }
+    for (let i = 0; i < this.shown; i++) {
+      const b = this.bodies[i]!;
+      if (b.free && b.tgt >= 0 && b.dead < 0) this.load[b.tgt]!++;
+    }
     for (let i = 0; i < this.shown; i++) {
       const b = this.bodies[i]!;
       if (b.dead >= 0) {
@@ -322,19 +447,62 @@ export class Crowd {
         stop = Math.min(hold - FRONT, hold - b.depth * (1 - 0.35 * strain) + wave);
         held = b.s > hold - DEPTH - 1;
       }
+      // Entree dans le camp : une sur deux ou presque part assieger un batiment (essai toutes les 10 images).
+      if (open && !b.free && b.siege && ns && b.rise >= 1 && b.s > hold + 3 && (i + this.frame) % 10 === 0) this.besiege(b);
+      // Son batiment est tombe : un autre, sinon retour a la file.
+      if (b.free && b.tgt >= 0 && !this.sites[b.tgt]!.on && !this.besiege(b)) {
+        // Dans la cour, on erre sur place ; ailleurs, retour a la file.
+        const sp = this.lanes[b.lane]!.spill;
+        if (sp && b.x < sp.maxX) this.spillTo(b, sp);
+        else this.rejoin(b);
+      }
       // Tout pres du joueur sans pouvoir devenir un vrai zombie : on piétine (jamais au travers de lui).
-      this.at(b);
+      if (!b.free) this.at(b);
       const dp = Math.hypot(b.x - player.x, b.z - player.z);
       if (open && b.s > hold && convert && dp < near && b.rise >= 1 && convert(b.x, b.z, b.ry)) {
         this.restart(b);
         continue;
       }
       const blocked = open && dp < 2.4;
-      if (!blocked) {
-        if (b.s < stop) b.s = Math.min(stop, b.s + b.speed * rush * dt * (0.7 + 0.3 * Math.abs(Math.sin(b.phase))));
-        else if (!open) b.s = Math.max(stop, b.s - 0.6 * dt);
+      let pound = false;
+      if (b.free) {
+        // Hors de la file : droit sur sa place, puis on cogne la facade.
+        const dx = b.fx - b.x;
+        const dz = b.fz - b.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.25) {
+          if (!blocked) {
+            const v = Math.min(d, b.speed * 1.5 * dt * (0.7 + 0.3 * Math.abs(Math.sin(b.phase))));
+            b.x += (dx / d) * v;
+            b.z += (dz / d) * v;
+          }
+          b.ry = Math.atan2(dx, dz);
+        } else if (b.tgt >= 0) {
+          const st = this.sites[b.tgt]!;
+          b.ry = Math.atan2(st.x - b.x, st.z - b.z);
+          this.mob[b.tgt]!++;
+          pound = true;
+        } else if (b.tgt === -3) {
+          // Elle erre au bout de sa file : un batiment a cogner pres d'elle, sinon une autre place.
+          b.rs += dt;
+          if (b.rs > 3 + (i % 4) && !(b.siege && ns && this.besiege(b))) this.spillTo(b, this.lanes[b.lane]!.spill!);
+        } else {
+          // De retour sur sa file.
+          b.free = false;
+          b.tgt = -1;
+          b.s = b.rs;
+          this.at(b);
+        }
+      } else {
+        if (!blocked) {
+          if (b.s < stop) b.s = Math.min(stop, b.s + b.speed * rush * dt * (0.7 + 0.3 * Math.abs(Math.sin(b.phase))));
+          else if (!open) b.s = Math.max(stop, b.s - 0.6 * dt);
+        }
+        this.at(b);
+        // Au bout d'une file ouverte qui se repand : plus de queue, on s'eparpille.
+        const sp = this.lanes[b.lane]!.spill;
+        if (open && sp && b.s >= Math.min(stop, end - 2.5) - 0.05 && b.rise >= 1) this.spillTo(b, sp);
       }
-      this.at(b);
       sphere.center.set(b.x, 1, b.z);
       b.vis = frustum.intersectsSphere(sphere);
       if (!b.vis) continue;
@@ -352,9 +520,13 @@ export class Crowd {
           lift = Math.max(0, k) * (0.32 + 0.12 * Math.sin(b.phase * 0.7));
           pitch = 0.35 + 0.45 * strain;
         }
+      } else if (pound) {
+        // Contre une facade : le buste plonge, les bras cognent.
+        pitch = 0.22 + Math.abs(Math.sin(b.phase * 1.6)) * 0.3;
+        sway = Math.sin(b.phase * 0.5) * 0.16;
       } else if (blocked) sway = Math.sin(b.phase * 0.5) * 0.16;
       const sink = (1 - b.rise) * 1.7;
-      tmpE.set(pitch, b.ry + (held ? Math.sin(b.phase * 0.3) * 0.22 : 0), sway);
+      tmpE.set(pitch, b.ry + (held || pound ? Math.sin(b.phase * 0.3) * 0.22 : 0), sway);
       tmpQ.setFromEuler(tmpE);
       tmpP.set(b.x, Math.abs(Math.sin(b.phase)) * 0.06 + lift - sink, b.z);
       tmpS.setScalar(0.96 + (i % 5) * 0.03);

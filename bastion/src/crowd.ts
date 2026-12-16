@@ -27,6 +27,10 @@ const TINTS = [new THREE.Color(1, 1, 1), new THREE.Color(0.74, 0.8, 0.92)];
 const MARGIN = 2;
 /** Profondeur maximale de la cohue devant un mur (m). */
 const DEPTH = 7;
+/** Le premier rang s'arrete a cette distance du mur : jamais une tete au travers du grillage (m). */
+const FRONT = 0.6;
+/** Un vrai zombie pris dans la foule apparait au moins a cette distance devant le mur (m). */
+const TAKE_BACK = 1.3;
 
 /** Une file : son trace (du lointain vers le camp), sa largeur, son arret devant le mur. */
 export interface CrowdLane {
@@ -50,6 +54,12 @@ interface Body {
   rise: number;
   /** Une grimpeuse (un corps sur trois du premier rang monte sur les autres). */
   climber: boolean;
+  /** Points de vie (les tirs du joueur, des soldats et des miradors). */
+  hp: number;
+  /** -1 : debout ; sinon depuis combien de temps elle tombe (s). */
+  dead: number;
+  /** Dans le champ a la derniere image (on ne vise que ce qu'on voit). */
+  vis: boolean;
   x: number;
   z: number;
   ry: number;
@@ -93,6 +103,8 @@ export class Crowd {
   /** Silhouettes en marche (0 : aucune ; elles arrivent par paquets). */
   private shown = 0;
   private time = 0;
+  /** Points de vie d'une silhouette (comme un zombie de la bataille). */
+  hpMax = 3;
 
   constructor(private readonly root: THREE.Object3D, private readonly lanes: CrowdLane[], count: number) {
     this.mesh = new THREE.InstancedMesh(crowdGeo(), lookMat({ vertexColors: true, emissive: 0x141a10 }), count);
@@ -120,7 +132,7 @@ export class Crowd {
       const depth = Math.random() * Math.random() * DEPTH;
       this.bodies.push({
         lane: i % lanes.length, s: 0, side: Math.random() * 2 - 1, speed: 0.8 + Math.random() * 0.7, phase: Math.random() * 6,
-        depth, tint: i % TINTS.length, rise: 1, climber: depth < 2.4 && i % 3 === 0, x: 0, z: 0, ry: 0,
+        depth, tint: i % TINTS.length, rise: 1, climber: depth < 2.4 && i % 3 === 0, hp: 3, dead: -1, vis: false, x: 0, z: 0, ry: 0,
       });
     }
   }
@@ -156,6 +168,8 @@ export class Crowd {
         const stop = this.end(b.lane) - b.depth;
         b.s = Math.random() < 0.55 ? stop : Math.random() * stop;
         b.rise = 1;
+        b.hp = this.hpMax;
+        b.dead = -1;
       } else this.restart(b);
     }
     this.shown = to;
@@ -165,6 +179,37 @@ export class Crowd {
   private restart(b: Body): void {
     b.s = Math.random() * 3;
     b.rise = 0;
+    b.hp = this.hpMax;
+    b.dead = -1;
+  }
+
+  /** La silhouette debout et visible la plus proche de `p`, a moins de `r` m (null sinon). */
+  nearest(p: P2, r: number): { i: number; d: number } | null {
+    let best = -1;
+    let bd = r;
+    for (let i = 0; i < this.shown; i++) {
+      const b = this.bodies[i]!;
+      if (b.dead >= 0 || b.rise < 1 || !b.vis) continue;
+      const d = Math.hypot(b.x - p.x, b.z - p.z);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best < 0 ? null : { i: best, d: bd };
+  }
+
+  /** Ou viser la silhouette `i` (le buste). */
+  aim(i: number, out: THREE.Vector3): THREE.Vector3 {
+    const b = this.bodies[i]!;
+    return out.set(b.x, 1.1, b.z);
+  }
+
+  /** Un tir sur la silhouette `i` : rend vrai si elle tombe (elle se couche, s'enfonce, puis repart du bout de sa file). */
+  hit(i: number, dmg: number): boolean {
+    const b = this.bodies[i]!;
+    if (b.dead >= 0) return false;
+    b.hp -= dmg;
+    if (b.hp > 0) return false;
+    b.dead = 0;
+    return true;
   }
 
   /** Une breche : la file `l` se deverse dans le camp. */
@@ -205,13 +250,20 @@ export class Crowd {
     let bd = maxD;
     for (let i = 0; i < this.shown; i++) {
       const b = this.bodies[i]!;
-      if (b.rise < 1 || !lanes.includes(b.lane)) continue;
+      if (b.rise < 1 || b.dead >= 0 || !lanes.includes(b.lane)) continue;
       // Pres du mur (ou deja dans le camp, file ouverte).
       if (!this.open[b.lane] && b.s < this.holdS(b.lane) - 3.5) continue;
       const d = Math.hypot(b.x - near.x, b.z - near.z);
       if (d < bd) { bd = d; best = b; }
     }
     if (!best) return null;
+    // File fermee : le vrai zombie nait bien devant le mur, jamais a cheval dessus (il passerait de l'autre cote).
+    if (!this.open[best.lane]) {
+      const s0 = best.s;
+      best.s = Math.min(best.s, this.holdS(best.lane) - TAKE_BACK);
+      this.at(best);
+      best.s = s0;
+    }
     const out = { x: best.x, z: best.z, ry: best.ry };
     this.restart(best);
     return out;
@@ -233,6 +285,26 @@ export class Crowd {
     sphere.radius = 1.4 + MARGIN;
     for (let i = 0; i < this.shown; i++) {
       const b = this.bodies[i]!;
+      if (b.dead >= 0) {
+        // Abattue : elle bascule, reste a terre un instant, s'enfonce, puis repart du bout de sa file.
+        b.dead += dt;
+        if (b.dead > 1.4) {
+          this.restart(b);
+          continue;
+        }
+        sphere.center.set(b.x, 1, b.z);
+        b.vis = frustum.intersectsSphere(sphere);
+        if (!b.vis) continue;
+        tmpE.set(-Math.min(1.5, b.dead * 5), b.ry, 0);
+        tmpQ.setFromEuler(tmpE);
+        tmpP.set(b.x, -Math.max(0, b.dead - 0.8) * 1.6, b.z);
+        tmpS.setScalar(0.96 + (i % 5) * 0.03);
+        tmpM.compose(tmpP, tmpQ, tmpS);
+        this.mesh.setMatrixAt(n, tmpM);
+        this.mesh.setColorAt(n, TINTS[b.tint]!);
+        n++;
+        continue;
+      }
       b.phase += dt * (2.6 + b.speed);
       if (b.rise < 1) b.rise = Math.min(1, b.rise + dt * 0.8);
       const open = this.open[b.lane]!;
@@ -247,7 +319,7 @@ export class Crowd {
       else {
         // Les rangs poussent par vagues, d'autant plus fort que le mur souffre.
         const wave = Math.sin(time * 2.3 - b.depth * 1.1 + b.side * 1.7) * (0.25 + 0.4 * strain);
-        stop = hold - b.depth * (1 - 0.35 * strain) + wave;
+        stop = Math.min(hold - FRONT, hold - b.depth * (1 - 0.35 * strain) + wave);
         held = b.s > hold - DEPTH - 1;
       }
       // Tout pres du joueur sans pouvoir devenir un vrai zombie : on piétine (jamais au travers de lui).
@@ -264,7 +336,8 @@ export class Crowd {
       }
       this.at(b);
       sphere.center.set(b.x, 1, b.z);
-      if (!frustum.intersectsSphere(sphere)) continue;
+      b.vis = frustum.intersectsSphere(sphere);
+      if (!b.vis) continue;
       // Contre le mur : on cogne (le buste plonge), les grimpeuses montent sur le premier rang.
       const front = held && b.s > hold - 1.3;
       let lift = 0;
@@ -275,7 +348,8 @@ export class Crowd {
         sway = Math.sin(b.phase * 0.5) * 0.16;
         if (b.climber && b.s > hold - 2.6) {
           const k = (0.35 + 0.65 * strain) * (1 - (hold - b.s) / 2.6);
-          lift = Math.max(0, k) * (0.7 + 0.25 * Math.sin(b.phase * 0.7));
+          // Elles montent sur le premier rang sans jamais passer la tete au-dessus des barbeles.
+          lift = Math.max(0, k) * (0.32 + 0.12 * Math.sin(b.phase * 0.7));
           pitch = 0.35 + 0.45 * strain;
         }
       } else if (blocked) sway = Math.sin(b.phase * 0.5) * 0.16;

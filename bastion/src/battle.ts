@@ -63,6 +63,8 @@ export interface BattleCtx {
   ko: () => boolean;
   /** Tir (traceur, eclats, sons) ; vrai si le zombie tombe. `own` : tir du joueur. */
   shoot(z: Zombie, from: THREE.Vector3, dmg: number, own: boolean): boolean;
+  /** Un tir sans zombie du pool au bout (une silhouette de la foule) : traceur, eclair, son. */
+  fire(from: THREE.Vector3, to: THREE.Vector3, own: boolean): void;
   /** Le cadre d'objectif du jeu (icone vide : cache). */
   objective(icon: string, text: string): void;
   toast(text: string): void;
@@ -145,7 +147,7 @@ const PUFFS = 7;
 /** Foyers d'incendie qui naissent pendant la chute (tentes, groupe, pick-up, miradors). */
 const FIRE_SLOTS = 14;
 /** Altitude de Faucon quand il tourne au-dessus du camp (sous la camera du jeu, qui est a ~24 m). */
-const ALT = 12;
+const ALT = 15;
 
 /**
  * Les files de la foule. Fermees, elles butent sur un mur (indice `hold`) ; ouvertes (breche), elles
@@ -167,7 +169,7 @@ const NORTH_LANES = [2, 3, 4];
 
 // Durees des phases (s) : P0 arrivee, P1 « cours » (au plus), P2 le mur nord, P3 la breche,
 // P4 la fuite (au plus), P5 le decollage, P6 cachette (au plus), P7 le lendemain.
-const DUR = [14, 20, 52, 48, 30, 7.5, 14, 6];
+const DUR = [14, 20, 52, 48, 30, 7.5, 30, 6];
 /** Tenir la dalle pendant que Faucon se pose (s). */
 const PAD_HOLD = 11;
 /**
@@ -196,6 +198,7 @@ interface TentSlot { x: number; z: number; ry: number; fall: number; burn: boole
 
 const tmpV = new THREE.Vector3();
 const tmpV2 = new THREE.Vector3();
+const tmpAim = new THREE.Vector3();
 const tmpM = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
 const tmpQ2 = new THREE.Quaternion();
@@ -270,6 +273,8 @@ export class Battle {
   readonly zombieWalls: Segment[];
   readonly solids: Circle[];
   private readonly crowd: Crowd;
+  /** Ou le joueur vise quand sa cible est une silhouette de la foule. */
+  private readonly aimV = new THREE.Vector3();
   private readonly soldiers: Figure[] = [];
   private readonly people: Figure[] = [];
   private readonly rescues: Rescue[] = [];
@@ -361,6 +366,7 @@ export class Battle {
 
     this.decor();
     this.crowd = new Crowd(this.stage, LANES, ctx.weak ? 200 : 290);
+    this.crowd.hpMax = BATTLE_HP;
 
     // Soldats (tenue olive, casque, fusil) et refugies : silhouettes par instances, sans ombre.
     this.soldierMesh = figureMeshes(this.stage, POSTS.length);
@@ -621,6 +627,11 @@ export class Battle {
   /** Temps dans la phase (tests). */
   get time(): number {
     return this.t;
+  }
+
+  /** La course aux urgences : les coups font mal, jamais jusqu'au K.O. (la scene va au bout). */
+  get mercy(): boolean {
+    return this.phase === 6;
   }
 
   /** Soldats encore debout. */
@@ -889,22 +900,20 @@ export class Battle {
           this.landing = true;
           for (const s of this.soldiers) if (s.dead < 0) s.to = this.pathTo(s, BOARD);
           for (const f of this.people) if (!(f as Rescue).name && f.on) f.to = this.pathTo(f, BOARD);
-          for (const r of this.rescues) r.tag.classList.remove('off');
+          // Les civils courent d'eux-memes a l'helico (rien a escorter : on fuit avec eux).
+          for (const r of this.rescues) if (r.on) { r.to = this.pathTo(r, BOARD); r.speed = 2.4; r.crouch = false; }
           this.ui.wall.classList.add('off');
           this.breakWest();
         }
         if (this.once('nw', 3)) this.topple(2, false);
-        if (this.once('alone', 10)) for (const r of this.rescues) if (!r.follow && r.on) { r.to = this.pathTo(r, BOARD); r.speed = 2.2; r.crouch = false; }
-        this.gather();
         const atPad = Math.hypot(player.position.x - BOARD.x, player.position.z - BOARD.z) < 5.5;
         // Arrive a la dalle (ou trop tard) : Faucon descend, il faut tenir jusqu'a ce qu'il touche.
         if (this.padT < 0 && (atPad || this.t >= DUR[4]!)) {
           this.padT = 0;
           this.say('Faucon se pose ! Tiens la dalle !', 3.4);
         }
-        const folk = this.saved + this.rescues.filter((r) => r.follow && r.on).length;
         if (this.padT < 0) {
-          this.ctx.objective('🚁', `Fuis jusqu’à l’hélico ! 🏃 ${folk}/6`);
+          this.ctx.objective('🚁', 'Fuis jusqu’à l’hélico !');
           goal = BOARD;
           camX -= 3;
           // La horde aux trousses : derriere (est), et des cotes, hors du champ.
@@ -912,7 +921,7 @@ export class Battle {
         } else {
           this.padT += sdt;
           const left = Math.max(0, Math.ceil(PAD_HOLD - this.padT));
-          this.ctx.objective('🚁', `Tiens la dalle : ${left} s ! 🏃 ${folk}/6`);
+          this.ctx.objective('🚁', `Tiens la dalle : ${left} s !`);
           if (!atPad) goal = BOARD;
           // Ils deferlent du camp par le passage, et de la cour.
           if (this.every('padRush', 0.45, sdt)) this.spawnHidden([{ x: -17, z: 0.4 }, { x: -20, z: 4 }, { x: -30, z: -12.5 }, { x: -36, z: 9 }, { x: -22, z: -9 }, { x: -15, z: -5 }], Math.random() < 0.4 ? 'runner' : 'walker');
@@ -947,7 +956,8 @@ export class Battle {
           goal = ER_DOOR;
           if (this.once('run', 0)) this.alarm('🏃 Cours aux urgences !');
           if (this.every('heels', 0.6, sdt)) this.spawnHidden([{ x: -24, z: -1 }, { x: -26, z: 3 }, { x: -30, z: -12 }, { x: -22, z: -6 }], Math.random() < 0.6 ? 'runner' : 'walker');
-          if (Math.hypot(player.position.x - ER_DOOR.x, player.position.z - ER_DOOR.z) < 2.2 || this.t > DUR[6]! || this.ctx.ko()) this.startFade();
+          // Jamais coupe avant la porte : pas de K.O. ici (voir `mercy`), et 30 s pour y aller.
+          if (Math.hypot(player.position.x - ER_DOOR.x, player.position.z - ER_DOOR.z) < 2.2 || this.t > DUR[6]!) this.startFade();
         }
         break;
       }
@@ -1390,22 +1400,6 @@ export class Battle {
   }
 
   /** La fuite : un refugie terre se leve et te suit quand tu passes pres de lui ; a la dalle, il monte a bord. */
-  private gather(): void {
-    const p = this.ctx.player.position;
-    for (const r of this.rescues) {
-      if (!r.on || r.follow) continue;
-      if (Math.hypot(r.x - p.x, r.z - p.z) < 5.5) {
-        r.follow = true;
-        r.crouch = false;
-        r.slot = this.rescues.filter((q) => q.follow).length;
-        r.to = [];
-        r.tag.classList.add('off');
-        sfx.sfxObjective();
-        this.ctx.toast(`🏃 ${r.name} te suit !`);
-      }
-    }
-  }
-
   /** Faucon decolle : ceux qui sont a la dalle montent a bord ; le joueur reste. */
   private takeoff(): void {
     if (this.takeoffT >= 0) return;
@@ -1414,12 +1408,8 @@ export class Battle {
     this.say('Plus de place ! Cache-toi, on reviendra !', 5);
     for (const r of this.rescues) r.tag.classList.add('off');
     const near = (f: Figure) => Math.hypot(f.x - BOARD.x, f.z - BOARD.z) < 8;
-    for (const r of this.rescues) {
-      if (!r.on) continue;
-      if (r.follow || near(r)) {
-        this.board(r);
-      } else r.to = this.pathTo(r, ER_DOOR);
-    }
+    // Les six civils montent tous (ils couraient devant le joueur) : c'est lui qui reste.
+    for (const r of this.rescues) this.board(r);
     // Les autres montent s'ils sont a la dalle ; trop loin, ils filent se cacher eux aussi.
     for (const f of [...this.people, ...this.soldiers]) {
       if (!f.on || f.dead >= 0 || (f as Rescue).name) continue;
@@ -1437,9 +1427,31 @@ export class Battle {
 
   // ---------------------------------------------------------------- ce qui vit
 
+  /** La cible la plus proche a moins de `r` m : un vrai zombie, ou une silhouette de la foule (tous tombent). */
+  private pick(p: THREE.Vector3, r: number): { z: Zombie | null; i: number } | null {
+    const z = this.ctx.horde.nearest(p, r);
+    const c = this.crowd.nearest(p, z ? Math.min(r, z.root.position.distanceTo(p)) : r);
+    if (c) return { z: null, i: c.i };
+    return z ? { z, i: -1 } : null;
+  }
+
+  /** Un tir sur la cible : vrai si elle tombe. */
+  private hitTarget(tg: { z: Zombie | null; i: number }, from: THREE.Vector3, dmg: number, own: boolean): boolean {
+    if (tg.z) return this.ctx.shoot(tg.z, from, dmg, own);
+    const to = this.crowd.aim(tg.i, tmpV2);
+    this.ctx.fire(from, to, own);
+    if (this.crowd.hit(tg.i, dmg)) {
+      this.ctx.particles.burst(to, [0x93b46c, 0xb8b0a0, 0x6f8f4a], 20, { speed: 5, up: 4, size: 0.18, life: 1 });
+      sfx.sfxSplat();
+      return true;
+    }
+    this.ctx.particles.burst(to, [0x93b46c, 0xb8b0a0], 4, { speed: 3, up: 2, size: 0.11, life: 0.45 });
+    return false;
+  }
+
   /** Tout ce qui vit pendant le combat : tirs, soldats, refugies, foule, Faucon, fumees, palissade. */
   private live(dt: number, time: number): void {
-    const { player, horde } = this.ctx;
+    const { player } = this.ctx;
     // Le fusil lance : un arc de 0,5 s de la grille aux mains du joueur.
     if (this.tossT >= 0) {
       this.tossT += dt;
@@ -1461,12 +1473,12 @@ export class Battle {
           sfx.sfxClang();
         }
       }
-      const z = horde.nearest(player.position, LOAN.range);
-      player.aiming = z ? z.root.position : null;
-      if (z && this.fireClock <= 0 && this.reloadT <= 0) {
+      const tg = this.pick(player.position, LOAN.range);
+      player.aiming = !tg ? null : tg.z ? tg.z.root.position : this.crowd.aim(tg.i, this.aimV);
+      if (tg && this.fireClock <= 0 && this.reloadT <= 0) {
         this.fireClock = LOAN.interval;
         const from = tmpV.set(Math.sin(player.heading), 0, Math.cos(player.heading)).multiplyScalar(0.9).add(player.position).setY(1.2);
-        if (this.ctx.shoot(z, from, LOAN.damage, true)) this.kills++;
+        if (this.hitTarget(tg, from, LOAN.damage, true)) this.kills++;
         if (--this.ammo <= 0) {
           this.reloadT = LOAN.reload;
           sfx.sfxNope();
@@ -1479,19 +1491,20 @@ export class Battle {
         if (s.dead >= 0 || s.to.length) return;
         this.soldierClock[i]! -= dt;
         if (this.soldierClock[i]! > 0) return;
-        const z = horde.nearest(tmpV.set(s.x, 0, s.z), 15);
-        this.soldierClock[i] = z ? SOLDIER_EVERY + Math.random() * 0.8 : 0.4;
-        if (!z) return;
-        s.ry = Math.atan2(z.root.position.x - s.x, z.root.position.z - s.z);
-        this.ctx.shoot(z, tmpV.set(s.x + Math.sin(s.ry) * 0.7, 1.15, s.z + Math.cos(s.ry) * 0.7), 1, false);
+        const tg = this.pick(tmpV.set(s.x, 0, s.z), 15);
+        this.soldierClock[i] = tg ? SOLDIER_EVERY + Math.random() * 0.8 : 0.4;
+        if (!tg) return;
+        const at = tg.z ? tg.z.root.position : this.crowd.aim(tg.i, tmpAim);
+        s.ry = Math.atan2(at.x - s.x, at.z - s.z);
+        this.hitTarget(tg, tmpV.set(s.x + Math.sin(s.ry) * 0.7, 1.15, s.z + Math.cos(s.ry) * 0.7), 1, false);
       });
       this.ctx.towers.forEach((tw, i) => {
         if (this.towerFall[i]! > 0) return;
         this.towerClock[i]! -= dt;
         if (this.towerClock[i]! > 0) return;
-        const z = horde.nearest(tmpV.set(tw.x, 0, tw.z), 17);
-        this.towerClock[i] = z ? TOWER_EVERY * (this.power ? 1 : 1.4) : 0.4;
-        if (z) this.ctx.shoot(z, tw.muzzle, 1, false);
+        const tg = this.pick(tmpV.set(tw.x, 0, tw.z), 17);
+        this.towerClock[i] = tg ? TOWER_EVERY * (this.power ? 1 : 1.4) : 0.4;
+        if (tg) this.hitTarget(tg, tw.muzzle, 1, false);
       });
     }
     // Les miradors qui tombent (1,2 s), dans la poussiere.
@@ -1683,8 +1696,9 @@ export class Battle {
     }
     if (!this.landing) {
       const a = time * 0.32;
-      const x = -4 + Math.cos(a) * 17;
-      const z = 2 + Math.sin(a) * 13;
+      // Au-dessus du camp, sans jamais deborder sur les immeubles de la Rue Haute (nord).
+      const x = -4 + Math.cos(a) * 16;
+      const z = 3 + Math.sin(a) * 8;
       ch.pose(x, ALT, z, a + Math.PI, time, 0.12, -0.25);
       this.heliX = x;
       this.heliZ = z;

@@ -7256,6 +7256,15 @@ function startBattle(): void {
     camDist: () => camDist,
     ko: () => ko > 0,
     shoot: (z, from, dmg, own) => shoot(z, from, dmg, own, !own),
+    fire: (from, to, own) => {
+      tracers.fire(from, to, own ? 0.09 : 0.14);
+      if (own) {
+        muzzle.position.copy(from);
+        muzzle.intensity = 45;
+      } else towerFlash(from);
+      particles.burst(from, [0xfff1a8, 0xffc870], 3, { speed: 2, up: 1, size: 0.07, life: 0.15, gravity: 0 });
+      sfx.sfxShot();
+    },
     objective: (icon, text) => {
       ui.objective.classList.toggle('off', !icon);
       setText(ui.objIcon, icon);
@@ -7287,7 +7296,8 @@ function battleStep(dt: number, time: number): void {
     muzzle.intensity = Math.max(0, muzzle.intensity - sdt * 400);
     const contacts = horde.update(sdt, player.position, b.zombieWalls, b.solids, nightK, b.pal, (s, at, z) => b.onWall(s, at, z));
     // Au plus deux contacts comptes : une cohue fait tomber en 3 s, jamais d'un coup.
-    hurt(sdt, b.safe ? 0 : Math.min(2, contacts));
+    // La course aux urgences va toujours au bout : sous 20 PV, les coups ne font plus rien.
+    hurt(sdt, b.safe || (b.mercy && player.hp < 20) ? 0 : Math.min(2, contacts));
     bus.update(sdt, time);
     particles.update(sdt);
     tracers.update(sdt);
@@ -7328,7 +7338,7 @@ function battleOver(r: BattleResult): void {
     <p>Le Refuge est tombé cette nuit. Faucon a emmené les survivants au nord : à toi de le relever.</p>
     <div class="stats">
       <div><b>🧟 ${r.kills}</b><span>zombies abattus</span></div>
-      <div><b>🏃 ${r.saved}/6</b><span>réfugiés sauvés</span></div>
+      <div><b>🚁 ${r.saved}</b><span>civils évacués par Faucon</span></div>
       <div><b>💎 +${gems}</b><span>gemmes (1 pour 8 zombies)</span></div>
       <div><b>🪖</b><span>Treillis du Refuge</span></div>
     </div>

@@ -148,3 +148,9 @@ export function sfxBoom(): void {
   burst(0.4, 0.7, 120, 0.5);
   tone(72, 0.7, 'sine', 0.32, 0, 32);
 }
+
+/** Un battement de coeur (blesse pendant la bataille) : deux coups sourds. */
+export function sfxHeart(): void {
+  tone(58, 0.16, 'sine', 0.42, 0, 40);
+  tone(52, 0.2, 'sine', 0.32, 0.2, 36);
+}

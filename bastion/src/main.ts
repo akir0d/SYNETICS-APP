@@ -54,7 +54,7 @@ import { placeFoot, repairStand } from './city/geom';
 import { CP } from './city/plan';
 import { Pickup } from './city/pickup';
 import { GarageLid } from './garage';
-import { departTo, markChapter, pickupReady, takeArrival } from './trip';
+import { departTo, markChapter, pickupReady, refugeFallen, takeArrival } from './trip';
 import { Chopper } from './city/chopper';
 import { cityCaravanCart } from './city/refugees';
 import type { Box as CityBox, Disc, P2, SalvageKind } from './city/types';
@@ -5879,8 +5879,12 @@ function askTrip(): void {
   const note = pickupReady('ville')
     ? 'Ta partie de la vallée reste sauvegardée, gains hors ligne compris. Tu pourras revenir quand tu veux.'
     : 'Ta partie de la vallée reste sauvegardée, gains hors ligne compris. En ville, ton pick-up devra être réparé au garage du Refuge avant de pouvoir revenir.';
+  // Premier depart : le Refuge appelle encore a l'aide (l'appel radio de la vallee).
+  const call = refugeFallen()
+    ? 'Ton pick-up blindé t’attend au garage. La route de l’ouest mène au Refuge.'
+    : 'Le Refuge appelle à l’aide : ils sont des milliers à ses portes. Ton pick-up blindé t’attend au garage.';
   choiceModal(`<div class="modal-big">🚙</div><h2>Partir pour la ville ?</h2>
-    <p>Ton pick-up blindé t’attend au garage. La route de l’ouest mène au Refuge.</p>
+    <p>${call}</p>
     <p class="muted">${note}</p>`, [{ label: '🌆 Partir pour la ville', act: startTrip }, { label: 'Rester' }]);
 }
 
@@ -6993,19 +6997,24 @@ function drawFrame(): void {
     if (o?.progress && o.progress() !== objProg) renderObjective();
   }
   const objTgt = blk ? blk.at : currentObjective()?.target() ?? null;
+  // La bataille donne son prochain point d'etape (ligne droite degagee) et son but (le chevron).
   const tgt: P2 | null = bv ? bv.guide : objTgt;
-  guide.visible = !!tgt;
+  const mark: P2 | null = bv ? bv.mark : objTgt;
+  guide.visible = !!mark;
   groundArrow.visible = false;
-  if (tgt) {
-    guide.position.set(tgt.x, 3.2 + Math.abs(Math.sin(time * 3)) * 0.5, tgt.z);
+  if (mark) {
+    guide.position.set(mark.x, 3.2 + Math.abs(Math.sin(time * 3)) * 0.5, mark.z);
     guide.rotation.y += dt * 2;
+  }
+  if (tgt) {
     let dx = tgt.x - player.position.x;
     let dz = tgt.z - player.position.z;
     let d = Math.hypot(dx, dz);
-    if (d > 5) {
+    if (d > (bv ? 1.2 : 5)) {
       // Ville : la fleche suit le chemin (porte du Refuge, coins des ilots), pas la ligne droite
-      // qui bute sur le grillage.
-      if (CITY) {
+      // qui bute sur le grillage. Pendant la bataille, ce chemin-la ne vaut rien (le Refuge intact,
+      // sa palissade a part) : la bataille donne deja un point droit devant, sur ses allees.
+      if (CITY && !bv) {
         const wp = route(player.position, navDest.set(tgt.x, 0, tgt.z), navAll);
         const wx = wp.x - player.position.x;
         const wz = wp.z - player.position.z;
@@ -7225,6 +7234,8 @@ function restoreRings(): void {
 /** Lance la Chute du Refuge (partie vierge de la ville, ou repetition du mode test). */
 function startBattle(): void {
   stageRefuge(true);
+  // Aucune fleche d'alerte au bord de l'ecran pendant la bataille (elles visent les murs de la ville).
+  for (const el of edgeArrows) el.classList.add('off');
   // Les emprises des batiments que le camp de niveau 1 n'a pas encore (poste de commandement, tentes...).
   const extra: Disc[] = [];
   for (const e of EXT) if (!extShown.has(e.id)) extra.push(...(CP.foot[e.id] ? placeFoot(CP.foot[e.id]!, e.x, e.z, 0) : [{ x: e.x, z: e.z, r: e.r }]));
@@ -7275,7 +7286,8 @@ function battleStep(dt: number, time: number): void {
     fadeTowerFlashes(sdt);
     muzzle.intensity = Math.max(0, muzzle.intensity - sdt * 400);
     const contacts = horde.update(sdt, player.position, b.zombieWalls, b.solids, nightK, b.pal, (s, at, z) => b.onWall(s, at, z));
-    hurt(sdt, b.safe ? 0 : contacts);
+    // Au plus deux contacts comptes : une cohue fait tomber en 3 s, jamais d'un coup.
+    hurt(sdt, b.safe ? 0 : Math.min(2, contacts));
     bus.update(sdt, time);
     particles.update(sdt);
     tracers.update(sdt);

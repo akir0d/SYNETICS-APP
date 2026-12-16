@@ -88,3 +88,14 @@ export function takeArrival(): boolean {
   writeTrip(t);
   return true;
 }
+
+/** La ville a-t-elle deja vu la Chute du Refuge (sinon, le Refuge appelle encore a l'aide) ? */
+export function refugeFallen(): boolean {
+  try {
+    const raw = localStorage.getItem(SAVE_KEYS.ville);
+    const d = raw ? (JSON.parse(raw) as { city?: { intro?: unknown } } | null) : null;
+    return d?.city?.intro === 'done';
+  } catch {
+    return false;
+  }
+}

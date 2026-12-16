@@ -470,6 +470,21 @@ export class Horde {
   /** Plafond de zombies debout en meme temps (bataille d'arrivee : 36, 28 sur un appareil modeste). */
   maxAlive = Infinity;
 
+  /** Bataille d'arrivee : les zombies de la horde debout (pas les rodeurs de jour). */
+  standing(out: Zombie[] = []): Zombie[] {
+    out.length = 0;
+    for (const z of this.zs) if (!z.day && (z.state === 'walking' || z.state === 'rising')) out.push(z);
+    return out;
+  }
+
+  /** Bataille d'arrivee : un zombie loin derriere, hors du champ, quitte la scene (sans compter comme abattu). */
+  vanish(z: Zombie): void {
+    if (z.state === 'hidden') return;
+    z.state = 'hidden';
+    z.root.visible = false;
+    z.target = null;
+  }
+
   /** Genre du prochain zombie de la nuit (ville : soldats morts en fin de nuit, coureurs). */
   private nextKind(): ZombieKind {
     if (this.armoredLeft > 0 && this.toSpawn <= this.brutes + this.armoredLeft + 1) return 'armored';

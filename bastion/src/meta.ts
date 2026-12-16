@@ -232,7 +232,7 @@ const VALLEY_RADIO: { at: number; from: string; text: string }[] = [
   { at: 38, from: 'La Ville', text: 'La station avait un atelier avec un four. Fondez la ferraille : un mur de fer, ça ne se défonce pas.' },
   { at: 42, from: 'La Ville', text: 'On vous attend. Réparez ce bus, faites le plein, et venez. Il y a de la place pour tout le monde.' },
   // L'appel du Refuge, une fois le bus pret (le garage de la ferme et le pick-up blinde).
-  { at: 45, from: 'Le Refuge', text: 'Ici le Refuge, camp militaire de la ville. Ils sont des milliers. Toute aide est bienvenue.' },
+  { at: 45, from: 'Le Refuge', text: 'Ici le Refuge, camp militaire de la ville. Ils sont des milliers à nos portes, on ne tiendra pas longtemps. Toute aide est bienvenue !' },
   { at: 48, from: 'Le Refuge, une autre voix', text: 'La route est bouchée. Il vous faudra un véhicule blindé.' },
 ];
 /** L'equipe de la carte (la ville : Aicha, Hugo, Sam, Lea, Karim, Odile). */

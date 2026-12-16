@@ -2,9 +2,15 @@
 // express et la Rue Haute. Un seul InstancedMesh (environ 180 triangles par silhouette, deux teintes
 // par instanceColor, sans ombre) et un second pour les yeux (quads additifs tournes vers la camera).
 // Les matrices sont calculees sur le CPU le long de polylignes, seulement pour les silhouettes dans le
-// champ. Elles butent sur la palissade (fin de leur file) ; une file ouverte (breche) les deverse dans
-// le camp. A moins de 12 m du joueur, une silhouette devient un vrai zombie du pool si une place est
-// libre, sinon elle s'efface ; elle repart ensuite du bout de sa file. On ne leur tire pas dessus.
+// champ.
+// - Devant un mur (file fermee), elles s'entassent : des rangs qui poussent par vagues, des corps qui
+//   grimpent sur les premiers, d'autant plus que le mur souffre (`strain`).
+// - Une breche ouvre la file : elles s'y engouffrent en riviere et coulent dans le camp jusqu'au bout
+//   de leur trace, ou elles restent en cohue.
+// - Rien n'apparait ni ne disparait a l'ecran : une silhouette nouvelle (ou recyclee) sort de terre au
+//   tout debut de sa file, loin hors du champ (la bouche du metro, le bout de la voie express). Une
+//   silhouette qui devient un vrai zombie (`take`, conversion dans le camp) lui cede sa place exacte.
+// On ne leur tire pas dessus.
 
 import * as THREE from 'three';
 import { mergeColored } from './bake';
@@ -17,12 +23,12 @@ const SHIRT = 0xb8b0a0;
 const PANTS = 0x4a4a52;
 /** Deux teintes de vetements (multiplient tout le maillage : on reste discret). */
 const TINTS = [new THREE.Color(1, 1, 1), new THREE.Color(0.74, 0.8, 0.92)];
-/** Distance au joueur sous laquelle une silhouette devient un zombie du pool (ou s'efface). */
-const NEAR = 12;
 /** Marge du tri hors champ (m). */
 const MARGIN = 2;
+/** Profondeur maximale de la cohue devant un mur (m). */
+const DEPTH = 7;
 
-/** Une file : son trace (du lointain vers le camp), sa largeur, son arret devant le mur, sa breche. */
+/** Une file : son trace (du lointain vers le camp), sa largeur, son arret devant le mur. */
 export interface CrowdLane {
   pts: P2[];
   /** Largeur de la file (m) : chaque silhouette garde son decalage lateral. */
@@ -40,9 +46,10 @@ interface Body {
   /** Profondeur dans la cohue devant le mur (m). */
   depth: number;
   tint: number;
-  /** 1 : la, 0 : effacee (fondu). */
-  k: number;
-  fading: boolean;
+  /** 0 : sort de terre, 1 : debout. */
+  rise: number;
+  /** Une grimpeuse (un corps sur trois du premier rang monte sur les autres). */
+  climber: boolean;
   x: number;
   z: number;
   ry: number;
@@ -71,6 +78,9 @@ const frustum = new THREE.Frustum();
 const projView = new THREE.Matrix4();
 const sphere = new THREE.Sphere();
 
+/** Ce que rend `take` : la place exacte et le cap de la silhouette qui devient un vrai zombie. */
+export interface Taken { x: number; z: number; ry: number }
+
 export class Crowd {
   private readonly mesh: THREE.InstancedMesh;
   private readonly eyes: THREE.InstancedMesh;
@@ -78,8 +88,11 @@ export class Crowd {
   private readonly bodies: Body[] = [];
   private readonly cum: number[][];
   private readonly open: boolean[];
+  /** Effort du mur de chaque file (0 : il tient, 1 : il va ceder) : vagues et grimpeuses. */
+  readonly strain: number[];
   /** Silhouettes en marche (0 : aucune ; elles arrivent par paquets). */
   private shown = 0;
+  private time = 0;
 
   constructor(private readonly root: THREE.Object3D, private readonly lanes: CrowdLane[], count: number) {
     this.mesh = new THREE.InstancedMesh(crowdGeo(), lookMat({ vertexColors: true, emissive: 0x141a10 }), count);
@@ -101,39 +114,66 @@ export class Crowd {
       return c;
     });
     this.open = lanes.map(() => false);
+    this.strain = lanes.map(() => 0);
     for (let i = 0; i < count; i++) {
+      // Le premier rang est le plus dense : la profondeur tire vers le mur.
+      const depth = Math.random() * Math.random() * DEPTH;
       this.bodies.push({
         lane: i % lanes.length, s: 0, side: Math.random() * 2 - 1, speed: 0.8 + Math.random() * 0.7, phase: Math.random() * 6,
-        depth: Math.random() * Math.random() * 7, tint: i % TINTS.length, k: 1, fading: false, x: 0, z: 0, ry: 0,
+        depth, tint: i % TINTS.length, rise: 1, climber: depth < 2.4 && i % 3 === 0, x: 0, z: 0, ry: 0,
       });
     }
+  }
+
+  /** Abscisse du mur d'une file (fin de sa course tant qu'elle est fermee). */
+  private holdS(l: number): number {
+    return this.cum[l]![this.lanes[l]!.hold]!;
   }
 
   /** Longueur de la file jusqu'a son arret (fermee) ou jusqu'au bout (ouverte). */
   private end(l: number): number {
     const c = this.cum[l]!;
-    return this.open[l] ? c[c.length - 1]! : c[this.lanes[l]!.hold]!;
+    return this.open[l] ? c[c.length - 1]! : this.holdS(l);
+  }
+
+  /** Silhouettes en jeu. */
+  get count(): number {
+    return this.shown;
   }
 
   /**
-   * Les silhouettes deferlent : `n` de plus, reparties sur toute leur file (la tete deja au mur),
-   * sur les files `lanes` seulement si elles sont donnees.
+   * Les silhouettes deferlent : `n` de plus, sur les files `lanes` si elles sont donnees. `staged` :
+   * le decor avant la premiere image (deja contre les murs, reparties sur toute leur file) ; sinon
+   * elles sortent de terre au debut de leur file, hors du champ, et accourent.
    */
-  flood(n: number, lanes?: number[]): void {
+  flood(n: number, lanes?: number[], staged = false): void {
     const to = Math.min(this.bodies.length, this.shown + n);
     for (let i = this.shown; i < to; i++) {
       const b = this.bodies[i]!;
       if (lanes) b.lane = lanes[i % lanes.length]!;
-      b.s = Math.sqrt(Math.random()) * this.end(b.lane);
-      b.k = 1;
-      b.fading = false;
+      if (staged) {
+        // La moitie deja au mur, les autres en chemin.
+        const stop = this.end(b.lane) - b.depth;
+        b.s = Math.random() < 0.55 ? stop : Math.random() * stop;
+        b.rise = 1;
+      } else this.restart(b);
     }
     this.shown = to;
+  }
+
+  /** Une silhouette repart du bout de sa file (hors du champ) et sort de terre. */
+  private restart(b: Body): void {
+    b.s = Math.random() * 3;
+    b.rise = 0;
   }
 
   /** Une breche : la file `l` se deverse dans le camp. */
   breach(l: number): void {
     if (l >= 0 && l < this.open.length) this.open[l] = true;
+  }
+
+  isOpen(l: number): boolean {
+    return !!this.open[l];
   }
 
   /** Position sur la file (abscisse s, decalage lateral) et cap de la marche. */
@@ -147,63 +187,109 @@ export class Crowd {
     const k = Math.max(0, Math.min(1, (b.s - c[i - 1]!) / len));
     const dx = (p.x - a.x) / len;
     const dz = (p.z - a.z) / len;
-    const w = l.width * 0.5 * b.side;
+    // Dans la breche, la riviere se resserre (le passage est etroit), puis s'etale dans le camp.
+    const past = this.open[b.lane] ? b.s - this.holdS(b.lane) : -99;
+    const narrow = past > -3 && past < 4 ? 0.45 : 1;
+    const w = l.width * 0.5 * b.side * narrow;
     b.x = a.x + (p.x - a.x) * k - dz * w;
     b.z = a.z + (p.z - a.z) * k + dx * w;
     b.ry = Math.atan2(dx, dz);
   }
 
   /**
-   * Une image : marche, cohue devant le mur, conversion pres du joueur (`spawn` rend vrai si un
-   * zombie du pool a pris sa place), puis matrices des silhouettes dans le champ.
+   * Une silhouette du premier rang d'une file fermee (parmi `lanes`), la plus proche de `near`, cede
+   * sa place a un vrai zombie : on rend sa position et son cap, elle repart du debut de sa file.
    */
-  update(dt: number, player: THREE.Vector3, camera: THREE.Camera, nightK: number, spawn: (x: number, z: number) => boolean): void {
+  take(near: P2, lanes: number[], maxD = 8): Taken | null {
+    let best: Body | null = null;
+    let bd = maxD;
+    for (let i = 0; i < this.shown; i++) {
+      const b = this.bodies[i]!;
+      if (b.rise < 1 || !lanes.includes(b.lane)) continue;
+      // Pres du mur (ou deja dans le camp, file ouverte).
+      if (!this.open[b.lane] && b.s < this.holdS(b.lane) - 3.5) continue;
+      const d = Math.hypot(b.x - near.x, b.z - near.z);
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (!best) return null;
+    const out = { x: best.x, z: best.z, ry: best.ry };
+    this.restart(best);
+    return out;
+  }
+
+  /**
+   * Une image : marche, cohue devant le mur (vagues, grimpeuses), riviere dans le camp. `convert`
+   * (facultatif) : une silhouette deja entree dans le camp, a moins de `near` m du joueur, peut devenir
+   * un vrai zombie a sa place exacte (rend vrai si c'est fait). Puis matrices des silhouettes dans le champ.
+   */
+  update(dt: number, player: THREE.Vector3, camera: THREE.Camera, nightK: number, convert?: (x: number, z: number, ry: number) => boolean, near = 13): void {
+    this.time += dt;
+    const time = this.time;
     projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projView);
     let n = 0;
     let ne = 0;
     const lit = nightK > 0.05;
-    sphere.radius = 1.2 + MARGIN;
+    sphere.radius = 1.4 + MARGIN;
     for (let i = 0; i < this.shown; i++) {
       const b = this.bodies[i]!;
       b.phase += dt * (2.6 + b.speed);
-      if (b.fading) {
-        b.k -= dt * 2;
-        if (b.k <= 0) {
-          // Elle repart du bout de sa file.
-          b.fading = false;
-          b.k = 1;
-          b.s = Math.random() * 6;
-        }
-      } else {
-        const stop = this.end(b.lane) - (this.open[b.lane] ? 0 : b.depth);
-        if (b.s < stop) b.s = Math.min(stop, b.s + b.speed * dt * (0.7 + 0.3 * Math.abs(Math.sin(b.phase))));
-        else if (this.open[b.lane]) b.fading = true;
+      if (b.rise < 1) b.rise = Math.min(1, b.rise + dt * 0.8);
+      const open = this.open[b.lane]!;
+      const hold = this.holdS(b.lane);
+      const strain = this.strain[b.lane]!;
+      const end = this.end(b.lane);
+      // Loin du front, on accourt (les renforts rattrapent la cohue).
+      const rush = b.s < end - 14 ? 1.9 : 1;
+      let stop: number;
+      let held = false;
+      if (open) stop = end - b.depth * 0.6;
+      else {
+        // Les rangs poussent par vagues, d'autant plus fort que le mur souffre.
+        const wave = Math.sin(time * 2.3 - b.depth * 1.1 + b.side * 1.7) * (0.25 + 0.4 * strain);
+        stop = hold - b.depth * (1 - 0.35 * strain) + wave;
+        held = b.s > hold - DEPTH - 1;
+      }
+      // Tout pres du joueur sans pouvoir devenir un vrai zombie : on piétine (jamais au travers de lui).
+      this.at(b);
+      const dp = Math.hypot(b.x - player.x, b.z - player.z);
+      if (open && b.s > hold && convert && dp < near && b.rise >= 1 && convert(b.x, b.z, b.ry)) {
+        this.restart(b);
+        continue;
+      }
+      const blocked = open && dp < 2.4;
+      if (!blocked) {
+        if (b.s < stop) b.s = Math.min(stop, b.s + b.speed * rush * dt * (0.7 + 0.3 * Math.abs(Math.sin(b.phase))));
+        else if (!open) b.s = Math.max(stop, b.s - 0.6 * dt);
       }
       this.at(b);
-      if (!b.fading && Math.hypot(b.x - player.x, b.z - player.z) < NEAR) {
-        if (spawn(b.x, b.z)) {
-          b.s = Math.random() * 6;
-          continue;
-        }
-        b.fading = true;
-      }
       sphere.center.set(b.x, 1, b.z);
       if (!frustum.intersectsSphere(sphere)) continue;
-      // Pousse contre le mur : on tangue sur place ; en marche, on boite.
-      const held = !this.open[b.lane] && b.s >= this.end(b.lane) - b.depth - 0.01;
-      const sway = Math.sin(b.phase * 0.5) * (held ? 0.16 : 0.1);
-      const sink = b.fading ? (1 - b.k) * 1.4 : 0;
-      tmpE.set(held ? 0.08 : 0.04, b.ry + (held ? Math.sin(b.phase * 0.3) * 0.25 : 0), sway);
+      // Contre le mur : on cogne (le buste plonge), les grimpeuses montent sur le premier rang.
+      const front = held && b.s > hold - 1.3;
+      let lift = 0;
+      let pitch = 0.04;
+      let sway = Math.sin(b.phase * 0.5) * 0.1;
+      if (held) {
+        pitch = front ? 0.2 + Math.abs(Math.sin(b.phase * 1.6)) * 0.22 : 0.08;
+        sway = Math.sin(b.phase * 0.5) * 0.16;
+        if (b.climber && b.s > hold - 2.6) {
+          const k = (0.35 + 0.65 * strain) * (1 - (hold - b.s) / 2.6);
+          lift = Math.max(0, k) * (0.7 + 0.25 * Math.sin(b.phase * 0.7));
+          pitch = 0.35 + 0.45 * strain;
+        }
+      } else if (blocked) sway = Math.sin(b.phase * 0.5) * 0.16;
+      const sink = (1 - b.rise) * 1.7;
+      tmpE.set(pitch, b.ry + (held ? Math.sin(b.phase * 0.3) * 0.22 : 0), sway);
       tmpQ.setFromEuler(tmpE);
-      tmpP.set(b.x, Math.abs(Math.sin(b.phase)) * 0.06 - sink, b.z);
+      tmpP.set(b.x, Math.abs(Math.sin(b.phase)) * 0.06 + lift - sink, b.z);
       tmpS.setScalar(0.96 + (i % 5) * 0.03);
       tmpM.compose(tmpP, tmpQ, tmpS);
       this.mesh.setMatrixAt(n, tmpM);
       this.mesh.setColorAt(n, TINTS[b.tint]!);
       n++;
-      if (lit && !b.fading) {
-        tmpP.set(b.x + Math.sin(b.ry) * 0.42, 1.56, b.z + Math.cos(b.ry) * 0.42);
+      if (lit && b.rise > 0.8) {
+        tmpP.set(b.x + Math.sin(b.ry) * 0.42, 1.56 + lift, b.z + Math.cos(b.ry) * 0.42);
         tmpM.compose(tmpP, camera.quaternion, tmpS);
         this.eyes.setMatrixAt(ne++, tmpM);
       }

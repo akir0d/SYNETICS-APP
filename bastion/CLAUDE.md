@@ -82,6 +82,22 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
   `data-native26` pour ne pas être retraduits.
 - Offre de bienvenue : 72 h après sa première apparition (`w.starterUntil29`).
 
+## Combat (ligne 2.9, depuis 2.13)
+
+- `tools/patch213.py` (après `patch212.py`) :
+  - **atouts de nuit** : au début de chaque vague (à partir de la nuit 2), le jeu se met en pause
+    sur la page `perk29` : un atout parmi trois, jusqu'à l'aube. État dans `radio.watch`
+    (`perks29`, `offer29`, `n29`). Cadence, dégâts, portée et critiques se cumulent
+    (`edition.mod29`) ; vitesse, prime et gilet passent par `perk()` comme les bonus de la radio ;
+    `vamp` rend 3 PV par élimination ;
+  - **le Colosse** : toutes les 10 nuits (`w.boss29` = chapitres gagnés), une brute géante arrive à
+    la vague 2 ; 3 phases (renforts à 66 % et 33 %), jauge `#boss29`, coffre du chapitre (pièces,
+    gemmes, ⭐). Pas abattu à l'aube : il revient la nuit suivante ;
+  - **arsenal** : `assault`, `flamer`, `sniper` (armurerie niv. 4, 6, 8) ; au niveau 10 une arme
+    « évolue » (dégâts +25 %, une cible de plus, critique du fusil tous les 3 tirs) ;
+  - **sensations** : ralenti et arrêt sur image (`ts29`, aucun si « calme »), série `#streak29`,
+    vibrations `play29.buzz` (`@capacitor/haptics`, réglage « Vibrations », clé `db.haptics29`).
+
 ## Monétisation (ancienne ligne 0.27.x)
 
 - Modèle : pubs récompensées (toujours au choix du joueur) + achats intégrés.

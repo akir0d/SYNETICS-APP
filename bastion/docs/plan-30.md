@@ -40,7 +40,7 @@ Il lui manque trois choses :
 | Argent | Pubs récompensées (📺), pack de bienvenue (72 h), Sans pub, ravitaillement mensuel, Passe Élite, 5 packs de gemmes. Aucun interstitiel. |
 | Finition | Français et anglais, 3 profils graphiques, export et import de partie, version Play Store (AAB signé), fiche, politique de confidentialité. |
 
-### Déjà livré avec les lots 1 à 3 (versions 2.10 à 2.12)
+### Déjà livré avec les lots 1 à 4 (versions 2.10 à 2.13)
 
 - **2.10** : vraies pubs AdMob avec consentement RGPD, achats Google Play, pack de bienvenue, Sans
   pub, ravitaillement mensuel, packs de gemmes (doublés au premier achat), export et import de
@@ -49,6 +49,9 @@ Il lui manque trois choses :
   écran « Bon retour » enrichi.
 - **2.12** : passe de saison gratuit et Élite, week-ends à ⭐ doublées, offre de bienvenue limitée
   à 72 h.
+- **2.13** : atouts de nuit (un choix parmi trois à chaque vague), le Colosse toutes les 10 nuits
+  (3 phases, jauge, coffre du chapitre), fusil d'assaut, lance-flammes et fusil de précision,
+  évolution des armes au niveau 10, ralenti, série d'éliminations et vibrations.
 
 ---
 
@@ -98,10 +101,10 @@ Il lui manque trois choses :
 
 | # | Amélioration | Pourquoi (référence) | Ce qu'on fait | Effort | Statut |
 | --- | --- | --- | --- | --- | --- |
-| 1 | **Atouts de nuit** | Survivor.io, Archero | À chaque vague tenue, choisir 1 atout parmi 3 jusqu'à l'aube : cadence +20 %, balles perforantes, mines automatiques, tourelle d'appoint, Onde plus large… | M | ⬜ |
-| 2 | **Boss de chapitre** | Archero | Toutes les 10 nuits, un boss (Mutant géant, Bélier blindé) en plusieurs phases, avec une jauge et un gros coffre à la clé. | M | ⬜ |
-| 3 | **Arsenal élargi et évolutions** | Survivor.io | 3 nouvelles armes (fusil d'assaut, lance-flammes, fusil de précision). Au niveau maximum, une arme évolue et change d'apparence. | M | ⬜ |
-| 4 | **Sensations de combat** | Tous | Micro-pause à l'impact, compteur de série d'éliminations, ralenti à la mort d'une brute, vibrations du téléphone (avec réglage). | S | ⬜ |
+| 1 | **Atouts de nuit** | Survivor.io, Archero | À chaque vague tenue, choisir 1 atout parmi 3 jusqu'à l'aube : cadence +20 %, balles perforantes, mines automatiques, tourelle d'appoint, Onde plus large… | M | ✅ 2.13 (8 atouts : cadence, dégâts, portée, critiques, vitesse, prime, gilet, soin) |
+| 2 | **Boss de chapitre** | Archero | Toutes les 10 nuits, un boss (Mutant géant, Bélier blindé) en plusieurs phases, avec une jauge et un gros coffre à la clé. | M | ✅ 2.13 (le Colosse, 3 phases ; il revient chaque nuit tant qu'il n'est pas abattu) |
+| 3 | **Arsenal élargi et évolutions** | Survivor.io | 3 nouvelles armes (fusil d'assaut, lance-flammes, fusil de précision). Au niveau maximum, une arme évolue et change d'apparence. | M | 🔶 2.13 (armes et évolution faites : dégâts +25 %, une cible de plus ; l'apparence ne change pas encore) |
+| 4 | **Sensations de combat** | Tous | Micro-pause à l'impact, compteur de série d'éliminations, ralenti à la mort d'une brute, vibrations du téléphone (avec réglage). | S | ✅ 2.13 |
 | 5 | **Expéditions** | Whiteout, Last Day on Earth | Envoyer deux survivants piller un lieu de la carte (30 min à 8 h). Ils reviennent avec des matériaux, des gemmes ou des plans d'arme. | M | ⬜ |
 | 6 | **Héros à collectionner** | Whiteout, Last War | Les survivants deviennent des héros avec rareté, niveau et un talent (récolte, défense, commerce). On les recrute avec des fragments. | L | ⬜ |
 | 7 | **Chapitre 3 : nouvelle carte** | Tous | Après le Refuge, une troisième carte (le port, ou la raffinerie) avec ses ennemis et une bataille finale. | L | ⬜ |
@@ -141,7 +144,7 @@ Il lui manque trois choses :
 | 26 | **Épilogue** | Jeu « fini » | Une vraie fin : cinématique, crédits, tenue « Légende », puis l'ouverture du mode sans fin (8) ou du chapitre 3 (7). | S | ⬜ |
 | 27 | **Moteur remis au propre** | Vitesse et sûreté | Reconstituer un code source lisible de la 2.9 et des retouches 2.10 à 2.12, avec des tests. Chaque lot suivant devient plus rapide et moins risqué. | L | ⬜ |
 | 28 | **Performance sur petits téléphones** | Avis Play | Essais sur 3 téléphones d'entrée de gamme (2 Go de mémoire), passage automatique en Éco, contrôle de la batterie. Rester sous les seuils Android vitals : 1,09 % de plantages, 0,47 % d'ANR. | M · Toi | ⬜ |
-| 29 | **Accessibilité** | Avis Play | Commandes pour gaucher, taille du texte, couleurs adaptées aux daltoniens pour les cercles rouges, réglage des vibrations. | S | ⬜ |
+| 29 | **Accessibilité** | Avis Play | Commandes pour gaucher, taille du texte, couleurs adaptées aux daltoniens pour les cercles rouges, réglage des vibrations. | S | 🔶 (vibrations réglables depuis 2.13) |
 | 30 | **Lancement** | Visibilité | Vidéo de la fiche filmée sur le prologue, test fermé (12 testeurs pendant 14 jours), lancement progressif (France, Belgique, Canada), publicité Google Ads avec la vidéo du prologue. | S · Toi | 🔶 (dossier prêt) |
 
 ---
@@ -150,7 +153,7 @@ Il lui manque trois choses :
 
 | Lot | Contenu | But |
 | --- | --- | --- |
-| **Lot 4 : le combat** | 1 Atouts de nuit · 4 Sensations · 2 Boss de chapitre · 3 Arsenal élargi | Des nuits qui donnent envie de rejouer. |
+| **Lot 4 : le combat** ✅ 2.13 | 1 Atouts de nuit · 4 Sensations · 2 Boss de chapitre · 3 Arsenal élargi | Des nuits qui donnent envie de rejouer. |
 | **Lot 5 : revenir chaque jour** | 12 Prochain objectif · 10 Missions de la semaine · 11 Série · 13 Retour · 16 Album | Une raison de revenir chaque jour. |
 | **Lot 6 : l'argent** | 17 Offres au bon moment · 18 Offres en chaîne · 19 Pubs bien placées · 21 Usages des gemmes · 23 Cosmétiques | Plus de revenus sans gêner le jeu. |
 | **Lot 7 : la fin et l'après** | 26 Épilogue · 8 Mode sans fin · 9 Événements tournants · 15 Partage | Un jeu fini, qui continue ensuite. |

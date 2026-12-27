@@ -262,6 +262,23 @@
     if (items.length) call('LocalNotifications', 'schedule', { notifications: items }).catch(noop);
     if (!list || !list.length) call('LocalNotifications', 'removeAllDeliveredNotifications', {}).catch(noop);
   };
+  // Vibrations (depuis 2.13) : plugin Haptics natif, sinon navigator.vibrate. Coupables dans les Reglages.
+  var HAPTIC_KEY = 'db.haptics29';
+  api.hapticsOn = function () { try { return window.localStorage.getItem(HAPTIC_KEY) !== 'off'; } catch (e) { return true; } };
+  api.buzz = function (ms) {
+    if (!api.hapticsOn()) return;
+    ms = Math.max(8, Math.min(400, Math.round(ms || 20)));
+    try {
+      if (has('Haptics')) call('Haptics', 'vibrate', { duration: ms }).catch(noop);
+      else if (navigator.vibrate) navigator.vibrate(ms);
+    } catch (e) { /* pas de vibreur */ }
+  };
+  function hapticLabel() { return api.hapticsOn() ? 'Activées' : 'Coupées'; }
+  function toggleHaptics(row) {
+    try { window.localStorage.setItem(HAPTIC_KEY, api.hapticsOn() ? 'off' : 'on'); } catch (e) { /* stockage plein */ }
+    var b = row && row.querySelector('b'); if (b) b.textContent = hapticLabel();
+    api.buzz(40);
+  }
   function notifyLabel() {
     if (notify.state === 'denied' && notifyPref() !== 'off') return 'Bloquées';
     return api.notifyOn() ? 'Activées' : 'Coupées';
@@ -350,6 +367,7 @@
     };
     var html = row('export', 'Exporter la partie', 'Code') + row('import', 'Importer une partie', 'Code');
     if (has('LocalNotifications')) html += row('notify', 'Notifications', notifyLabel());
+    html += row('haptics', 'Vibrations', hapticLabel());
     if (has('NativePurchases')) html += row('restore', 'Achats', 'Restaurer');
     html += row('prologue', 'Revoir le prologue', 'Le Refuge');
     if (ads.privacy) html += row('privacy', 'Confidentialité des pubs', 'Régler');
@@ -366,6 +384,7 @@
     else if (k === 'import') importSave();
     else if (k === 'restore') api.restore();
     else if (k === 'notify') toggleNotify(b);
+    else if (k === 'haptics') toggleHaptics(b);
     else if (k === 'prologue') {
       // Le jeu s'enregistre en quittant la page (pagehide), puis rouvre sur la bataille.
       window.sessionStorage.setItem('db.prologue29', '1');

@@ -1,0 +1,33 @@
+# Dernier Bastion 2.9.0 : fiche du dépôt
+
+Le dossier reprend tel quel le projet 2.9.0 du propriétaire (`Dernier-Bastion-projet-2.9.0.zip`),
+avec en plus l'APK signé qu'il a installé (`dernier-bastion-2.9.0.apk`). Le mode d'emploi
+complet est dans `LISEZ-MOI.md`.
+
+## D'où vient cette version
+
+- `base.apk` est exactement l'APK **0.27.1 fast** de ce dépôt (commit `eaeae59`, même empreinte
+  SHA-256 `b1c02a38…b9d1`).
+- Les versions 1.2 à 2.9 ont été faites en modifiant directement le JavaScript compilé de cet APK
+  (`assets/public/assets/index-DANPV-fW.js`). Elles ne passent pas par les sources TypeScript de
+  `bastion/src`, qui en sont restées à leur propre ligne (0.27.2).
+- Il n'y a ni sources TypeScript ni projet Gradle pour la 2.9.0. `build.py` remet le jeu dans
+  `base.apk`, et ne touche pas au code Android.
+- `assets/public` est identique au contenu de l'APK installé. `normal/` contient l'édition sans
+  menu de test (`python3 build.py --sans-tests`).
+
+## Fiche de l'APK installé
+
+| | |
+|---|---|
+| Identifiant | `com.dernierbastion.jeu.monde` |
+| Version | 2.9.0 (versionCode 290) |
+| Android | compileSdk et targetSdk 35 |
+| Permission | Internet seulement |
+| Modules natifs | aucun (pas de pub, pas de paiement, pas de notification) |
+| Certificat de signature, SHA-256 | `6965541f022ac7d91b61128aeb6018361e98bbb3b228ac81ff4e496d717730fa` |
+
+Pour installer une version modifiée par-dessus celle-ci sans perdre la sauvegarde, il faut garder
+cet identifiant et signer avec la même clé. Cette clé n'est pas dans le dépôt, ni dans l'archive
+du projet. Ce n'est ni la clé de debug du projet (`f668…90e5`) ni la clé de publication générée
+plus tôt (`C3:92…1A:EF`).

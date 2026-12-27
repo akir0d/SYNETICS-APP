@@ -52,6 +52,19 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
 - Pubs de test de Google tant que `ADMOB_APP_ID` et `ADMOB_REWARDED_ID` ne sont pas fournis.
 - Version Play Store : `tools/aab.sh` (clé d'envoi hors du dépôt, voir `store/publier.md`).
 
+## Premières minutes et retour du joueur (ligne 2.9, depuis 2.11)
+
+- `tools/patch210.py` (lancé par `tools/web29.sh` après `patch29.py`) :
+  - **prologue** : au premier « Jouer » d'une partie neuve, la bataille du Refuge est rejouée
+    sans sauvegarde (drapeau de session `db.prologue29`), coupée 7 s après l'effondrement du
+    rempart, puis la vallée démarre seule (`db.after29`). Vu une fois : `localStorage`
+    `db.prologue29`. Réglages → « Revoir le prologue » ;
+  - premier jour : chantiers à 15 et 25 pièces (au lieu de 25 et 40) ;
+  - notifications locales (`@capacitor/local-notifications`, `play29.js` : `api.plan`) prévues
+    quand le joueur quitte le jeu, effacées à son retour, jamais entre 22 h et 9 h ; demande
+    d'autorisation après la deuxième nuit tenue ; icône `res/drawable/ic_stat_bastion.xml` ;
+  - « Bon retour » : Doubler (pub) dès 30 pièces et 5 min d'absence, rappel du coffre gratuit.
+
 ## Monétisation (ancienne ligne 0.27.x)
 
 - Modèle : pubs récompensées (toujours au choix du joueur) + achats intégrés.

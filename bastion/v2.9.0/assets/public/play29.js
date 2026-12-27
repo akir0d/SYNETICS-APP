@@ -212,6 +212,68 @@
     });
   };
 
+  // ---------------------------------------------------------------- Notifications locales
+  // Le moteur donne la liste au moment ou le joueur quitte le jeu (api.plan) et la vide a son
+  // retour. Jamais entre 22 h et 9 h : un rappel prevu la nuit part a 10 h.
+
+  var NOTIFY_KEY = 'play29.notify'; // 'on', 'off' ou absent (pas encore demande)
+  var NOTIFY_IDS = [2901, 2902, 2903, 2904];
+  var notify = { state: null };
+  function noop() {}
+  function notifyPref() { try { return window.localStorage.getItem(NOTIFY_KEY); } catch (e) { return 'off'; } }
+  function setPref(v) { try { window.localStorage.setItem(NOTIFY_KEY, v); } catch (e) { /* stockage plein */ } }
+  function readState(r) { notify.state = r && r.display || 'denied'; return notify.state === 'granted'; }
+  function checkNotify() {
+    if (!has('LocalNotifications')) return Promise.resolve(false);
+    return call('LocalNotifications', 'checkPermissions', {}).then(readState).catch(function () { return false; });
+  }
+  function daytime(at) {
+    var d = new Date(at);
+    if (d.getHours() >= 22) { d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); }
+    else if (d.getHours() < 9) d.setHours(10, 0, 0, 0);
+    return d.getTime();
+  }
+  /** Notifications voulues et autorisees par Android. */
+  api.notifyOn = function () { return has('LocalNotifications') && notifyPref() !== 'off' && notify.state === 'granted'; };
+  /** Vrai une seule fois, quand Android peut encore afficher sa demande d'autorisation. */
+  api.notifyAsk = function () {
+    return has('LocalNotifications') && notifyPref() === null && /^prompt/.test(notify.state || '');
+  };
+  api.askNotify = function () {
+    if (!has('LocalNotifications')) return Promise.resolve(false);
+    setPref('on');
+    return call('LocalNotifications', 'requestPermissions', {}).then(readState).catch(function () { return false; });
+  };
+  api.plan = function (list) {
+    if (!has('LocalNotifications')) return;
+    var keep = {};
+    var items = [];
+    if (api.notifyOn()) {
+      var now = Date.now();
+      (list || []).forEach(function (n) {
+        if (!(n.at > now + 60000) || keep[n.id]) return;
+        keep[n.id] = true;
+        items.push({ id: n.id, title: n.title, body: n.body, schedule: { at: new Date(daytime(n.at)).toISOString() } });
+      });
+    }
+    var drop = NOTIFY_IDS.filter(function (id) { return !keep[id]; }).map(function (id) { return { id: id }; });
+    if (drop.length) call('LocalNotifications', 'cancel', { notifications: drop }).catch(noop);
+    if (items.length) call('LocalNotifications', 'schedule', { notifications: items }).catch(noop);
+    if (!list || !list.length) call('LocalNotifications', 'removeAllDeliveredNotifications', {}).catch(noop);
+  };
+  function notifyLabel() {
+    if (notify.state === 'denied' && notifyPref() !== 'off') return 'Bloquées';
+    return api.notifyOn() ? 'Activées' : 'Coupées';
+  }
+  function toggleNotify(row) {
+    var paint = function () { var b = row && row.querySelector('b'); if (b) b.textContent = notifyLabel(); };
+    if (api.notifyOn()) { setPref('off'); api.plan([]); paint(); return; }
+    api.askNotify().then(function (ok) {
+      if (!ok) api.say('🔔 Autorise les notifications de Dernier Bastion dans les réglages Android.');
+      paint();
+    });
+  }
+
   // ---------------------------------------------------------------- Transfert de partie
 
   function encode(obj) {
@@ -286,7 +348,9 @@
       return '<button data-p29="' + k + '" class="row"><span>' + name + '</span><b>' + state + '</b></button>';
     };
     var html = row('export', 'Exporter la partie', 'Code') + row('import', 'Importer une partie', 'Code');
+    if (has('LocalNotifications')) html += row('notify', 'Notifications', notifyLabel());
     if (has('NativePurchases')) html += row('restore', 'Achats', 'Restaurer');
+    html += row('prologue', 'Revoir le prologue', 'Le Refuge');
     if (ads.privacy) html += row('privacy', 'Confidentialité des pubs', 'Régler');
     return html;
   };
@@ -300,6 +364,12 @@
     if (k === 'export') exportSave();
     else if (k === 'import') importSave();
     else if (k === 'restore') api.restore();
+    else if (k === 'notify') toggleNotify(b);
+    else if (k === 'prologue') {
+      // Le jeu s'enregistre en quittant la page (pagehide), puis rouvre sur la bataille.
+      window.sessionStorage.setItem('db.prologue29', '1');
+      window.location.reload();
+    }
     else if (k === 'privacy') call('AdMob', 'showPrivacyOptionsForm', {}).catch(function () {});
   }, true);
 
@@ -319,6 +389,7 @@
     // Laisser le jeu demarrer avant de parler a Google Play.
     window.setTimeout(function () {
       startShop();
+      checkNotify();
       if (has('AdMob')) adsReady().then(preload).catch(function () {});
     }, 2500);
   }

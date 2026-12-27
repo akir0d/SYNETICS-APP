@@ -9,6 +9,8 @@ Ce qui est prêt dans le dépôt, puis ce qui reste à faire, dans l'ordre.
 - **Achats** Google Play Billing : pack de démarrage, sans pub, ravitaillement mensuel et cinq
   packs de gemmes. Les achats s'enregistrent avant d'être validés auprès de Google : une coupure ne
   fait rien perdre. Ils valent pour les deux cartes.
+- **Notifications locales** (coffre prêt, réserve pleine, rappels), jamais la nuit, avec une
+  demande d'autorisation après la deuxième nuit tenue. Aucune donnée ne quitte le téléphone.
 - **Export et import de la partie** (Réglages) pour changer de téléphone. La sauvegarde Android de
   Google reste active.
 - **Version Store** : `tools/aab.sh` construit l'AAB sans menu de test, identifiant

@@ -11,6 +11,10 @@ const config: CapacitorConfig = {
     // ajouter ses propres marges par-dessus.
     adjustMarginsForEdgeToEdge: 'disable',
   },
+  plugins: {
+    // Petite icone blanche de la barre d'etat (res/drawable/ic_stat_bastion.xml).
+    LocalNotifications: { smallIcon: 'ic_stat_bastion', iconColor: '#F2B33D' },
+  },
 };
 
 export default config;

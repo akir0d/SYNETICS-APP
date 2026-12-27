@@ -39,6 +39,8 @@ plus tôt (`C3:92…1A:EF`).
 - **2.10.0** : `assets/public/play29.js` (pubs AdMob, achats Google Play, export et import de la
   partie), branché dans les deux éditions par `tools/patch29.py`. Traductions ajoutées dans
   `en26.json`, puis `pack_lang.py`. Android 16 (API 36).
+- **2.11.0** : prologue au Refuge, premier jour plus court, notifications, écran « Bon retour »
+  enrichi (`tools/patch210.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

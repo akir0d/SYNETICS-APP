@@ -31,3 +31,14 @@ Pour installer une version modifiée par-dessus celle-ci sans perdre la sauvegar
 cet identifiant et signer avec la même clé. Cette clé n'est pas dans le dépôt, ni dans l'archive
 du projet. Ce n'est ni la clé de debug du projet (`f668…90e5`) ni la clé de publication générée
 plus tôt (`C3:92…1A:EF`).
+
+## Changements apportés depuis la 2.9.0
+
+- **2.9.1** : la 2.9.0 est reconstruite avec le projet Android du dépôt (`npm run apk`), sous
+  l'identifiant et la clé des versions de test (`com.dernierbastion.jeu.debug`).
+- **2.10.0** : `assets/public/play29.js` (pubs AdMob, achats Google Play, export et import de la
+  partie), branché dans les deux éditions par `tools/patch29.py`. Traductions ajoutées dans
+  `en26.json`, puis `pack_lang.py`. Android 16 (API 36).
+
+`build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
+signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

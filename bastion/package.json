@@ -13,7 +13,9 @@
     "icons": "node tools/icons.cjs"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^7.2.0",
     "@capacitor/core": "^7.6.10",
+    "@capgo/native-purchases": "^7.19.3",
     "@fontsource/baloo-2": "^5.0.0",
     "three": "^0.170.0"
   },

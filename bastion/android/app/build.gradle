@@ -8,9 +8,11 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Voir bastion/CLAUDE.md : versionCode +1 a chaque APK livre.
-        versionCode 291
-        versionName "2.9.1"
+        versionCode 292
+        versionName "2.10.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // Appli de test AdMob de Google par defaut ; la vraie vient de ADMOB_APP_ID.
+        manifestPlaceholders = [admobAppId: System.getenv('ADMOB_APP_ID') ?: 'ca-app-pub-3940256099942544~3347511713']
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -28,9 +30,20 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Cle d'envoi Google Play : jamais dans le depot. tools/aab.sh la lit dans les
+        // variables BASTION_KEYSTORE, BASTION_KEYSTORE_PASSWORD et BASTION_KEY_ALIAS.
+        if (System.getenv('BASTION_KEYSTORE')) {
+            release {
+                storeFile file(System.getenv('BASTION_KEYSTORE'))
+                storePassword System.getenv('BASTION_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('BASTION_KEY_ALIAS') ?: 'bastion'
+                keyPassword System.getenv('BASTION_KEY_PASSWORD') ?: System.getenv('BASTION_KEYSTORE_PASSWORD')
+            }
+        }
     }
     buildTypes {
         release {
+            if (System.getenv('BASTION_KEYSTORE')) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

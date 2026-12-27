@@ -25,6 +25,12 @@
 
         </activity>
 
+        <!-- Identifiant AdMob de l'appli : celui de test de Google tant que ADMOB_APP_ID
+             n'est pas fourni (voir app/build.gradle et tools/aab.sh). -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

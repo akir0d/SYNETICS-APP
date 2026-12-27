@@ -37,7 +37,22 @@ Dans `android/app/build.gradle` (`versionName` et `versionCode`) :
 
 Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copiés dans `android/app/src/main/res/mipmap-*`). Ne pas lancer `npm run icons`, qui remettrait l'ancienne icône de `design/icon.svg`.
 
-## Monétisation
+## Monétisation (ligne 2.9)
+
+- `v2.9.0/assets/public/play29.js` : pubs récompensées AdMob (consentement UMP), achats Google
+  Play Billing, export et import de la partie. Il parle au pont natif de Capacitor
+  (`@capacitor-community/admob`, `@capgo/native-purchases`).
+- `tools/patch29.py` le branche dans le moteur compilé (deux éditions), par remplacements exacts
+  vérifiés ; `tools/web29.sh` le lance à chaque construction.
+- **Rien n'est simulé** : sans Google Play, les offres restent grisées (« Indisponible »). Dans un
+  navigateur, les récompenses « pub » restent gratuites, comme en 2.9.0.
+- Achats : la récompense est donnée et enregistrée (jeton dans `tokens29`), puis l'achat est
+  consommé (gemmes, ravitaillement) ou validé (pack, sans pub). Les achats vont dans le profil
+  commun : ils valent pour les deux cartes. Identifiants des produits : `store/publier.md`.
+- Pubs de test de Google tant que `ADMOB_APP_ID` et `ADMOB_REWARDED_ID` ne sont pas fournis.
+- Version Play Store : `tools/aab.sh` (clé d'envoi hors du dépôt, voir `store/publier.md`).
+
+## Monétisation (ancienne ligne 0.27.x)
 
 - Modèle : pubs récompensées (toujours au choix du joueur) + achats intégrés.
 - `src/monetize.ts` est le seul point de contact : `showRewarded()` et `purchase()`. Ils sont

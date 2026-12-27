@@ -47,6 +47,8 @@ plus tôt (`C3:92…1A:EF`).
   évolution, ralenti, série d'éliminations, vibrations (`tools/patch213.py`, `@capacitor/haptics`).
 - **2.14.0** : missions de la semaine, série de jours, retour après absence, album du survivant,
   objectif suivant (`tools/patch214.py`).
+- **2.15.0** : offres au bon moment, échelle et roue du ravitailleur, se relever la nuit, prime de
+  l'aube, relance des atouts, effets visuels (`tools/patch215.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

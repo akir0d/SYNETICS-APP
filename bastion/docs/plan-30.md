@@ -40,7 +40,7 @@ Il lui manque trois choses :
 | Argent | Pubs récompensées (📺), pack de bienvenue (72 h), Sans pub, ravitaillement mensuel, Passe Élite, 5 packs de gemmes. Aucun interstitiel. |
 | Finition | Français et anglais, 3 profils graphiques, export et import de partie, version Play Store (AAB signé), fiche, politique de confidentialité. |
 
-### Déjà livré avec les lots 1 à 5 (versions 2.10 à 2.14)
+### Déjà livré avec les lots 1 à 6 (versions 2.10 à 2.15)
 
 - **2.10** : vraies pubs AdMob avec consentement RGPD, achats Google Play, pack de bienvenue, Sans
   pub, ravitaillement mensuel, packs de gemmes (doublés au premier achat), export et import de
@@ -55,6 +55,9 @@ Il lui manque trois choses :
 - **2.14** : missions de la semaine (onglet « Semaine »), série de jours 🔥, cadeau et mission
   de retour après 3 jours, album du survivant (campagne, bestiaire, messages d'Iris), objectif
   suivant affiché sous l'objectif en cours.
+- **2.15** : offres au bon moment (pack de secours après un K.O., pack du Colosse), échelle du
+  ravitailleur (7 cases, gratuites et payantes), roue du ravitailleur, se relever pendant la nuit,
+  prime de l'aube, relance des atouts, effets visuels (couleur de tir, traînée, feu d'artifice).
 
 ---
 
@@ -130,13 +133,13 @@ Il lui manque trois choses :
 
 | # | Amélioration | Pourquoi (référence) | Ce qu'on fait | Effort | Statut |
 | --- | --- | --- | --- | --- | --- |
-| 17 | **Offres au bon moment** | Whiteout, Royal Match | « Pack de secours » à 0,99 € pendant 24 h après un K.O., « Pack du boss » avant un boss. Une offre visible à la fois, au maximum. | S | ⬜ |
-| 18 | **Offres en chaîne** | Whiteout | Une échelle de cases : gratuite, payante, gratuite… Chaque achat débloque la suite. | S | ⬜ |
-| 19 | **Plus de pubs récompensées, bien placées** | Survivor.io | Se relever pendant la nuit, doubler le butin d'expédition, roue du ravitailleur (1 tour gratuit par jour, 2 avec pub). | S | ⬜ |
+| 17 | **Offres au bon moment** | Whiteout, Royal Match | « Pack de secours » à 0,99 € pendant 24 h après un K.O., « Pack du boss » avant un boss. Une offre visible à la fois, au maximum. | S | ✅ 2.15 |
+| 18 | **Offres en chaîne** | Whiteout | Une échelle de cases : gratuite, payante, gratuite… Chaque achat débloque la suite. | S | ✅ 2.15 |
+| 19 | **Plus de pubs récompensées, bien placées** | Survivor.io | Se relever pendant la nuit, doubler le butin d'expédition, roue du ravitailleur (1 tour gratuit par jour, 2 avec pub). | S | 🔶 (se relever, roue, prime de l'aube ; butin d'expédition avec le lot 8) |
 | 20 | **Vrai abonnement** | Whiteout, Last War | « Carte du Bastion », renouvelée chaque mois : gemmes quotidiennes, absence comptée ×2, sans pub. Elle remplace le ravitaillement mensuel. | M · Toi | ⬜ |
-| 21 | **Usages des gemmes** | Équilibrage | Accélérer une expédition, recruter un héros, relancer un atout, rouvrir une série. Les packs de gemmes ont alors une raison d'exister. | M | ⬜ |
+| 21 | **Usages des gemmes** | Équilibrage | Accélérer une expédition, recruter un héros, relancer un atout, rouvrir une série. Les packs de gemmes ont alors une raison d'exister. | M | 🔶 (atouts, série, se relever, roue, effets ; expéditions et héros avec le lot 8) |
 | 22 | **Coffres d'armes et de héros** | Gacha léger | Probabilités affichées (exigé par Google Play), garantie après 10 ouvertures, gratuits par la pub ou le passe. | M | ⬜ |
-| 23 | **Cosmétiques premium** | Tous | Tenues avec effets : traînée, couleur de tir, emote de victoire. Un nouveau lot de tenues à chaque saison. | S | 🔶 (tenues du passe) |
+| 23 | **Cosmétiques premium** | Tous | Tenues avec effets : traînée, couleur de tir, emote de victoire. Un nouveau lot de tenues à chaque saison. | S | ✅ 2.15 (effets : tir, traînée, aube) |
 | 24 | **Réglage des prix à distance** | Tous | Prix, offres et plafonds de pub réglables sans nouvelle version (Firebase Remote Config), avec tests A/B. | S · Toi | ⬜ |
 
 ### D. Finir le jeu et le publier
@@ -158,7 +161,7 @@ Il lui manque trois choses :
 | --- | --- | --- |
 | **Lot 4 : le combat** ✅ 2.13 | 1 Atouts de nuit · 4 Sensations · 2 Boss de chapitre · 3 Arsenal élargi | Des nuits qui donnent envie de rejouer. |
 | **Lot 5 : revenir chaque jour** ✅ 2.14 | 12 Prochain objectif · 10 Missions de la semaine · 11 Série · 13 Retour · 16 Album | Une raison de revenir chaque jour. |
-| **Lot 6 : l'argent** | 17 Offres au bon moment · 18 Offres en chaîne · 19 Pubs bien placées · 21 Usages des gemmes · 23 Cosmétiques | Plus de revenus sans gêner le jeu. |
+| **Lot 6 : l'argent** ✅ 2.15 | 17 Offres au bon moment · 18 Offres en chaîne · 19 Pubs bien placées · 21 Usages des gemmes · 23 Cosmétiques | Plus de revenus sans gêner le jeu. |
 | **Lot 7 : la fin et l'après** | 26 Épilogue · 8 Mode sans fin · 9 Événements tournants · 15 Partage | Un jeu fini, qui continue ensuite. |
 | **Lot 8 : la profondeur** | 5 Expéditions · 6 Héros · 22 Coffres · 7 Chapitre 3 | Le long terme, pour les joueurs qui paient. |
 | **En continu** | 27 Moteur remis au propre (à faire avant le lot 8) · 29 Accessibilité | Finition. |

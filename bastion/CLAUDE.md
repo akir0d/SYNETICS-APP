@@ -115,6 +115,25 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
 - Ligne « Ensuite : … » sous l'objectif en cours (objectif suivant de `nm`).
 - Traduction : un bloc marqué `data-native26` protège désormais aussi les textes de ses enfants.
 
+## L'argent (ligne 2.9, depuis 2.15)
+
+- `tools/patch215.py` (après `patch214.py`) ; état commun aux deux camps dans `w.life29`
+  (`shop29()`) :
+  - `of` : **offre du moment**, une seule à la fois, 24 h, jamais pendant l'offre de bienvenue,
+    une même offre au plus tous les 3 jours : `pack_secours` après une nuit avec K.O.,
+    `pack_colosse` le jour d'une nuit du Colosse. En haut de la boutique, avec le compte à rebours ;
+  - `ch` : **échelle du ravitailleur**, 7 cases (gratuite, `echelle_1`, gratuite, `echelle_2`…),
+    remise à zéro à chaque saison du passe ;
+  - `wh` : **roue du ravitailleur**, 1 tour gratuit par jour, puis pub (`wheel29`, 2 par jour) ou
+    20 💎 (5 par jour). Les chances sont affichées sur la carte ;
+  - `fx` : **effets** achetés en gemmes : couleur de tir (`shotColor29`), traînée (`trail29`),
+    feu d'artifice à l'aube (`dawnFx29`).
+- Pendant la nuit, un K.O. propose de **se relever** (pub `revive29` ou 10 💎) : le K.O. est retiré
+  du bilan. À l'aube, **prime de l'aube** (pub `dawn29`) : la paie de la nuit doublée.
+- Atouts : **relancer** une fois par vague pour 15 💎. Série perdue : aussi rattrapable pour 50 💎.
+- Les 5 nouveaux produits sont consommables (`play29.js`) et cachés de la liste générale (`hide`) :
+  ils n'apparaissent qu'au bon moment. À créer dans Play Console : `store/publier.md`.
+
 ## Monétisation (ancienne ligne 0.27.x)
 
 - Modèle : pubs récompensées (toujours au choix du joueur) + achats intégrés.

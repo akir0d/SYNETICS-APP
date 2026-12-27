@@ -18,9 +18,11 @@
   var REWARDED_ID = 'ca-app-pub-3940256099942544/5224354917'; // bloc de test officiel de Google
   var ADS_TESTING = true;
 
-  var PRODUCTS = ['starter', 'noads', 'monthly', 'pass_elite', 'gems_s', 'gems_m', 'gems_l', 'gems_xl', 'gems_xxl'];
+  var PRODUCTS = ['starter', 'noads', 'monthly', 'pass_elite', 'gems_s', 'gems_m', 'gems_l', 'gems_xl', 'gems_xxl',
+    'pack_secours', 'pack_colosse', 'echelle_1', 'echelle_2', 'echelle_3'];
   // Le passe Elite se rachete a chaque saison : il est consomme comme les gemmes.
-  var CONSUMABLE = { monthly: 1, pass_elite: 1, gems_s: 1, gems_m: 1, gems_l: 1, gems_xl: 1, gems_xxl: 1 };
+  var CONSUMABLE = { monthly: 1, pass_elite: 1, gems_s: 1, gems_m: 1, gems_l: 1, gems_xl: 1, gems_xxl: 1,
+    pack_secours: 1, pack_colosse: 1, echelle_1: 1, echelle_2: 1, echelle_3: 1 };
   var IMPORT_KEY = 'play29.import';
   var CODE_PREFIX = 'BASTION1:';
 

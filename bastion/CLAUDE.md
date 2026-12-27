@@ -10,6 +10,12 @@ après version. Les sources TypeScript de `src/` sont l'ancienne ligne (0.27.x) 
 l'APK. Toute modification du moteur se fait dans `v2.9.0/assets/public/assets/index-*.js` **et**
 dans `v2.9.0/normal/index-*.js` (édition sans menu de test), de même pour `edition.css`.
 
+## Feuille de route
+
+`docs/plan-30.md` : analyse du jeu, comparaison avec les jeux qui marchent et plan de 30
+améliorations, avec leur statut. Le lire avant de proposer ou de lancer un lot, et mettre à jour
+les statuts (⬜ / 🔶 / ✅) et le tableau des lots à chaque livraison.
+
 ## Numérotation des versions
 
 Dans `android/app/build.gradle` (`versionName` et `versionCode`) :

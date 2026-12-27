@@ -4,7 +4,7 @@ const config: CapacitorConfig = {
   appId: 'com.dernierbastion.jeu',
   appName: 'Dernier Bastion',
   webDir: 'dist',
-  backgroundColor: '#1c2a20',
+  backgroundColor: '#072532',
   server: { androidScheme: 'https' },
   android: {
     // Le plein ecran est gere dans MainActivity : la WebView ne doit pas

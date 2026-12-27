@@ -40250,7 +40250,7 @@ function zy(n) {
       typeof t.outfit == "string" && (n.outfit = t.outfit),
       Array.isArray(t.weapons) && (n.weapons = t.weapons),
       t.journal23&&typeof t.journal23==="object"&&(n.journal23=t.journal23),
-      Number.isInteger(t.tesla22)&&(n.tesla22=t.tesla22),Array.isArray(t.owned)&&(n.owned=[...new Set([...(n.owned||[]),...t.owned])]),t.firstBuy&&(n.firstBuy=!0),t.monthly&&typeof t.monthly.until=="number"&&t.monthly.until>=((n.monthly&&n.monthly.until)||0)&&(n.monthly={...t.monthly}),Array.isArray(t.tokens29)&&(n.tokens29=t.tokens29),t.pass29&&typeof t.pass29.s=="number"&&(n.pass29={...t.pass29,free:[...(t.pass29.free||[])],elite:[...(t.pass29.elite||[])]}),t.starterUntil29&&(n.starterUntil29=t.starterUntil29),
+      Number.isInteger(t.tesla22)&&(n.tesla22=t.tesla22),Array.isArray(t.owned)&&(n.owned=[...new Set([...(n.owned||[]),...t.owned])]),t.firstBuy&&(n.firstBuy=!0),t.monthly&&typeof t.monthly.until=="number"&&t.monthly.until>=((n.monthly&&n.monthly.until)||0)&&(n.monthly={...t.monthly}),Array.isArray(t.tokens29)&&(n.tokens29=t.tokens29),t.pass29&&typeof t.pass29.s=="number"&&(n.pass29={...t.pass29,free:[...(t.pass29.free||[])],elite:[...(t.pass29.elite||[])]}),t.starterUntil29&&(n.starterUntil29=t.starterUntil29),t.life29&&typeof t.life29=="object"&&(n.life29=JSON.parse(JSON.stringify(t.life29))),
       typeof t.weapon == "string" && (n.weapon = t.weapon),
       t.wlv && typeof t.wlv == "object" && (n.wlv = { ...n.wlv, ...t.wlv }),
       typeof t.muted == "boolean" && (n.muted = t.muted)),
@@ -40462,7 +40462,7 @@ function jS(n) {
       outfits: n.outfits,
       outfit: n.outfit,
       weapons: n.weapons,
-      tesla22:n.tesla22,owned:n.owned,firstBuy:n.firstBuy,monthly:n.monthly,tokens29:n.tokens29,pass29:n.pass29,starterUntil29:n.starterUntil29,
+      tesla22:n.tesla22,owned:n.owned,firstBuy:n.firstBuy,monthly:n.monthly,tokens29:n.tokens29,pass29:n.pass29,starterUntil29:n.starterUntil29,life29:n.life29,
       journal23:n.journal23,
       weapon: n.weapon,
       wlv: n.wlv,
@@ -42502,6 +42502,7 @@ const qf = [
     caravan: 2,
     convoy: 2,
     hunter: 1,
+    streak29: 1,
   },
   DU = 20,
   k2 = 3,
@@ -64474,6 +64475,9 @@ function Ao() {
   ) {
     const e = document.createElement("small");
     ((e.textContent = Jo(t.goal)), tt.objText.appendChild(e));
+  } else if (!t) {
+    const x = nm[w.obj + 1];
+    if (x) { const e = document.createElement("small"); e.className = "next29"; e.textContent = L29("Ensuite : ", "Next: ") + Kf(x.icon) + " " + language26.translate(Jo(x.text)); tt.objText.appendChild(e); }
   }
   ((qT = t ? t.text : ""), Ml(tt.objective), (j2 = 0));
 }
@@ -65174,7 +65178,7 @@ function alert23(){
  const btn=tt.menuBtn;
  if(!btn||xs||rehearsal21||siegeRun20)return;
  sync23();
- const pending=u4()||Pf()||available23()>0||ready29()>0;
+ const pending=u4()||Pf()||available23()>0||ready29()>0||wkReady29()>0||alReady29()>0;
  btn.classList.toggle('prize23',pending);
 }
 function journalShop23(){
@@ -65233,7 +65237,7 @@ function ZX() {
 }
 function KX() {
   if (((Jg -= 1), Jg > 0)) return;
-  ((Jg = 20), n7(), alert23(), tick29(), ask29(), we29(), tt.shopBtn.classList.toggle("off", !sv()));
+  ((Jg = 20), n7(), alert23(), tick29(), ask29(), we29(), life29tick(), tt.shopBtn.classList.toggle("off", !sv()));
   const n = Lf() || If(),
     t = Rf() || u4() || Pf() || n;
   (tt.shopBtn.classList.toggle("alert", t),
@@ -65416,6 +65420,126 @@ function we29() {
   w.we29 = bu();
   Lt("🎉 Week-end : les ⭐ du passe de saison comptent double !");
 }
+/*p214*/
+// Lot 5 : état commun aux deux camps (copié dans le profil), dans w.life29.
+function life29(){
+  let L=w.life29;
+  if(!L||typeof L!=="object")L=w.life29={v:1};
+  L.wk??={k:"",n:{},got:[],chest:0,coins:1500};
+  L.st??={n:0,last:"",best:0,lost:0,lostAt:"",fix:""};
+  L.al??={z:{},m:[],c:0,paid:[],p:{},boss:0};
+  return L
+}
+const live29=()=>!xs&&!xu&&!prologue29&&!siegeRun20&&!rehearsal21&&!(typeof labSession!=="undefined"&&labSession);
+function monday29(){const d=new Date(_s());d.setHours(12,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return AU(d)}
+function week29(){
+  const L=life29(),k=monday29();
+  if(L.wk.k!==k)L.wk={k,n:{},got:[],chest:0,coins:Math.max(1500,Math.round(dr()*8/100)*100)};
+  return L.wk
+}
+function wk29(k,n=1){if(!live29()||!(n>0))return;const W=week29();W.n[k]=(W.n[k]||0)+n}
+function defs29(){const W=week29();return [
+  ["kills","skull",300,20,L29("Élimine § zombies","Kill § zombies")],
+  ["nights","moon",5,20,L29("Tiens § nuits","Hold § nights")],
+  ["quests","star",9,25,L29("Termine § défis du jour","Complete § daily challenges")],
+  ["crates","cross",6,20,L29("Ouvre § caisses de secours la nuit","Open § supply crates at night")],
+  ["brutes","claw",6,25,L29("Abats § brutes","Take down § brutes")],
+  ["perfect","moon",2,30,L29("Réussis § nuits à trois étoiles","Earn three stars on § nights")],
+  ["coins","coin",W.coins||1500,20,L29("Gagne § pièces","Earn § coins")]
+]}
+function wkReady29(){const W=week29();return defs29().filter(([k,,g])=>!W.got.includes(k)&&(W.n[k]||0)>=g).length+(W.got.length>=7&&!W.chest?1:0)}
+function wkClaim29(k){const W=week29(),d=defs29().find(x=>x[0]===k);if(!d||W.got.includes(k)||(W.n[k]||0)<d[2])return 0;W.got.push(k);pts29(40);return d[3]}
+function wkChest29(){const W=week29();if(W.got.length<7||W.chest)return 0;W.chest=1;gr(dr()*6,wu(),30);pts29(100);return 80}
+function wkLeft29(){const d=new Date(_s());d.setHours(0,0,0,0);d.setDate(d.getDate()+((8-d.getDay())%7||7));return L29("Nouvelles missions dans ","New missions in ")+left29(d-_s())}
+// Série de jours : un jour compte dès que le jeu est ouvert.
+function days29(){
+  const s=life29().st,today=bu();
+  if(s.last===today)return;
+  if(s.last===AU(new Date(_s()-864e5)))s.n++;
+  else{if(s.n>=2){s.lost=s.n;s.lostAt=today}s.n=1}
+  s.last=today;s.best=Math.max(s.best||0,s.n);
+  const g=s.n===3?20:s.n===7?50:s.n===30?150:s.n>7&&s.n%7===0?30:0;
+  if(g){to(g);Lt("🔥 "+L29("Série de "+s.n+" jours ! +"+g+" 💎","Streak: "+s.n+" days! +"+g+" 💎"))}
+  else if(s.n>1)Lt("🔥 "+L29("Série de "+s.n+" jours","Streak: "+s.n+" days"));
+  jt()
+}
+function fixable29(){const s=life29().st;return s.lost>s.n&&s.lostAt===bu()&&s.fix!==monday29()}
+function fix29(){
+  if(!fixable29())return Promise.resolve(!1);
+  return G0("streak29",L29("ta série de jours","your day streak")).then(ok=>{
+    if(!ok||!fixable29())return !1;
+    const s=life29().st;s.n=s.lost+1;s.lost=0;s.fix=monday29();s.best=Math.max(s.best||0,s.n);jt();return !0
+  })
+}
+// Album : bestiaire, messages d'Iris, carnet de campagne.
+function zname29(k){return ({walker:L29("Rôdeur","Walker"),runner:L29("Sprinteur","Runner"),armored:L29("Blindé","Armored"),brute:L29("Brute","Brute"),elite:L29("Champion","Champion"),boss:L29("Le Colosse","The Colossus")})[k]}
+function seen29(m){
+  if(!live29())return;
+  const z=life29().al.z,k=m.boss29?"boss":m.elite?"elite":m.brute?"brute":m.kind==="runner"?"runner":m.kind==="armored"?"armored":"walker";
+  const first=!z[k];z[k]=(z[k]||0)+1;
+  if(first)Lt("📖 "+L29("Album : nouvelle fiche · ","Album: new entry · ")+zname29(k))
+}
+function iris29(){
+  if(!live29())return;
+  const a=life29().al;a.c=(a.c||0)+1;
+  if(a.m.length>=8||(a.m.length>0&&a.c<3))return;
+  a.c=0;a.m.push(a.m.length);
+  Lt("📻 "+L29("Message d’Iris retrouvé · ","Iris message found · ")+a.m.length+" / 8")
+}
+const IRIS29=[
+  ["Jour 1. La radio grésille, mais elle marche. Si quelqu’un m’entend : le camp de la vallée tient debout.","Day 1. The radio crackles, but it works. If anyone can hear me: the valley camp is still standing."],
+  ["Le Refuge est tombé en une nuit. On était trop nombreux derrière un seul mur. Ne refais pas notre erreur.","The Shelter fell in one night. Too many of us behind a single wall. Don't make our mistake."],
+  ["Les sprinteurs détestent la lumière des projecteurs. Les brutes, elles, ne craignent rien.","Runners hate floodlights. Brutes fear nothing at all."],
+  ["J’ai trouvé une carte de la ville dans une caisse. Les quartiers de l’est sont encore habités, je crois.","I found a city map in a crate. I think the eastern blocks are still inhabited."],
+  ["Le Mutant n’est pas né comme ça. Il porte encore un badge de l’hôpital.","The Mutant wasn't born like that. It still wears a hospital badge."],
+  ["Ce soir, quelqu’un a répondu sur la fréquence. Trois mots seulement : « Tenez bon, Bastion ».","Tonight someone answered on the frequency. Just three words: “Hold on, Bastion.”"],
+  ["Les colosses suivent la horde comme des bergers. Abats-en un, et la meute hésite.","The colossi follow the horde like shepherds. Take one down and the pack hesitates."],
+  ["Si tu lis ceci, c’est que tu as tout retrouvé. Merci d’avoir tenu. Le dernier bastion, c’est toi.","If you're reading this, you found everything. Thank you for holding on. The last bastion is you."]
+];
+function album29(){
+  const a=life29().al,p=a.p||{},v=p.vallee,c=p.ville,z=a.z||{};
+  let pro=!1;try{pro=localStorage.getItem("db.prologue29")==="1"}catch{}
+  const row=(icon,name,val,max,note,desc="",show=!0)=>({icon,name,v:Math.min(val,max),max,ok:val>=max,note,desc,show});
+  const killed=n=>n+L29(n>1?" éliminés":" éliminé",n>1?" killed":" killed");
+  return [
+    {id:"camp",gems:150,name:L29("Campagne","Campaign"),rows:[
+      row("🏚️",L29("Prologue · Le Refuge","Prologue · The Shelter"),pro?1:0,1,pro?L29("Vu","Seen"):L29("Au premier lancement","On first launch")),
+      row("🌾",L29("Chapitre 1 · La vallée","Chapter 1 · The valley"),v?v.o:0,v?v.t:51,(v?v.o:0)+" / "+(v?v.t:51)+L29(" objectifs"," objectives")),
+      row("🏙️",L29("Chapitre 2 · La ville","Chapter 2 · The city"),c?c.o:0,c?c.t:1,c?c.o+" / "+c.t+L29(" objectifs"," objectives"):L29("À découvrir","Not visited yet")),
+      row("🏰",L29("Le siège","The siege"),best20(),5,best20()+" / 5"+L29(" vagues"," waves")),
+      row("💀",L29("Les colosses","The colossi"),a.boss|0,3,(a.boss|0)+" / 3"+L29(" abattus"," down"))]},
+    {id:"zoo",gems:60,name:L29("Bestiaire","Bestiary"),rows:["walker","runner","armored","brute","elite","boss"].map(k=>row(["🧟","🏃","🛡️","💪","☣️","💀"][["walker","runner","armored","brute","elite","boss"].indexOf(k)],zname29(k),z[k]?1:0,1,z[k]?killed(z[k]):L29("Pas encore croisé","Not met yet"),z[k]?({walker:L29("Lent, mais toujours en nombre.","Slow, but always in numbers."),runner:L29("Rapide et fragile : vise-le en premier.","Fast and fragile: shoot it first."),armored:L29("Encaisse quatre fois plus de coups.","Takes four times as many hits."),brute:L29("Lourd, enragé, il défonce la palissade.","Heavy and furious, it smashes the wall."),elite:L29("Le Mutant, le Hurleur, le Cracheur : un par nuit.","The Mutant, the Howler, the Spitter: one per night."),boss:L29("Toutes les dix nuits. Il appelle la horde.","Every ten nights. It calls the horde.")})[k]:"",!1))},
+    {id:"iris",gems:100,name:L29("Messages d’Iris","Iris’s messages"),rows:IRIS29.map((m,i)=>row("📻",L29("Message ","Message ")+(i+1),a.m.includes(i)?1:0,1,a.m.includes(i)?"":L29("Dans une caisse de secours…","In a supply crate…"),a.m.includes(i)?L29(m[0],m[1]):"",!1))}
+  ]
+}
+function alReady29(){const a=life29().al;return album29().filter(pg=>!a.paid.includes(pg.id)&&pg.rows.every(r=>r.ok)).length}
+function alCount29(){let n=0,t=0;for(const pg of album29())for(const r of pg.rows){t++;if(r.ok)n++}return [n,t]}
+function albPay29(id){const a=life29().al,pg=album29().find(x=>x.id===id);if(!pg||a.paid.includes(id)||!pg.rows.every(r=>r.ok))return 0;a.paid.push(id);pts29(60);return pg.gems}
+// Retour après au moins trois jours d'absence : un cadeau, puis une mission (tenir la nuit suivante).
+let boot29=!0,back29v=0;
+function back29tick(){
+  let prev=0;try{prev=Number(localStorage.getItem("db.seen29"))||0;localStorage.setItem("db.seen29",String(_s()))}catch{}
+  if(!boot29)return;boot29=!1;
+  const L=life29();
+  if(prev&&_s()-prev>=3*864e5&&_s()-(L.bk?.gift||0)>=7*864e5&&w.cycle){L.bk={gift:_s(),done:!1,days:Math.floor((_s()-prev)/864e5)};back29v=1;jt()}
+}
+function back29show(){
+  if(!back29v||tt.modal.classList.contains("show")||tt.shop.classList.contains("show")||edition?.paused?.()||w.phase==="night")return;
+  back29v=0;const L=life29(),c=dr()*3;
+  to(30);gr(c,wu(),20);jt();
+  fr(`<div class="modal-big">🎁</div><h2>${L29("Te revoilà !","Welcome back!")}</h2><p>${L29("Iris a mis ça de côté pendant tes "+L.bk.days+" jours d’absence.","Iris set this aside during your "+L.bk.days+" days away.")}</p><div class="modal-gain">+30 💎 · +${Ra(c)} <span class="coin"></span></div><p class="muted">${L29("Mission de retour : tiens la prochaine nuit pour un second coffre.","Comeback mission: hold the next night for a second chest.")}</p>`)
+}
+function back29night(){
+  const L=life29();if(!L.bk||L.bk.done||!live29())return;
+  L.bk.done=!0;const c=dr()*4;to(25);gr(c,wu(),24);
+  Lt("🎁 "+L29("Mission de retour réussie : +25 💎 +","Comeback mission done: +25 💎 +")+Ra(c)+" 🪙")
+}
+function life29tick(){
+  if(!live29())return;
+  week29();days29();back29tick();back29show();
+  const a=life29().al;a.p[ys]={o:Math.min(w.obj,nm.length),t:nm.length};a.boss=Math.max(a.boss|0,w.boss29|0)
+}
+
 function P0() {
   var e, s, i;
   (n7(),
@@ -66583,11 +66707,11 @@ function fv(n, t, e, s, i = 10) {
   }
 }
 function pv(n) {
-  ((w.coins += n), (w.stats.earned += n), Em(), Ml(tt.moneyPill));
+  (wk29("coins",n),(w.coins += n), (w.stats.earned += n), Em(), Ml(tt.moneyPill));
 }
 function gr(n, t, e = 14) {
   n <= 0 ||
-    (NW(`+${Ra(n)}`),
+    (NW(`+${Ra(n)}`),wk29("coins",n),
     (w.coins += n),
     (w.stats.earned += n),
     m7(t, Math.min(14, Math.max(4, Math.round(e * 0.8)))));
@@ -70281,7 +70405,7 @@ var edition = (function definitive(){
    return '<span class="badge23">'+icon(key)+'</span>'
  }
  function link23(){
-   const done=w.quests.list.filter(q=>q.claimed).length,ready=w.quests.list.filter(q=>!q.claimed&&nv(q)>=q.goal).length+Number(Pf())+available23()+ready29();
+   const done=w.quests.list.filter(q=>q.claimed).length,ready=w.quests.list.filter(q=>!q.claimed&&nv(q)>=q.goal).length+Number(Pf())+available23()+ready29()+wkReady29()+alReady29();
    return '<button data-cmd="journal23" class="link23">'+badge23('star')+'<span><b>Journal du camp</b><em>'+(ready?ready+(ready===1?' prime à récupérer':' primes à récupérer'):done+'/3 défis · '+Object.keys(ledger23().awards).length+'/12 succès')+'</em></span>'+icon('arrow')+'</button>'
  }
  function art23(){
@@ -70317,17 +70441,42 @@ var edition = (function definitive(){
    }
    return h+'<p>À la fin de la saison, les ⭐ repartent de zéro. Les tenues gagnées restent à toi.</p>'
  }
+/*p214*/
+ function view30w(){
+  const W=week29(),L=life29(),s=L.st;
+  let h='<div class="task23 '+(s.n>=3?'ready23':'')+'" data-native26><span class="badge23"><b class="n29">🔥</b></span><section><b>'+L29('Série : ','Streak: ')+s.n+L29(s.n>1?' jours':' jour',s.n>1?' days':' day')+'</b><em>'+L29('Joue chaque jour : bonus à 3, 7 et 30 jours, puis chaque semaine.','Play every day: bonus at 3, 7 and 30 days, then every week.')+'</em><small>'+L29('Record : ','Best: ')+Math.max(s.best||0,s.n)+'</small></section></div>';
+  if(fixable29())h+='<button class="bonus23" data-j23="fix" data-id="0" data-native26>'+ad29()+'<span>'+L29('Rattraper ma série de '+s.lost+' jours','Restore my '+s.lost+'-day streak')+'</span></button><p data-native26>'+L29('Une fois par semaine, avec une pub, le jour même.','Once a week, with an ad, on the same day.')+'</p>';
+  if(L.bk&&!L.bk.done)h+='<div class="task23 ready23" data-native26><span class="badge23"><b class="n29">🎁</b></span><section><b>'+L29('Mission de retour','Comeback mission')+'</b><em>'+L29('Tiens la prochaine nuit : +25 💎 et un coffre de pièces.','Hold the next night: +25 💎 and a coin chest.')+'</em></section></div>';
+  h+=defs29().map(([k,key,goal,gems,text])=>{
+    const v=Math.min(goal,W.n[k]|0),got=W.got.includes(k),ready=v>=goal,t=text.replace('§',Ra(goal));
+    return '<div class="task23 '+(got?'got23':ready?'ready23':'')+'" data-native26>'+badge23(key)+'<section><b>'+t+'</b>'+track23(v,goal)+'<small>'+Ra(v)+' / '+Ra(goal)+' · +40 ⭐</small></section>'+pay23('wk',k,gems,got,ready,t)+'</div>'
+  }).join('');
+  h+='<button class="bonus23" data-j23="wkc" data-id="0" data-native26 '+(W.got.length>=7&&!W.chest?'':'disabled')+'>'+icon(W.chest?'ok':'star')+'<span>'+(W.chest?L29('Coffre de la semaine reçu','Weekly chest received'):L29('Coffre de la semaine · ','Weekly chest · ')+W.got.length+' / 7')+'</span>'+(W.chest?'':'+80'+icon('gem'))+'</button>';
+  return h+'<p data-native26>'+L29('Les missions changent chaque lundi et comptent dans les deux camps. Le coffre donne aussi des pièces et 100 ⭐.','Missions change every Monday and count in both camps. The chest also gives coins and 100 ⭐.')+'</p>'
+ }
+ function view30a(){
+  const paid=life29().al.paid;
+  let h='<p data-native26>'+L29('Complète une page pour gagner sa prime.','Complete a page to earn its reward.')+'</p>';
+  for(const pg of album29()){
+   const n=pg.rows.filter(r=>r.ok).length,ok=n===pg.rows.length,got=paid.includes(pg.id);
+   h+='<h3 class="page29" data-native26>'+pg.name+' · '+n+' / '+pg.rows.length+'</h3>';
+   h+=pg.rows.map(r=>'<div class="task23 '+(r.ok?'got23':'')+'" data-native26><span class="badge23"><b class="n29">'+(r.ok||r.show?r.icon:'?')+'</b></span><section><b>'+(r.ok||r.show?r.name:'???')+'</b>'+(r.desc?'<em>'+r.desc+'</em>':'')+(r.max>1?track23(r.v,r.max):'')+(r.note?'<small>'+r.note+'</small>':'')+'</section></div>').join('');
+   h+='<button class="bonus23" data-j23="alb" data-id="'+pg.id+'" data-native26 '+(ok&&!got?'':'disabled')+'>'+icon(got?'ok':'star')+'<span>'+(got?L29('Prime reçue','Reward received'):L29('Prime de la page','Page reward'))+'</span>'+(got?'':'+'+pg.gems+icon('gem'))+'</button>'
+  }
+  return h
+ }
+
  function view23(){
    const a=ledger23(),day=w.quests,done=day.list.filter(q=>q.claimed).length,won=w.questBonus===day.key;
    shown23=day.key;
    const claimed=Object.keys(a.awards).length,unpaid=available23();
-   const labels=['Défis','Succès','Tenues','Saison'],head=['Défis du jour','Succès permanents','Jours de relève','Passe de saison'];
-   const info=[done+' / 3 primes',claimed+' / 12 obtenus',a.days+(a.days>1?' jours validés':' jour validé'),'Palier '+tier29()+' / 30'];
-   let h='<div class="journal23"><div class="tabs23">'+labels.map((l,i)=>'<button data-j23="tab" data-id="'+i+'" aria-pressed="'+(i===tab23)+'">'+l+((i===0&&(u4()||Pf()))||(i===1&&unpaid)||(i===3&&ready29())?'<i></i>':'')+'</button>').join('')+'</div>'+
+   const labels=['Défis','Succès','Tenues','Saison',L29('Semaine','Week'),'Album'],head=['Défis du jour','Succès permanents','Jours de relève','Passe de saison',L29('Missions de la semaine','Weekly missions'),L29('Album du survivant','Survivor’s album')];
+   const info=[done+' / 3 primes',claimed+' / 12 obtenus',a.days+(a.days>1?' jours validés':' jour validé'),'Palier '+tier29()+' / 30',week29().got.length+' / 7 missions',alCount29().join(' / ')+L29(' fiches',' entries')];
+   let h='<div class="journal23"><div class="tabs23">'+[0,4,3,1,2,5].map(i=>[labels[i],i]).map(([l,i])=>'<button data-j23="tab" data-id="'+i+'" aria-pressed="'+(i===tab23)+'">'+l+((i===0&&(u4()||Pf()))||(i===1&&unpaid)||(i===3&&ready29())||(i===4&&wkReady29()+Number(fixable29()))||(i===5&&alReady29())?'<i></i>':'')+'</button>').join('')+'</div>'+
     '<div class="banner23">'+art23()+'<small>'+head[tab23]+'</small><b>'+info[tab23]+'</b></div>'+
-    '<div class="status23" role="status"><span>'+(message23||[new Date(a.clock).toLocaleDateString(language26.code==="en"?"en-US":"fr-FR",{weekday:"long",day:"numeric",month:"long"}),"Primes uniques","Collection du camp","Saison "+season29().n+" · fin dans "+left29(season29().end-_s())][tab23])+'</span><b>'+icon('gem')+w.gems+'</b></div>';
+    '<div class="status23" role="status"><span>'+(message23||[new Date(a.clock).toLocaleDateString(language26.code==="en"?"en-US":"fr-FR",{weekday:"long",day:"numeric",month:"long"}),"Primes uniques","Collection du camp","Saison "+season29().n+" · fin dans "+left29(season29().end-_s()),wkLeft29(),L29('Une prime par page complète','A reward for each full page')][tab23])+'</span><b>'+icon('gem')+w.gems+'</b></div>';
    const byId=id=>jf.find(v=>v.id===id);
-   if(tab23===3){h+=view29()}else if(tab23===0){
+   if(tab23===4){h+=view30w()}else if(tab23===5){h+=view30a()}else if(tab23===3){h+=view29()}else if(tab23===0){
     h+=day.list.map((q,i)=>{
       const def=byId(q.id),v=q.claimed?q.goal:nv(q),ready=v>=q.goal,title=def.text.replace('{n}',q.goal);
       const key=({kills:'skull',logs:'axe',nights23:'moon',aid23:'cross',harvest:'leaf',earn:'coin',sold23:'shop',order23:'flag'})[q.id]||'box';
@@ -70386,10 +70535,19 @@ var edition = (function definitive(){
     ov(id);message23='Tenue '+s.name+' équipée'
    }else if(kind==='pf'||kind==='pe'){
     const got=claim29(+id,kind==='pe');if(!got)return;message23=L29('Palier ','Tier ')+id+' · '+got;top=book.scrollTop
+   }else if(kind==='wk'){
+    gems=wkClaim29(id);if(!gems)return;message23=L29('Mission réussie','Mission complete')
+   }else if(kind==='wkc'){
+    gems=wkChest29();if(!gems)return;message23=L29('Coffre de la semaine','Weekly chest')
+   }else if(kind==='alb'){
+    gems=albPay29(id);if(!gems)return;message23=L29('Page complète !','Page complete!')
+   }else if(kind==='fix'){
+    fix29().then(ok=>{if(ok)message23=L29('Série rattrapée !','Streak restored!');if(page==='journal23'&&!dialog.hidden)refresh23()});return
    }else if(kind==='elite'){
     if(!window.play29||!window.play29.canBuy('pass_elite'))return;
     window.play29.buy('pass_elite').then(r=>{r&&grant29(r.id,r.token);if(page==='journal23'&&!dialog.hidden)refresh23()});return
    }else return;
+   if(kind==='claim')wk29('quests',1);
    if(kind==='claim'||kind==='bonus')pts29(kind==='claim'?20:30);
    if(gems){
      to(gems);message23=(message23?message23+' · ':'')+'+'+gems+' gemmes';top=0;
@@ -71189,7 +71347,7 @@ var edition = (function definitive(){
    if(!spot||Ni||!He(spot.x,spot.z,1.14))return;
    const r=radio.watch;
    if(travel&&Math.hypot(travel.p.x-spot.x,travel.p.z-spot.z)<.2)stop();
-   r.found++;w.stats.aid23++;if(r.found===2)r.charges=(r.charges||0)+1;r.score+=250;Y.hp=Math.min(Y.maxHp,Y.hp+18);charge(3);
+   r.found++;w.stats.aid23++;wk29('crates',1);iris29();if(r.found===2)r.charges=(r.charges||0)+1;r.score+=250;Y.hp=Math.min(Y.maxHp,Y.hp+18);charge(3);
    qm('+250 pts',spot.x,2.35,spot.z,'gem');Gn(19);
    if(!cfg.calm&&!cfg.eco)_e.burst(new L(spot.x,.68,spot.z),[0x5ffef9,0x71ffab,0xffda73],18,{speed:3,up:5,size:.107,life:.68});
    [554,698,830].forEach((v,i)=>vs(v,.2,'triangle',.13,.052*i));
@@ -71468,7 +71626,7 @@ var edition = (function definitive(){
  if(isNight()&&!xs)applyForecast(radio.watch);
  function defeat(mob){
    if(xs)return;
-   juice29(mob);
+   juice29(mob);seen29(mob);wk29('kills',1);if(mob.brute)wk29('brutes',1);
    charge(1,true);
    const r=radio.watch;
    if(perk('vamp')&&!mob.day)Y.hp=Math.min(Y.maxHp,Y.hp+3);
@@ -71501,7 +71659,7 @@ var edition = (function definitive(){
    const stars=1+Number(r.kills>=r.goal)+Number(r.found>=3);
    if(!r.ko)r.score+=150;
    const extra=stars-1,high=r.score>radio.record;
-   radio.record=Math.max(radio.record,r.score);if(stars===3)radio.perfect++;
+   radio.record=Math.max(radio.record,r.score);if(stars===3){radio.perfect++;wk29('perfect',1)}wk29('nights',1);back29night();
    const kit=!w.seen.includes("camp-kit");
    if(kit){
       w.seen.push("camp-kit");if(!w.outfits.includes("ranger"))w.outfits.push("ranger");

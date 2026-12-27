@@ -98,6 +98,23 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
   - **sensations** : ralenti et arrêt sur image (`ts29`, aucun si « calme »), série `#streak29`,
     vibrations `play29.buzz` (`@capacitor/haptics`, réglage « Vibrations », clé `db.haptics29`).
 
+## Revenir chaque jour (ligne 2.9, depuis 2.14)
+
+- `tools/patch214.py` (après `patch213.py`) ; état commun aux deux camps dans `w.life29`
+  (copié dans le profil comme `pass29`) :
+  - `wk` : **missions de la semaine** (7, nouvelles chaque lundi, `monday29`) ; compteurs `wk29(clé)`
+    branchés sur les éliminations, l'aube, les caisses, les défis du jour et les pièces (`pv`, `gr`) ;
+    +40 ⭐ par mission, coffre final (80 💎, pièces, 100 ⭐). Onglet « Semaine » du Journal ;
+  - `st` : **série de jours** 🔥 (un jour compte dès que le jeu est ouvert) ; 20, 50, 150 💎 à 3, 7,
+    30 jours, puis 30 💎 chaque semaine ; une série perdue se rattrape le jour même avec une pub
+    (emplacement `streak29`, une fois par semaine) ;
+  - `bk` : **retour** après 3 jours sans jouer (`localStorage` `db.seen29`, au plus une fois par
+    7 jours) : 30 💎 et des pièces, puis mission « tiens la prochaine nuit » ;
+  - `al` : **album** (onglet « Album ») : Campagne, Bestiaire, 8 messages d'Iris (un par caisse
+    de secours, puis toutes les 3 caisses) ; prime par page complète.
+- Ligne « Ensuite : … » sous l'objectif en cours (objectif suivant de `nm`).
+- Traduction : un bloc marqué `data-native26` protège désormais aussi les textes de ses enfants.
+
 ## Monétisation (ancienne ligne 0.27.x)
 
 - Modèle : pubs récompensées (toujours au choix du joueur) + achats intégrés.

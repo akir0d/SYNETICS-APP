@@ -45,6 +45,8 @@ plus tôt (`C3:92…1A:EF`).
   limitée à 72 h (`tools/patch212.py`).
 - **2.13.0** : atouts de nuit, boss de chapitre (le Colosse), trois armes de plus et leur
   évolution, ralenti, série d'éliminations, vibrations (`tools/patch213.py`, `@capacitor/haptics`).
+- **2.14.0** : missions de la semaine, série de jours, retour après absence, album du survivant,
+  objectif suivant (`tools/patch214.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

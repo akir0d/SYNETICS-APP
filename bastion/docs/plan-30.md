@@ -40,7 +40,7 @@ Il lui manque trois choses :
 | Argent | Pubs récompensées (📺), pack de bienvenue (72 h), Sans pub, ravitaillement mensuel, Passe Élite, 5 packs de gemmes. Aucun interstitiel. |
 | Finition | Français et anglais, 3 profils graphiques, export et import de partie, version Play Store (AAB signé), fiche, politique de confidentialité. |
 
-### Déjà livré avec les lots 1 à 4 (versions 2.10 à 2.13)
+### Déjà livré avec les lots 1 à 5 (versions 2.10 à 2.14)
 
 - **2.10** : vraies pubs AdMob avec consentement RGPD, achats Google Play, pack de bienvenue, Sans
   pub, ravitaillement mensuel, packs de gemmes (doublés au premier achat), export et import de
@@ -52,6 +52,9 @@ Il lui manque trois choses :
 - **2.13** : atouts de nuit (un choix parmi trois à chaque vague), le Colosse toutes les 10 nuits
   (3 phases, jauge, coffre du chapitre), fusil d'assaut, lance-flammes et fusil de précision,
   évolution des armes au niveau 10, ralenti, série d'éliminations et vibrations.
+- **2.14** : missions de la semaine (onglet « Semaine »), série de jours 🔥, cadeau et mission
+  de retour après 3 jours, album du survivant (campagne, bestiaire, messages d'Iris), objectif
+  suivant affiché sous l'objectif en cours.
 
 ---
 
@@ -115,13 +118,13 @@ Il lui manque trois choses :
 | # | Amélioration | Pourquoi (référence) | Ce qu'on fait | Effort | Statut |
 | --- | --- | --- | --- | --- | --- |
 | 9 | **Événements tournants** | Whiteout, Last War | Un événement par semaine, en rotation : Nuit de sang, Ruée vers l'or, Siège des brutes. Chacun a sa monnaie et sa petite boutique. | M | ⬜ |
-| 10 | **Missions de la semaine** | Survivor.io | 7 missions qui se renouvellent le lundi, un gros coffre à la fin, des ⭐ pour le passe. | S | ⬜ |
-| 11 | **Série de jours** | Duolingo, Royal Match | Compteur 🔥 de jours consécutifs, bonus aux paliers 3, 7 et 30. Une série perdue se rattrape une fois par semaine avec une pub. | S | ⬜ |
-| 12 | **Prochain objectif toujours visible** | Pizza Ready! | Bandeau « Prochain : la scierie, 120 🪙 » et aperçu du déblocage suivant. Carte de campagne avec la progression des chapitres. | S | ⬜ |
-| 13 | **Retour après une longue absence** | Jeux de saison | Après 3 jours sans jouer : un cadeau de retour et une petite mission (« Le camp a été pillé, répare la palissade »). | S | ⬜ |
+| 10 | **Missions de la semaine** | Survivor.io | 7 missions qui se renouvellent le lundi, un gros coffre à la fin, des ⭐ pour le passe. | S | ✅ 2.14 |
+| 11 | **Série de jours** | Duolingo, Royal Match | Compteur 🔥 de jours consécutifs, bonus aux paliers 3, 7 et 30. Une série perdue se rattrape une fois par semaine avec une pub. | S | ✅ 2.14 |
+| 12 | **Prochain objectif toujours visible** | Pizza Ready! | Bandeau « Prochain : la scierie, 120 🪙 » et aperçu du déblocage suivant. Carte de campagne avec la progression des chapitres. | S | ✅ 2.14 (ligne « Ensuite » sous l'objectif, page Campagne de l'album) |
+| 13 | **Retour après une longue absence** | Jeux de saison | Après 3 jours sans jouer : un cadeau de retour et une petite mission (« Le camp a été pillé, répare la palissade »). | S | ✅ 2.14 (cadeau, puis mission : tenir la nuit suivante) |
 | 14 | **Classements et succès Google Play Jeux** | Tous | Classements du Siège et du mode sans fin, succès Google Play Jeux. Pas besoin de serveur. | M · Toi | ⬜ |
 | 15 | **Partage** | Jeux viraux | Depuis le Mode photo : une carte à partager (« Mon camp, jour 30 », avec le record). Un lien vers la fiche Play. | S | ⬜ |
-| 16 | **Album du survivant** | Collection | Bestiaire des zombies, lieux découverts, messages d'Iris à retrouver. Une prime par page complète. | S | ⬜ |
+| 16 | **Album du survivant** | Collection | Bestiaire des zombies, lieux découverts, messages d'Iris à retrouver. Une prime par page complète. | S | ✅ 2.14 (pages Campagne, Bestiaire et 8 messages d'Iris) |
 
 ### C. Faire payer (sans abuser)
 
@@ -154,7 +157,7 @@ Il lui manque trois choses :
 | Lot | Contenu | But |
 | --- | --- | --- |
 | **Lot 4 : le combat** ✅ 2.13 | 1 Atouts de nuit · 4 Sensations · 2 Boss de chapitre · 3 Arsenal élargi | Des nuits qui donnent envie de rejouer. |
-| **Lot 5 : revenir chaque jour** | 12 Prochain objectif · 10 Missions de la semaine · 11 Série · 13 Retour · 16 Album | Une raison de revenir chaque jour. |
+| **Lot 5 : revenir chaque jour** ✅ 2.14 | 12 Prochain objectif · 10 Missions de la semaine · 11 Série · 13 Retour · 16 Album | Une raison de revenir chaque jour. |
 | **Lot 6 : l'argent** | 17 Offres au bon moment · 18 Offres en chaîne · 19 Pubs bien placées · 21 Usages des gemmes · 23 Cosmétiques | Plus de revenus sans gêner le jeu. |
 | **Lot 7 : la fin et l'après** | 26 Épilogue · 8 Mode sans fin · 9 Événements tournants · 15 Partage | Un jeu fini, qui continue ensuite. |
 | **Lot 8 : la profondeur** | 5 Expéditions · 6 Héros · 22 Coffres · 7 Chapitre 3 | Le long terme, pour les joueurs qui paient. |

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#082534" />
+    <title>Dernier Bastion</title>
+    <script type="module" crossorigin src="./assets/index-DANPV-fW.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-9MFLifZj.css">
+  <link rel="icon" href="data:,"><link rel="stylesheet" href="./edition.css"><link rel="preload" href="./vallee.png" as="image"></head>
+  <body><section id="cover" aria-label="Dernier Bastion">
+  <div class="art"><img src="vallee.png" alt=""></div>
+  <div class="embers" aria-hidden="true"></div>
+  <div class="crest">
+    <svg viewBox="0 0 310 44" fill="currentColor" aria-hidden="true">
+      <path d="M37 31l70-1 2 2-2 2zM273 31l-70-1-2 2 2 2zM115 31l4-4 4 4-4 4zm72 0 4-4 4 4-4 4z"/>
+      <path d="M125 34l9-10-4 1 5-7-3 1 6-10 6 10-3-1 4 6-4-1 3 4-5 7zM185 34l-9-10 4 1-5-7 3 1-6-10-6 10 3-1-4 6 4-1-3 4 5 7z"/>
+      <path d="M141 34l13-21V1l13 4-10 4v4l13 21h-10l-5-10-5 10z"/>
+    </svg>
+    <h1><span>DERNIER</span><strong>BASTION</strong></h1>
+    <div class="flourish"><i></i>✦<i></i></div>
+  </div>
+  <div class="home-actions">
+    <button id="launch" class="sun-btn" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 4Q5 1 8 3L21 11Q23 12 21 13L8 21Q5 23 5 20Z"/></svg><span>Chargement…</span></button>
+    <div class="home-links"><button data-open="help">Guide</button><em></em><button data-open="options">Réglages</button></div>
+  </div>
+</section>
+<button id="atlas" aria-label="Carte et carnet"></button>
+<div id="dialog" hidden><section role="dialog" aria-modal="true" aria-labelledby="dialog-title" class="folio"></section></div>
+
+    <div id="app"></div>
+    <div class="vignette"></div>
+    <div class="labels"><div class="hpbar hidden"><i></i></div></div>
+    <header class="hud">
+      <div class="clock"><span class="ci">☀️</span><span class="ct">Jour 1</span><div class="cbar"><i></i></div></div>
+      <div class="purse">
+        <div class="money"><span class="coin"></span><b>0</b></div>
+        <div class="gems"><span>💎</span><b>0</b></div>
+        <div class="bag"><span>🎒</span><b>0/8</b></div>
+      </div>
+    </header>
+    <div class="objective"><span class="oi">🥕</span><span class="ot">Récolte des carottes</span></div>
+    <button class="menu-btn" aria-label="Pause"></button>
+    <button class="shop-btn" aria-label="Boutique"><i class="dot"></i></button>
+    <div class="boost-bar"></div>
+    <button class="ad-pill off"></button>
+    <div class="menu">
+      <div class="m-title">Dernier Bastion</div>
+      <button class="m-sound">🔊 Son activé</button>
+      <button class="m-travel off"></button>
+      <button class="m-replay off">🧪 Rejouer la chute</button>
+      <button class="m-reset">Recommencer le camp</button>
+    </div>
+    <section class="sheet"><div class="sheet-handle" aria-label="Replier ou déplier"><i></i><b class="sheet-title"></b></div><div class="sheet-body"></div></section>
+    <div class="hint">Glisse pour marcher ou touche l’objectif</div>
+    <div class="joy"><div class="joy-knob"></div></div>
+    <section class="shop">
+      <div class="shop-card">
+        <div class="shop-head">
+          <div class="shop-tabs"><button data-tab="shop" class="on">Boutique</button><button data-tab="quests">Défis<i class="dot"></i></button><button data-tab="city">Contrats<i class="dot"></i></button></div>
+          <button class="shop-close" aria-label="Fermer">✕</button>
+        </div>
+        <div class="shop-body"></div>
+      </div>
+    </section>
+    <div class="toast"></div>
+    <div class="modal"></div>
+    <div id="boot-load" style="position:fixed;top:0;left:0;right:0;bottom:0;z-index:90;display:grid;place-items:center;background:#1c2a20;color:#f6e9d2;font:800 20px/1.3 sans-serif;text-align:center">
+      <div>Dernier Bastion<br><span id="boot-step" style="font-size:14px;opacity:.75">Chargement…</span></div>
+    </div>
+    <script>
+      // Diagnostic du demarrage : chaque etape est notee. Si un lancement bloque ou plante,
+      // le suivant affiche ou il s'est arrete, au lieu d'un ecran vide.
+      (function () {
+        var KEY = 'dernier-bastion.boot';
+        var en = false;
+        try { en = localStorage.getItem('db.language26') === 'en'; } catch(e) {}
+        if(en) {
+          document.documentElement.lang = 'en';
+          document.getElementById('boot-step').textContent = 'Loading…';
+        }
+        var steps = {'rendu 3D':'3D rendering','décor':'Scenery','fusion du décor':'Combining scenery','cultures et forêt':'Crops and forest','bâtiments':'Buildings','ruines':'Ruins','joueur et effets':'Player and effects','palissade':'Barricade','zones et sauvegarde':'Areas and save data','première image':'First frame','restauration de la partie':'Restoring game','gains hors ligne':'Offline earnings','la Chute du Refuge':'Fall of the Shelter','lumières':'Lighting'};
+        function stage(s){return en && steps[s] || s}
+
+        var t0 = Date.now();
+        var prev = null;
+        try { prev = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { prev = null; }
+        function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
+        var cur = { ok: false, step: 'page', t: 0, err: '', hung: false };
+        function show(msg) {
+          var d = document.getElementById('boot-error');
+          if (!d) {
+            d = document.createElement('div');
+            d.id = 'boot-error';
+            d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99;padding:12px;border-radius:12px;background:#3a1a12;color:#fff;font:13px/1.35 monospace;white-space:pre-wrap;word-break:break-word';
+            document.body.appendChild(d);
+          }
+          d.textContent = msg + '\n\n' + navigator.userAgent + (en ? '\n\nPlease send a screenshot of this message.' : '\n\nEnvoie une capture de ce message.');
+        }
+        window.__bootStep = function (s) {
+          cur.step = s; cur.t = Date.now() - t0; save(cur);
+          var el = document.getElementById('boot-step');
+          if (el) el.textContent = stage(s) + '…';
+        };
+        // Une fois le jeu affiche, une erreur isolee ne couvre plus l'ecran (le jeu continue) : console seulement.
+        var booted = false;
+        window.__bootDone = function () {
+          booted = true;
+          save({ ok: true, t: Date.now() - t0 });
+          var l = document.getElementById('boot-load');
+          if (l) l.remove(); document.getElementById('boot-error')?.remove();
+        };
+        window.addEventListener('error', function (e) {
+          if (booted) return;
+          cur.err = String(e.message) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ':' + e.colno + ')' : '');
+          save(cur);
+          show(en ? 'Game crashed during '+stage(cur.step)+'\n'+cur.err : 'Le jeu a planté à l\'étape « ' + cur.step + ' » :\n' + cur.err);
+        });
+        window.addEventListener('unhandledrejection', function (e) { if (!booted) show(en ? 'Loading error – '+String(e.reason) : 'Promesse rejetée : ' + String(e.reason)); });
+        // Affiche tout de suite (pas a DOMContentLoaded : il attend le jeu, qui peut bloquer).
+        // Lancement precedent interrompu : seulement s'il a plante ou bloque (pas une appli fermee pendant le chargement).
+        if (prev && !prev.ok && (prev.err || prev.hung)) show(en ? 'Last launch stopped at '+stage(prev.step)+' after '+Math.round(prev.t/1000)+' s.'+(prev.err?'\n'+prev.err:'') : 'Le lancement précédent s\'est arrêté à l\'étape « ' + prev.step + ' » après ' + Math.round(prev.t / 1000) + ' s.' + (prev.err ? '\nErreur : ' + prev.err : ''));
+        save(cur);
+        // Au bout de 25 s sans premiere image, on le dit (si la page repond encore).
+        setTimeout(function () {
+          if (!document.getElementById('boot-load')) return;
+          cur.hung = true;
+          save(cur);
+          show(en ? 'Still loading after 25 s – '+stage(cur.step) : 'Toujours en chargement après 25 s, étape « ' + cur.step + ' ».');
+        }, 25000);
+      })();
+    </script>
+  </body>
+</html>

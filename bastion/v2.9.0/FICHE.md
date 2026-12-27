@@ -41,6 +41,8 @@ plus tôt (`C3:92…1A:EF`).
   `en26.json`, puis `pack_lang.py`. Android 16 (API 36).
 - **2.11.0** : prologue au Refuge, premier jour plus court, notifications, écran « Bon retour »
   enrichi (`tools/patch210.py`).
+- **2.12.0** : passe de saison gratuit et Élite, week-ends à ⭐ doublées, offre de bienvenue
+  limitée à 72 h (`tools/patch212.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 VERSION=$(grep -m1 'versionName' android/app/build.gradle | sed -E 's/.*"(.*)".*/\1/')
 python3 -I tools/patch29.py > /dev/null
 python3 -I tools/patch210.py > /dev/null
+python3 -I tools/patch212.py > /dev/null
 
 rm -rf dist
 cp -r v2.9.0/assets/public dist

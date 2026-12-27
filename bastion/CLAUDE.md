@@ -65,6 +65,17 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
     d'autorisation après la deuxième nuit tenue ; icône `res/drawable/ic_stat_bastion.xml` ;
   - « Bon retour » : Doubler (pub) dès 30 pièces et 5 min d'absence, rappel du coffre gratuit.
 
+## Passe de saison (ligne 2.9, depuis 2.12)
+
+- `tools/patch212.py` (après `patch210.py`) : saisons de 28 jours (la 1re commence le
+  28/12/2026), 30 paliers de 100 ⭐ ; ⭐ : défi +20, bonus des trois défis +30, calendrier +10,
+  nuit tenue +10, alerte rouge +50, ×2 le week-end. Piste gratuite et piste Élite (produit
+  `pass_elite`, consommé, une fois par saison). Onglet « Saison » du Journal du camp. État
+  `w.pass29` (copié dans le profil commun), tenues `saison29` et `elite29`.
+- Les libellés des récompenses sont écrits dans la langue du joueur (`L29`) et marqués
+  `data-native26` pour ne pas être retraduits.
+- Offre de bienvenue : 72 h après sa première apparition (`w.starterUntil29`).
+
 ## Monétisation (ancienne ligne 0.27.x)
 
 - Modèle : pubs récompensées (toujours au choix du joueur) + achats intégrés.

@@ -29,7 +29,7 @@ Ce qui est prêt dans le dépôt, puis ce qui reste à faire, dans l'ordre.
 4. **Envoyer le premier AAB** en test interne. La version actuelle montre des pubs de test.
    Activer la **signature d'application par Google Play** (proposé par défaut) : Google garde la
    clé de signature, et la clé d'envoi pourra être réinitialisée si elle est perdue.
-5. **Créer les produits** (Monétiser → Produits → Produits intégrés), avec exactement ces
+5. **Créer les 9 produits** (Monétiser → Produits → Produits intégrés), avec exactement ces
    identifiants :
 
    | Identifiant | Nom | Prix conseillé |
@@ -37,14 +37,15 @@ Ce qui est prêt dans le dépôt, puis ce qui reste à faire, dans l'ordre.
    | `starter` | Pack du survivant | 1,99 € |
    | `noads` | Sans pub | 3,99 € |
    | `monthly` | Ravitaillement mensuel | 4,99 € |
+   | `pass_elite` | Passe Élite (une saison de 28 jours) | 4,99 € |
    | `gems_s` | Bourse de gemmes (80) | 0,99 € |
    | `gems_m` | Coffret de gemmes (500) | 4,99 € |
    | `gems_l` | Malle de gemmes (1 200) | 9,99 € |
    | `gems_xl` | Trésor de gemmes (2 800) | 19,99 € |
    | `gems_xxl` | Réserve du bastion (7 500) | 49,99 € |
 
-   Tous sont des produits intégrés (pas des abonnements). Le jeu consomme lui-même les gemmes et
-   le ravitaillement, qui peuvent donc être rachetés.
+   Tous sont des produits intégrés (pas des abonnements). Le jeu consomme lui-même les gemmes, le
+   ravitaillement et le Passe Élite, qui peuvent donc être rachetés (le passe, à chaque saison).
 6. **Testeurs de licence** (Paramètres → Test de licence) : ajouter ton adresse Google pour
    tester les achats sans être débité.
 7. **Test fermé** : un compte personnel récent doit faire tester l'appli par **12 testeurs pendant

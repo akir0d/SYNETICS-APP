@@ -636,3 +636,4 @@ body.hold28 .bt-alert{top:calc(156px + var(--safe-top))}
 body.hold28 .objective{margin-top:70px}
 body.hold28 .bt-alert{top:calc(198px + var(--safe-top))}
 @media(max-height:500px){body.hold28 .objective{margin-top:42px}body.hold28 .bt-alert{top:calc(137px + var(--safe-top))}}
+/*p212*/.tabs23 button{font-size:14px;letter-spacing:0}.pass29 .pay23,.elite29 .pay23{min-width:58px;font-size:14px}.pass29 section em,.elite29 section em{font-style:normal;opacity:.8}.badge23 .n29{position:relative;z-index:1;grid-area:1/1;font:800 17px/1 Cond,sans-serif;color:#fff;text-shadow:0 1px 2px #0008}.pass29 .elite29:not(:disabled),.elite29 .buy29:not(:disabled){background:linear-gradient(180deg,#ffd84a,#f5a623);color:#3b2410}.task23.elite29{border-color:#f5c04a}

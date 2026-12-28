@@ -55,6 +55,9 @@ plus tôt (`C3:92…1A:EF`).
   (`tools/patch2161.py`).
 - **2.16.2** : médicaments en trop vendables au dépôt (ville) ; couper ou casser attend 0,5 s
   près de la ressource (`tools/patch2162.py`).
+- **2.17.0** (UI-1) : écran de jeu désencombré, dépôt replié, caravane en rond, pause et radio
+  réordonnées, boutique sans offre grisée, chances de la roue sur « ? », bilan en phrases
+  (`tools/patch217.py`, `docs/interface.md`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

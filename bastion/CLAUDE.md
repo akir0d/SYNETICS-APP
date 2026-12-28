@@ -15,6 +15,22 @@ dans `v2.9.0/normal/index-*.js` (édition sans menu de test), de même pour `edi
 `docs/interface.md` : revue de l'interface (mesures écran par écran, règles, lots UI-1 à UI-3).
 La relire avant de toucher à l'écran de jeu ou aux menus, et refaire la mesure après chaque lot.
 
+- `tools/patch217.py` (UI-1, après `patch2162.py`) :
+  - étiquettes du monde, de jour, dans `qn()` (vallée) et `ld()` (placement de la ville, `vq`) :
+    `far31` = chantier loin du joueur (> 5 m) et hors objectif → nom sans coût ; bacs vides de
+    l'étal cachés, bacs, bulles, murs et bâtiments à fouiller seulement près du joueur ; noms des
+    survivants à moins de 3,6 m ; le dépôt n'affiche que son nom ; une fiche dépliée efface les
+    étiquettes ;
+  - « Ensuite » 6 s après chaque changement d'objectif (`next31`) ; messages sous l'objectif
+    (`toast31`) ; jauge du générateur cachée de jour quand elle est vide ;
+  - dépôt : boutons en haut, la fiche arrive repliée (`kf31`), ses boutons `.res-top31` marchent
+    repliés ;
+  - caravane : rond à jauge (`.ring31`) ; prête → livre, sinon page `car31` du dialogue ;
+  - boutique : gratuit d'abord ; `card29` n'est plus appelé pour un produit qu'on ne peut pas
+    acheter (offres, bienvenue, offre du moment, cases payantes de l'échelle) ; chances de la roue
+    dans `odds31()` (bouton « ? ») ;
+  - pause : résumé, « Reprendre », journal, puis commande et caravane ; radio : les bonus seuls.
+
 ## Feuille de route
 
 `docs/plan-30.md` : analyse du jeu, comparaison avec les jeux qui marchent et plan de 30
@@ -55,8 +71,10 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
   (`@capacitor-community/admob`, `@capgo/native-purchases`).
 - `tools/patch29.py` le branche dans le moteur compilé (deux éditions), par remplacements exacts
   vérifiés ; `tools/web29.sh` le lance à chaque construction.
-- **Rien n'est simulé** : sans Google Play, les offres restent grisées (« Indisponible »). Dans un
-  navigateur, les récompenses « pub » restent gratuites, comme en 2.9.0.
+- **Rien n'est simulé** : sans Google Play, les offres payantes ne s'affichent pas (depuis 2.17,
+  une ligne « Les achats ne sont pas disponibles sur cet appareil » les remplace ; avant, elles
+  étaient grisées « Indisponible »). Dans un navigateur, les récompenses « pub » restent gratuites,
+  comme en 2.9.0.
 - Achats : la récompense est donnée et enregistrée (jeton dans `tokens29`), puis l'achat est
   consommé (gemmes, ravitaillement) ou validé (pack, sans pub). Les achats vont dans le profil
   commun : ils valent pour les deux cartes. Identifiants des produits : `store/publier.md`.

@@ -9,18 +9,19 @@ chaîne. Que corriger, dans quel ordre, et comment savoir si c'est mieux ?
 
 J'ai capturé chaque écran sur un téléphone de 360 × 640 et compté ce qui s'affiche.
 
-| Écran | Mots visibles | Boutons | Emoji | Tailles de texte |
-| --- | --- | --- | --- | --- |
-| Jeu, vallée | 54 | 9 | 11 | 8 |
-| Jeu, vallée devant l'étal | 77 | 10 | 24 | 8 |
-| **Jeu, ville** | **164** | 7 | **47** | 10 |
-| Pause | 110 | 12 | 5 | 8 |
-| Radio | 131 | 8 | 3 | 9 |
-| **Journal, onglet Saison** | **436** | **69** | **105** | 7 |
-| Journal, onglet Carnet | 229 | 31 | 47 | 9 |
-| **Boutique** (deux écrans) | 345 | 25 | 81 | **13** |
-| Dépôt (ville) | 215 | 16 | 52 | 12 |
-| Aide | **762** | 2 | 0 | 5 |
+| Écran | Mots visibles | Boutons | Emoji | Tailles de texte | Mots, 2.17 |
+| --- | --- | --- | --- | --- | --- |
+| Jeu, vallée | 54 | 9 | 11 | 8 | 29 |
+| Jeu, vallée devant l'étal | 77 | 10 | 24 | 8 | 49 |
+| **Jeu, ville** | **164** | 7 | **47** | 10 | 45 (65 quand un survivant parle) |
+| Jeu, ville devant l'étal | | | | | 44 |
+| Pause | 110 | 12 | 5 | 8 | 103, « Reprendre » au premier tiers |
+| Radio | 131 | 8 | 3 | 9 | 71 |
+| **Journal, onglet Saison** | **436** | **69** | **105** | 7 | 436 (lot UI-2) |
+| Journal, onglet Carnet | 229 | 31 | 47 | 9 | 229 (lot UI-2) |
+| **Boutique** (deux écrans) | 345 | 25 | 81 | **13** | 145 au premier écran, aucune offre grisée (9 avant) |
+| Dépôt (ville) | 215 | 16 | 52 | 12 | 123 déplié ; arrive replié (2 boutons) |
+| Aide | **762** | 2 | 0 | 5 | 762 (lot UI-2) |
 
 Repères pour un jeu mobile qui se lit bien : moins de 40 mots sur l'écran de jeu, moins de 80 au
 premier écran d'un menu, 4 tailles de texte au plus.
@@ -214,6 +215,18 @@ dits par Iris.
 
 Après chaque lot, on relance la même mesure (captures et comptage) et on met à jour le tableau de la
 partie 1.
+
+### Suivi
+
+- **UI-1 ✅ 2.17** (`tools/patch217.py`). Cibles : ville 45 mots (65 avec une bulle de dialogue),
+  « Reprendre » sous le résumé, aucune offre indisponible, 2 pastilles (pause, boutique). Écarts
+  avec le plan, voulus :
+  - les chantiers loin du joueur gardent **leur nom** et perdent seulement leur coût (une
+    pastille ronde sans nom avait déjà été refusée : « on ne comprend plus ce qu'on achète ») ;
+  - le dépôt s'ouvre encore à son cercle, mais **replié** : ses deux boutons (« Vider mon sac »,
+    « Pour les chantiers ») se touchent tels quels, le reste se déplie d'un geste ;
+  - la jauge du générateur se cache de jour quand elle est vide, et revient la nuit ;
+  - « Ensuite » reste 6 secondes, messages raccourcis et menus réécrits : lots UI-2 et UI-3.
 
 ### À éviter
 

@@ -726,3 +726,32 @@ body.at-work #car29{bottom:calc(var(--safe-bottom,0px) + 168px)}
 /*p2162*/
 .meds31{margin-top:10px;padding-top:8px;border-top:1px dashed #ffffff30}
 .meds31 .res-actions .btn{flex:1}
+/*p217*/
+/* Chantiers loin du joueur et hors objectif : l'icône et le nom, sans le coût. */
+.pad-label.far31 .pl-cost{display:none}
+.pad-label.far31{flex-direction:row;gap:5px;padding:2px 9px 3px;opacity:.9}
+.pad-label.far31 .pl-icon{font-size:15px}
+/* Le dépôt : son nom seul, le détail est dans sa fiche. */
+.chest-label span,.chest-label em{display:none}
+/* Jauge du générateur : cachée de jour quand elle est vide. */
+.clock .pgauge.off{display:none}
+/* Une fiche dépliée efface les étiquettes du monde. */
+body.sheet-open:has(.sheet:not(.min)) .labels{opacity:0;transition:opacity .2s}
+.labels{transition:opacity .2s}
+/* Dépôt : les boutons d'abord. */
+.res-top31{margin:0 0 6px}
+.res-cap31{text-align:right;margin:4px 2px 8px;opacity:.8}
+/* Caravane : un rond avec une jauge. */
+#car29{width:auto;max-width:none;padding:0;border:0;border-radius:0;background:none;box-shadow:none;align-items:center;gap:3px;right:14px;bottom:calc(var(--safe-bottom,0px) + 100px)}
+#car29 .ring31{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#ffd46f calc(var(--p)*1%),#ffffff33 0);box-shadow:0 3px 8px #0007}
+#car29 .ring31 b{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#1c2a33;font-size:23px;color:inherit}
+#car29 em{font:700 12px/1 Cond,sans-serif;color:#fff;background:#1c2a33ee;border-radius:8px;padding:3px 7px}
+#car29.ready{background:none;border:0;animation:none}
+#car29.ready .ring31{background:#9ff0c0;animation:car31 1.4s ease-in-out infinite}
+#car29.ready .ring31 b{background:#1d5a4a}
+#car29.ready em{background:#1d5a4a;color:#dfffee}
+/* Roue : chances sur demande. */
+.odds31{display:inline-grid;place-items:center;width:22px;height:22px;margin-left:4px;border-radius:50%;border:1.5px solid currentColor;background:none;color:inherit;font:700 13px/1 inherit;opacity:.7;vertical-align:2px}
+.odds31t{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:16px}
+.odds31t td{padding:7px 4px;border-bottom:1px solid #0000001f}
+.odds31t td:last-child{text-align:right;font-weight:700}

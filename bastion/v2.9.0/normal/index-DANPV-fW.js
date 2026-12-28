@@ -61436,6 +61436,7 @@ function Lt(n) {
   ((n = zo(n)),
     (dT = w.playTime),
     (tt.toast.textContent = n),
+    toast31(),
     tt.toast.classList.remove("show"),
     tt.toast.offsetWidth,
     tt.toast.classList.add("show"));
@@ -61514,7 +61515,7 @@ function qn(n, t, e, s) {
     i=o<40||o>window.innerWidth-40||a<154||a>window.innerHeight-100;
   if(!i&&n.classList.contains('name-label')){
     const talk=n.classList.contains('talk');
-    if(!talk&&Math.hypot(t-Y.position.x,s-Y.position.z)>4.8)i=true;
+    if(!talk&&Math.hypot(t-Y.position.x,s-Y.position.z)>3.6)i=true;
     for(let k=0;!i&&k<usedNames24;k++){
       const v=names24[k];
       if(Math.abs(v.x-o)<(talk||v.talk?142:66)&&Math.abs(v.y-a)<(talk||v.talk?56:23)){
@@ -61527,6 +61528,7 @@ function qn(n, t, e, s) {
       v.x=o;v.y=a;v.el=n;v.talk=talk;usedNames24++
     }
   }
+  if (!i) i = far31(n, t, s);
   (!Z && a < fT && (i = !0),
     n.classList.toggle("off", i),
     !i &&
@@ -64485,7 +64487,8 @@ function Ao() {
     ((e.textContent = Jo(t.goal)), tt.objText.appendChild(e));
   } else if (!t) {
     const x = nm[w.obj + 1];
-    if (x) { const e = document.createElement("small"); e.className = "next29"; e.textContent = L29("Ensuite : ", "Next: ") + Kf(x.icon) + " " + language26.translate(Jo(x.text)); tt.objText.appendChild(e); }
+    const left31 = next31();
+    if (x && left31 > 0) { const e = document.createElement("small"); setTimeout(() => e.remove(), left31); e.className = "next29"; e.textContent = L29("Ensuite : ", "Next: ") + Kf(x.icon) + " " + language26.translate(Jo(x.text)); tt.objText.appendChild(e); }
   }
   ((qT = t ? t.text : ""), Ml(tt.objective), (j2 = 0));
 }
@@ -64665,11 +64668,12 @@ function Af() {
     (_p = []),
     (Xd = ""),
     (tt.sheetBody.innerHTML =
-      zo(`<div data-res-bld></div><h2>📦 Réserve <span class="lv" data-res-total></span></h2>
+      zo(`<div class="res-actions res-top31"><button class="btn wood" data-store>⬇️ Vider mon sac</button><button class="btn" data-take-need>🔨 Pour les chantiers</button></div>
       <p class="note" data-res-bag></p>
-      <p class="note" data-res-empty>Vide pour l'instant : tes survivants y déposent ce qu'ils récoltent.</p>
       <div class="res-grid"></div>
-      <div class="res-actions"><button class="btn" data-take-need>🔨 Pour les chantiers</button><button class="btn wood" data-store>⬇️ Vider mon sac</button></div><div class="meds31" data-meds31 data-native26 hidden><p class="note"></p><div class="res-actions"><button class="btn" data-meds-sell></button></div></div>`)));
+      <p class="note" data-res-empty>Vide pour l'instant : tes survivants y déposent ce qu'ils récoltent.</p>
+      <p class="note res-cap31">📦 <span data-res-total></span></p>
+      <div class="meds31" data-meds31 data-native26 hidden><p class="note"></p><div class="res-actions"><button class="btn" data-meds-sell></button></div></div><div data-res-bld></div>`)));
   const n = tt.sheetBody.querySelector(".res-grid");
   if (!n) return;
   const t = uv("reserve"),
@@ -65005,7 +65009,7 @@ tt.sheetBody.addEventListener(
 tt.sheetBody.addEventListener(
   "click",
   (n) => {
-    tt.sheet.classList.contains("min") &&
+    tt.sheet.classList.contains("min") && !n.target.closest(".res-top31 button") &&
       (n.stopPropagation(), tt.sheet.classList.remove("min"));
   },
   !0,
@@ -65308,14 +65312,14 @@ function card29(p) {
 }
 function top29() {
   if (deal29() && (am("starter") || (w.starterUntil29 && _s() > w.starterUntil29))) return dealCard29();
-  return off29() || am("starter") || (w.starterUntil29 && _s() > w.starterUntil29) ? "" :
+  return off29() || am("starter") || !window.play29.canBuy("starter") || (w.starterUntil29 && _s() > w.starterUntil29) ? "" :
     "<h3>Offre de bienvenue" + (w.starterUntil29 ? " · encore " + left29(w.starterUntil29 - _s()) : "") + "</h3>" + card29(P29[0]);
 }
 function offers29() {
   if (off29()) return "";
-  let h = "<h3>Offres</h3>";
-  for (const p of P29.slice(1)) if (!p.hide && !(p.once && am(p.id)) && !(p.id === "pass_elite" && elite29())) h += card29(p);
-  return h + `<p class="note">${window.play29.note()}</p>`;
+  const ok = P29.slice(1).filter((p) => !p.hide && !(p.once && am(p.id)) && !(p.id === "pass_elite" && elite29()) && window.play29.canBuy(p.id));
+  if (!ok.length) return `<h3>Offres</h3><p class="note" data-native26>${L29("Les achats ne sont pas disponibles sur cet appareil.", "Purchases are not available on this device.")}</p>`;
+  return "<h3>Offres</h3>" + ok.map(card29).join("") + `<p class="note">${window.play29.note()}</p>`;
 }
 // Donne un achat paye. Le jeton Google Play evite de le donner deux fois ; la partie est
 // enregistree avant de consommer ou valider l'achat aupres de Google Play.
@@ -65569,7 +65573,7 @@ function life29tick(){
 function shop29(){const L=life29();L.of??={id:"",until:0,last:{}};L.of.last??={};L.ch??={s:0,step:0};L.wh??={k:"",free:0,gem:0};L.fx??={own:[],shot:"",trail:"",dawn:""};return L}
 // Offres au bon moment : jamais pendant l'offre de bienvenue, une seule à la fois, 24 h.
 function deal29(){const o=shop29().of;return o.id&&o.until>_s()&&!off29()&&window.play29.canBuy(o.id)?o:null}
-const dealNew29=()=>{const o=deal29();return !!o&&!o.seen};
+const dealNew29=()=>{const o=deal29();return !!o&&!o.seen&&window.play29.canBuy(o.id)};
 function dealSet29(id){
   if(off29()||!window.play29.canBuy(id))return;
   const o=shop29().of;
@@ -65581,7 +65585,7 @@ function dealSet29(id){
   Lt(p.icon+" "+L29(p.name+" · 24 h dans la boutique",(id==="pack_secours"?"Rescue pack":"Colossus pack")+" · 24 h in the shop"));jt()
 }
 function deals29(){if(!off29()&&w.cycle&&w.phase==="day"&&w.day>=((w.boss29|0)+1)*10)dealSet29("pack_colosse")}
-function dealCard29(){const o=deal29(),p=P29.find(x=>x.id===o.id);o.seen=1;return "<h3>"+L29("Offre du moment · encore ","Limited offer · ")+left29(o.until-_s())+"</h3>"+card29(p)}
+function dealCard29(){const o=deal29(),p=P29.find(x=>x.id===o.id);o.seen=1;if(!window.play29.canBuy(o.id))return "";return "<h3>"+L29("Offre du moment · encore ","Limited offer · ")+left29(o.until-_s())+"</h3>"+card29(p)}
 // Échelle du ravitailleur : gratuite, payante, gratuite… Elle repart à zéro à chaque saison.
 const LADDER29=[{free:1,gems:20},{id:"echelle_1"},{free:1,coins:5},{id:"echelle_2"},{free:1,gems:50},{id:"echelle_3"},{free:1,gems:100,fx:["trail","spark"]}];
 function ladder29(){const c=shop29().ch,s=season29().n;if(c.s!==s){c.s=s;c.step=0}return c}
@@ -65606,8 +65610,8 @@ function ladderHtml29(){
   if(!x)return h+`<p class="note">${L29("Échelle terminée. Une nouvelle commence avec la saison.","Ladder complete. A new one starts next season.")}</p>`;
   if(x.free){
     const what=x.gems?"+"+x.gems+" 💎":x.coins?"+"+Ra(dr()*x.coins)+L29(" pièces"," coins"):L29("Traînée d’étincelles","Spark trail");
-    h+=us("🎁",L29("Case gratuite","Free step"),what+(c.step<6?L29(" · ensuite, une case payante"," · next: a paid step"):""),`<button class="btn" data-ladder29>${L29("Prendre","Take")}</button>`,"gold")
-  }else h+=card29(P29.find(p=>p.id===x.id));
+    h+=us("🎁",L29("Case gratuite","Free step"),what+(c.step<6&&window.play29.canBuy(LADDER29[c.step+1]?.id)?L29(" · ensuite, une case payante"," · next: a paid step"):""),`<button class="btn" data-ladder29>${L29("Prendre","Take")}</button>`,"gold")
+  }else{if(!window.play29.canBuy(x.id))return "";h+=card29(P29.find(p=>p.id===x.id))}
   return h+`<p class="note">${L29("Chaque case débloque la suivante. L’échelle repart à zéro à chaque saison.","Each step unlocks the next. The ladder resets every season.")}</p>`
 }
 // Roue du ravitailleur : un tour gratuit par jour, puis pub ou gemmes. Chances affichées.
@@ -65620,7 +65624,7 @@ function wheelHtml29(){
   const h=wheelDay29(),tot=WHEEL29.reduce((a,x)=>a+x[2],0);
   const odds=WHEEL29.map(x=>x[0]+" "+wheelLabel29(x)+" : "+Math.round(x[2]*100/tot)+" %").join(" · ");
   const btn=!h.free?`<button class="btn" data-wheel29="free">${L29("Tourner","Spin")}</button>`:ph("wheel29",'data-wheel29="ad"',L29("Tourner","Spin"))+(h.gem<5?`<button class="btn gem ${w.gems<20?"poor":""}" data-wheel29="gem">20 💎</button>`:"");
-  return us("🎡",L29("Roue du ravitailleur","Supply wheel"),(h.free?L29("Tour gratuit utilisé · revient demain","Free spin used · back tomorrow"):L29("1 tour gratuit par jour","1 free spin a day"))+`<br><small class="odds29">${L29("Chances : ","Odds: ")}${odds}</small>`,btn)
+  return us("🎡",L29("Roue du ravitailleur","Supply wheel")+` <button class="odds31" data-odds29 aria-label="${L29("Chances","Odds")}">?</button>`,(h.free?L29("Tour gratuit utilisé · revient demain","Free spin used · back tomorrow"):L29("1 tour gratuit par jour","1 free spin a day")),btn)
 }
 let spin29=!1;
 function wheelSpin29(mode){
@@ -65808,14 +65812,16 @@ function car31hud(force) {
   const c = car31(), show = !!c && !c.done && w.phase === "day" && !xs && !off210();
   if (!el) {
     if (!show) return;
-    el = document.createElement("button"); el.id = "car29"; el.setAttribute("data-native26", ""); document.body.append(el);
-    el.addEventListener("click", (e) => { e.stopPropagation(); car31give(); });
+    el = document.createElement("button"); el.id = "car29"; el.setAttribute("data-native26", "");
+    el.setAttribute("aria-label", L29("Caravane", "Caravan")); document.body.append(el);
+    if (Z) uq.push(el);
+    el.addEventListener("click", (e) => { e.stopPropagation(); car31ready() ? car31give() : edition?.open("car31"); });
   }
   el.classList.toggle("on", show);
   if (!show) return;
-  const ok = car31ready();
-  const txt = Object.entries(c.items).map(([k, n]) => `${Kt[k].icon} ${Math.min(n, rv(k))}/${n}`).join(" · ");
-  const html = `<b>🐫 ${L29("Caravane", "Caravan")}</b><span>${txt}</span><em>${ok ? L29("Livrer", "Deliver") + " · " : ""}+${Ra(c.pay)}</em>`;
+  const ok = car31ready(), it = Object.entries(c.items);
+  const need = it.reduce((a, [, n]) => a + n, 0), got = it.reduce((a, [k, n]) => a + Math.min(n, rv(k)), 0);
+  const html = `<span class="ring31" style="--p:${Math.round((100 * got) / Math.max(1, need))}"><b>🐫</b></span><em>${ok ? L29("Livrer", "Deliver") : "+" + Ra(c.pay)}</em>`;
   if (force || el.last31 !== html) { el.innerHTML = el.last31 = html; el.classList.toggle("ready", ok); }
 }
 function car31tick() {
@@ -65859,6 +65865,62 @@ function meds31sell() {
   gr(c, wu(), Math.min(12, 4 + k));
   Lt("💊 " + k + L29(" médicaments vendus : +", " medicine sold: +") + Ra(c) + L29(" pièces", " coins"));
   jt(); Af();
+}
+
+/*p217*/
+// Étiquettes du monde : de jour, on ne garde entier que ce qui est près du joueur ou de l'objectif.
+let obj31 = null, obj31t = 0;
+function objAt31() {
+  const n = performance.now();
+  if (n - obj31t > 400) {
+    obj31t = n;
+    try { const g = sm(), a = g ? g.at : zf()?.target?.(); obj31 = a && Number.isFinite(a.x) ? a : null; } catch (e) { obj31 = null; }
+  }
+  return obj31;
+}
+function far31(el, x, z) {
+  const c = el.classList;
+  if (xs || (w.cycle && w.phase === "night")) { c.remove("far31"); return false; }
+  const d = Math.hypot(x - Y.position.x, z - Y.position.z);
+  if (c.contains("bin-label")) return c.contains("empty") || d > 6;
+  if (c.contains("bubble")) return d > 6;
+  if (c.contains("wall-label")) return d > 6;
+  if (c.contains("event-label") && c.contains("cache")) return d > 5;
+  if (c.contains("pad-label")) {
+    const o = objAt31(), aim = !!o && Math.hypot(x - o.x, z - o.z) < 3;
+    c.toggle("far31", !aim && (c.contains("far31") ? d > 4 : d > 5));
+  }
+  return false;
+}
+// En ville, les étiquettes de chantier passent par le placement de vq() (ld) : même règle, et la
+// taille mémorisée (Lr) est oubliée quand l'étiquette change de forme.
+function far31c(el, aim, d) {
+  if (!el.classList.contains("pad-label") || el.classList.contains("up-label")) return;
+  const c = el.classList, f = !xs && !(w.cycle && w.phase === "night") && !aim && (c.contains("far31") ? d > 4 : d > 5);
+  if (f !== c.contains("far31")) { c.toggle("far31", f); Lr.delete(el); }
+}
+// « Ensuite : … » sous l'objectif, 6 s après chaque changement d'objectif.
+const nx31 = { o: -1, t: 0 };
+function next31() {
+  const n = performance.now();
+  if (nx31.o !== w.obj) { nx31.o = w.obj; nx31.t = n; }
+  return Math.max(0, 6000 - (n - nx31.t));
+}
+// Le dépôt ne s'ouvre plus en grand de lui-même : il arrive replié, ses deux boutons visibles.
+function kf31(v) {
+  const was = Zo;
+  kf(v);
+  if (v === "reserve" && was !== "reserve") tt.sheet.classList.add("min");
+}
+// Les messages se placent sous l'objectif, jamais dessus.
+function toast31() {
+  const o = tt.objective, r = o.getBoundingClientRect();
+  tt.toast.style.top = !document.body.classList.contains("banner-on") && r.height > 0 && !o.classList.contains("off") ? Math.round(r.bottom + 8) + "px" : "";
+}
+// Chances de la roue, sur demande.
+function odds31() {
+  const tot = WHEEL29.reduce((a, x) => a + x[2], 0);
+  fr(`<h2>${L29("Chances de la roue", "Wheel odds")}</h2><table class="odds31t" data-native26>${WHEEL29.map((x) => `<tr><td>${x[0]} ${wheelLabel29(x)}</td><td>${Math.round((x[2] * 100) / tot)} %</td></tr>`).join("")}</table>`);
 }
 
 function P0() {
@@ -65910,7 +65972,7 @@ function P0() {
   } else {
     const o = w.chestAt - _s(),
       a = Wr("gems");
-    ((n = top29() + "<h3>Ravitaillement gratuit</h3>"),
+    ((n = "<h3>Ravitaillement gratuit</h3>"),
       (n += us(
         "🎁",
         "Coffre du ravitailleur",
@@ -65933,7 +65995,7 @@ function P0() {
           `Retour dans ${d4(w.convoyAt - _s())}`,
           ph("convoy", "data-convoy", "−5 min"),
         )),
-      (n += "<h3>Boosts · 5 minutes</h3>"));
+      (n += top29() + "<h3>Boosts · 5 minutes</h3>"));
     for (const r of qf) {
       const c = (s = w.boosts[r.id]) != null ? s : 0,
         l = `boost_${r.id}`,
@@ -66081,6 +66143,7 @@ tt.shopBody.addEventListener("click", (n) => {
   const e = t.dataset;
   if (e.buy29) return buy29(e.buy29);
   if (e.fx29) return fxClick29(e.fx29);
+  if (e.odds29 !== void 0) return odds31();
   if (e.wheel29) return wheelSpin29(e.wheel29);
   if (e.ladder29 !== void 0) return ladderFree29();
   if (e.login !== void 0) JX();
@@ -67524,7 +67587,7 @@ function yj(n) {
   }
   const v = f ? "bench" : p ? "reserve" : g ? "hunters" : x ? "bld" : null;
   ((v || (Ja && Math.hypot(t.x - f4.x, t.z - f4.z) > 7)) && (Ja = null),
-    kf(v != null ? v : Ja));
+    kf31(v != null ? v : Ja));
 }
 let $c = null;
 function bj(n) {
@@ -69301,10 +69364,10 @@ function eq() {
       $e(".clock").appendChild(_0),
       (l_ = _0.querySelector("u")));
   }
-  const t = n ? `${Math.round(n.fill * 20)}|${n.nights < 1 ? 1 : 0}` : "off";
+  const t = n ? `${Math.round(n.fill * 20)}|${n.nights < 1 ? 1 : 0}|${w.phase}` : "off";
   t !== h_ &&
     ((h_ = t),
-    _0.classList.toggle("off", !n),
+    _0.classList.toggle("off", !n || (n.fill < 0.01 && w.phase !== "night")),
     n &&
       (_0.classList.toggle("low", n.nights < 1),
       (l_.style.width = `${Math.round(n.fill * 100)}%`)));
@@ -69646,6 +69709,7 @@ function ld(n, t, e, s, i, o, a, r = !1) {
     d = !t.classList.contains("mini") && !t.classList.contains("off"),
     u = l || r || h < iq + (d ? 0.5 : 0),
     f = (g = _3[(p = Nc.length)]) != null ? g : (_3[p] = {});
+  far31c(t, l || r, h);
   ((f.el = t),
     (f.x = s),
     (f.z = i),
@@ -70928,12 +70992,12 @@ var edition = (function definitive(){
    previous=!goingBack&&(page==='pause'||(kind==='arsenal'&&['dusk','dawn'].includes(page)))?page:'';
    if(!((kind==='arsenal'&&page==='dusk')||(kind==='dusk'&&(page==='dusk'||page==='arsenal'))))red22=false;
    page=kind;dialog.hidden=false;KP(true);scheduleDay25();
-   const titles={arsenal:'Arsenal',journal23:'Journal du camp',trial21:'La première nuit',book21:'Première nuit',ready20:'Le siège',bonus20:'Renforts',perk29:'Atout de nuit',result20:xs?.completed20===5?'Victoire !':'Fin du siège',work:currentSite==='trade'?'Étal':'Chantier',map:'Carte du camp',pause:'Pause',help:'Guide de survie',options:'Réglages',bag:'Sac à dos',reset:'Recommencer ?',radio:'Radio du camp',dusk:'Lancer la nuit ?',dawn:'Bilan de la nuit'};
+   const titles={arsenal:'Arsenal',journal23:'Journal du camp',trial21:'La première nuit',book21:'Première nuit',ready20:'Le siège',bonus20:'Renforts',perk29:'Atout de nuit',result20:xs?.completed20===5?'Victoire !':'Fin du siège',work:currentSite==='trade'?'Étal':'Chantier',map:'Carte du camp',pause:'Pause',help:'Guide de survie',options:'Réglages',bag:'Sac à dos',reset:'Recommencer ?',radio:'Radio du camp',dusk:'Lancer la nuit ?',dawn:'Bilan de la nuit',car31:L29('Caravane du jour','Caravan of the day')};
    let html='<header><div><small>'+chapter+' &nbsp; / &nbsp; '+today()+'</small><h2 id="dialog-title">'+titles[kind]+'</h2></div><button data-cmd="back" class="cross" aria-label="Fermer">'+icon('exit')+'</button></header>';
    if(kind==='journal23'){n7();sync23();html+=view23()}
    if(kind==='perk29')html+=perkPage29();
    if(kind==='radio')html+=radioCard();
-   if(kind==='work')html+=workPage();
+   if(kind==='work')html+=workPage();if(kind==='car31')html+=carCard31()||'<p data-native26>'+L29('La caravane est servie.','The caravan has been served.')+'</p>';
    if(kind==='book21')html+=book21();
    if(siegeRun20){
     html=html.replace(chapter+' &nbsp; / &nbsp; '+today(),'DÉFI &nbsp; / &nbsp; LE REFUGE');
@@ -70947,12 +71011,13 @@ var edition = (function definitive(){
    if(kind==='dusk')html+=confirmNight();
    if(kind==='dawn'){radio.unread=false;reportDelay=0;html+=reportCard()}
    if(kind==='pause'){
-    if(!xs){n7();sync23();html+=link23()}
-    if(!xs&&marketOpen()&&!ko())html+=orderCard22();if(!xs&&!ko())html+=carCard31();
     if(siegeRun20)html+='<div class="summary"><b>Siège · Vague '+(xs.round||1)+'/5</b></div>';
     else if(xs)html+='<div class="summary"><b>La chute du Refuge</b><p>'+xs.posts+' / 2 postes tenus · '+xs.linked+' / 6 civils guidés</p></div>';
     else html+='<div class="summary"><b>'+Math.min(w.obj,nm.length)+' / '+nm.length+' objectifs</b><div><i style="width:'+Math.min(100,w.obj/nm.length*100)+'%"></i></div><p>'+(tt.objective.classList.contains('off')?'Exploration libre':tt.objText.textContent)+'</p></div>';
-    html+='<button class="sun-btn" data-cmd="resume">Reprendre</button>'+(training()?row('book21','Carnet de la première nuit',Math.min(7,w.obj)+' / 8'):'')+(Z&&!xs&&w.city?.intro==="done"?row("retry","Rejouer la bataille",refugeBest()+" pts"):"")+(!xs?option('radio','Radio du camp'):'') +(!xs?option('arsenal','Arsenal')+option('photo16','Mode photo'):'')+option('help','Guide de survie')+option('options','Réglages')+option('home',rehearsal21?'Quitter l’exercice':siegeRun20?'Quitter le siège':'Écran titre');
+    html+='<button class="sun-btn" data-cmd="resume">Reprendre</button>';
+    if(!xs){n7();sync23();html+=link23()}
+    if(!xs&&marketOpen()&&!ko())html+=orderCard22();if(!xs&&!ko())html+=carCard31();
+    html+=(training()?row('book21','Carnet de la première nuit',Math.min(7,w.obj)+' / 8'):'')+(Z&&!xs&&w.city?.intro==="done"?row("retry","Rejouer la bataille",refugeBest()+" pts"):"")+(!xs?option('radio','Radio du camp'):'') +(!xs?option('arsenal','Arsenal')+option('photo16','Mode photo'):'')+option('help','Guide de survie')+option('options','Réglages')+option('home',rehearsal21?'Quitter l’exercice':siegeRun20?'Quitter le siège':'Écran titre');
    }
    if(kind==='trial21')html+='<article><div class="tip21">'+irisFace+'<div><b>IRIS &nbsp; / &nbsp; EXERCICE</b><p>Je te guiderai jusqu’au lever du soleil.</p></div></div><p>Tu joues dans un camp temporaire. Tes gains restent dans cet exercice et ta campagne conserve sa progression.</p></article><button class="sun-btn" data-cmd="go21">Commencer</button>'+option('home','Retour à l’accueil');
    if(kind==='help'){
@@ -71029,7 +71094,7 @@ var edition = (function definitive(){
    case 'speed20':case 'repair20':case 'stock20':if(siegeRun20&&page==='bonus20'){xs.next20(cmd);resume()}return;
    case 'photo16':if(!xs&&page==='pause')openLens();return;
    case 'p29a':case 'p29b':case 'p29c':pick29('abc'.indexOf(cmd[3]));return;
-   case 'car31':car31give();if(!dialog.hidden)open(page,true);return;
+   case 'car31':car31give();if(page==='car31')resume();else if(!dialog.hidden)open(page,true);return;
    case 'p29r':{const r=radio.watch;if(page!=='perk29'||!r||r.reroll29===r.round29||!ah(15))return;r.reroll29=r.round29;offer29();open('perk29',true);vs(520,.1,'triangle',.1);return}
    case 'dawn29':{const r=radio.last;if(!r||r.dawn29)return;G0('dawn29',L29('la prime de l’aube','the dawn bonus')).then(ok=>{if(!ok||r.dawn29)return;r.dawn29=1;pv(r.payout22||dr());jt();if(page==='dawn'&&!dialog.hidden)open('dawn',true)});return}
    case 'equip15':equip15();return;
@@ -72187,7 +72252,7 @@ var edition = (function definitive(){
  function radioCard(){
    const active=gifts[radio.active],r=radio.watch,can=ready();
    let out='<div class="signal"><div>'+antenna+'<b>'+(active?active[0]+' · '+Math.ceil(radio.seconds)+' s':can?'Choisis un bonus':'Charge · '+radio.power+' / '+maxPower)+'</b></div><i><u style="width:'+100*(active?radio.seconds/active[2]:radio.power/maxPower)+'%"></u></i></div>';
-   if(marketOpen()&&!ko())out+=orderCard22();if(!ko())out+=carCard31();
+   
    if(!active&&!can)out+='<p class="radio-tip">Récolte, vends ou élimine des zombies pour charger la radio. Chaque objectif rapporte 3 points.</p>';
    for(const [id,[name,info,d,path]] of Object.entries(gifts)){
     if(active&&radio.active!==id)continue;
@@ -72210,8 +72275,8 @@ var edition = (function definitive(){
     const r=radio.last;
     if(!r)return '';
     const mark=(ok,text)=>'<div class="medal '+(ok?'earned':'')+'">'+icon('star')+text+'</div>';
-    return '<div class="results"><small>'+(r.high?'Nouveau record':'Nuit '+r.day)+'</small><strong>'+r.score+' pts</strong><span>Record • '+radio.record+' pts &nbsp; / &nbsp; Meilleure série ×'+r.peak+'</span></div>'+
-     mark(true,'Tenir jusqu’à l’aube')+mark(r.kills>=r.goal,'Zombies éliminés · '+r.kills+' / '+r.goal)+mark(r.found>=3,'Caisses de secours · '+r.found+' / 3')+(!r.ko?'<p class="radio-tip">Aucun K.O. · +150 points inclus</p>':'')+
+    return '<div class="results"><small>'+(r.high?'Nouveau record':'Nuit '+r.day)+'</small><strong>'+r.score+' pts</strong><span>'+L29('Record : '+radio.record+' pts, meilleure série ×'+r.peak,'Best: '+radio.record+' pts, longest streak ×'+r.peak)+'</span></div>'+
+     mark(true,'Tenir jusqu’à l’aube')+mark(r.kills>=r.goal,r.kills>=r.goal?L29(r.kills+' zombies éliminés (objectif '+r.goal+')',r.kills+' zombies killed (goal '+r.goal+')'):L29(r.kills+' zombies éliminés sur '+r.goal,r.kills+' of '+r.goal+' zombies killed'))+mark(r.found>=3,L29('Caisses de secours : '+r.found+' sur 3','Supply crates: '+r.found+' of 3'))+(!r.ko?'<p class="radio-tip">Aucun K.O. · +150 points inclus</p>':'')+
      rewards22(r)+(r.beaten?mark(true,forecasts[r.day%5][0]+' · +'+r.eliteBonus+' pts'):'')+
      (r.tesla?'<button class="gain15" data-cmd="arsenal">'+blueprint('tesla')+'<span>Bobine Tesla débloquée<br><b>Voir l’arsenal →</b></span></button>':'')+
      (r.volleyCount?'<div class="detail15">Avec ton arme · '+(r.direct||0)+' élimination'+(r.direct===1?'':'s')+' en '+r.volleyCount+' tir'+(r.volleyCount===1?'':'s')+'</div>':'')+

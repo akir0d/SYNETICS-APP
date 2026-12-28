@@ -152,6 +152,9 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
   - **clients** : `LT()` +5 % par niveau de camp, VIP `yF` +25 % par niveau.
 - `tools/patch2161.py` (après `patch216.py`) : `canTrade` teste le sac d'abord ; en ville, `tu()`
   plante sur les produits de la vallée (pas de bac à l'étal).
+- `tools/patch2162.py` (après `patch2161.py`) : au dépôt de la ville, vente des médicaments au-delà
+  de `medsNeed31()` (chantiers restants, agrandissements, recrues `E2`), par 5, 1,2 % d'un coffre
+  pièce ; `strike()` du joueur : premier coup après 0,5 s près de la ressource.
 
 ## Monétisation (ancienne ligne 0.27.x)
 

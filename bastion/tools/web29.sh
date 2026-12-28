@@ -14,6 +14,7 @@ python3 -I tools/patch214.py > /dev/null
 python3 -I tools/patch215.py > /dev/null
 python3 -I tools/patch216.py > /dev/null
 python3 -I tools/patch2161.py > /dev/null
+python3 -I tools/patch2162.py > /dev/null
 
 rm -rf dist
 cp -r v2.9.0/assets/public dist

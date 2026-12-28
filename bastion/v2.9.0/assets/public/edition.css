@@ -723,3 +723,6 @@ body.hold28 .bt-alert{top:calc(198px + var(--safe-top))}
 .car31 .cash22[disabled]{opacity:.55}
 /*p2161*/
 body.at-work #car29{bottom:calc(var(--safe-bottom,0px) + 168px)}
+/*p2162*/
+.meds31{margin-top:10px;padding-top:8px;border-top:1px dashed #ffffff30}
+.meds31 .res-actions .btn{flex:1}

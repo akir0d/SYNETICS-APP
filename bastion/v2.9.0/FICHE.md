@@ -53,6 +53,8 @@ plus tôt (`C3:92…1A:EF`).
   plus fréquents avec le camp (`tools/patch216.py`).
 - **2.16.1** : en ville, « Gérer les matériaux » ouvrait la pause au lieu de la page de vente
   (`tools/patch2161.py`).
+- **2.16.2** : médicaments en trop vendables au dépôt (ville) ; couper ou casser attend 0,5 s
+  près de la ressource (`tools/patch2162.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

@@ -39827,7 +39827,11 @@ class CN {
       this.pantsMat.color.setHex(s));
   }
   strike() {
-    return this.swing > 0 ? !1 : ((this.swing = 1), !0);
+    const t31 = performance.now();
+    if (t31 - (this.hit31 || 0) > 1500 && t31 - (this.ask31 || 0) > 250) this.near31 = t31;
+    this.ask31 = t31;
+    if (t31 - (this.near31 || 0) < 500) return !1;
+    return this.swing > 0 ? !1 : ((this.swing = 1), (this.hit31 = t31), !0);
   }
   faceTowards(t, e, s) {
     let o =
@@ -64720,7 +64724,7 @@ function Af() {
       <p class="note" data-res-bag></p>
       <p class="note" data-res-empty>Vide pour l'instant : tes survivants y déposent ce qu'ils récoltent.</p>
       <div class="res-grid"></div>
-      <div class="res-actions"><button class="btn" data-take-need>🔨 Pour les chantiers</button><button class="btn wood" data-store>⬇️ Vider mon sac</button></div>`)));
+      <div class="res-actions"><button class="btn" data-take-need>🔨 Pour les chantiers</button><button class="btn wood" data-store>⬇️ Vider mon sac</button></div><div class="meds31" data-meds31 data-native26 hidden><p class="note"></p><div class="res-actions"><button class="btn" data-meds-sell></button></div></div>`)));
   const n = tt.sheetBody.querySelector(".res-grid");
   if (!n) return;
   const t = uv("reserve"),
@@ -64762,6 +64766,7 @@ function Af() {
   l && (l.disabled = i <= 0 || !o);
   const h = tt.sheetBody.querySelector("[data-store]");
   h && (h.disabled = Y.stack.count === 0 || se.total >= se.cap);
+  meds31ui();
 }
 const om = new Map();
 function h4(n) {
@@ -64835,6 +64840,10 @@ function WX(n) {
 }
 tt.sheetBody.addEventListener("click", (n) => {
   var l, h;
+  if (n.target.closest("[data-meds-sell]")) {
+    meds31sell();
+    return;
+  }
   const t = n.target.closest("[data-take],[data-take-need],[data-store]");
   if (t) {
     t.disabled || WX(t);
@@ -65868,6 +65877,41 @@ function car31tick() {
   if (w.phase === "day") car31new();
   else if (w.car29 && w.car29.day === w.day && !w.car29.done && !w.car29.gone) { w.car29.gone = 1; Lt("🐫 " + L29("La caravane est repartie à la nuit tombée.", "The caravan left at nightfall.")); jt(); }
   car31hud();
+}
+
+/*p2162*/
+function medsNeed31() {
+  let n = 0;
+  for (const l of fu) if (!dt(l.id)) n += Math.max(0, (l.cost?.meds | 0) - (w.paid?.[l.id]?.meds | 0));
+  for (const e of Ei) if (!dt(e.id)) n += e.cost?.meds | 0;
+  for (let i = w.hunters.length; i < E2.length; i++) n += E2[i]?.meds | 0;
+  return n;
+}
+const medsPrice31 = () => Math.max(20, Math.round(dr() * 0.012));
+const medsSpare31 = () => (Z ? Math.max(0, (se.counts.get("meds") | 0) - medsNeed31()) : 0);
+function meds31ui() {
+  const box = tt.sheetBody.querySelector("[data-meds31]");
+  if (!box) return;
+  const have = se.counts.get("meds") | 0;
+  box.hidden = !Z || have === 0;
+  if (box.hidden) return;
+  const need = medsNeed31(), s = Math.min(5, Math.max(0, have - need));
+  const note = "💊 " + have + L29(" au dépôt · ", " in the depot · ") + (need ? need + L29(" encore demandés par les chantiers et les recrues", " still needed for projects and recruits") : L29("plus aucun chantier n’en demande", "no project needs them any more"));
+  const btn = s > 0 ? `💊 ${L29("Vendre", "Sell")} × ${s} <span class="coin"></span>${Ra(s * medsPrice31())}` : L29("Rien en trop pour l’instant", "Nothing spare yet");
+  const p = box.querySelector("p"), b = box.querySelector("[data-meds-sell]");
+  if (p.last31 !== note) p.textContent = p.last31 = note;
+  if (b.last31 !== btn) b.innerHTML = b.last31 = btn;
+  b.disabled = s <= 0;
+}
+function meds31sell() {
+  const s = Math.min(5, medsSpare31());
+  let k = 0;
+  while (k < s && se.take((i) => i === "meds")) k++;
+  if (!k) return;
+  const c = k * medsPrice31();
+  gr(c, wu(), Math.min(12, 4 + k));
+  Lt("💊 " + k + L29(" médicaments vendus : +", " medicine sold: +") + Ra(c) + L29(" pièces", " coins"));
+  jt(); Af();
 }
 
 function P0() {

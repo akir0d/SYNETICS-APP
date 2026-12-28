@@ -10,6 +10,11 @@ après version. Les sources TypeScript de `src/` sont l'ancienne ligne (0.27.x) 
 l'APK. Toute modification du moteur se fait dans `v2.9.0/assets/public/assets/index-*.js` **et**
 dans `v2.9.0/normal/index-*.js` (édition sans menu de test), de même pour `edition.css`.
 
+## Interface
+
+`docs/interface.md` : revue de l'interface (mesures écran par écran, règles, lots UI-1 à UI-3).
+La relire avant de toucher à l'écran de jeu ou aux menus, et refaire la mesure après chaque lot.
+
 ## Feuille de route
 
 `docs/plan-30.md` : analyse du jeu, comparaison avec les jeux qui marchent et plan de 30

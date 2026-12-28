@@ -165,6 +165,7 @@ Il lui manque trois choses :
 | **Lot 5 : revenir chaque jour** ✅ 2.14 | 12 Prochain objectif · 10 Missions de la semaine · 11 Série · 13 Retour · 16 Album | Une raison de revenir chaque jour. |
 | **Lot 6 : l'argent** ✅ 2.15 | 17 Offres au bon moment · 18 Offres en chaîne · 19 Pubs bien placées · 21 Usages des gemmes · 23 Cosmétiques | Plus de revenus sans gêner le jeu. |
 | **Lot 6b : la durée de vie** ✅ 2.16 | Pistes C et B de `docs/duree-de-vie.md` : carnet du bâtisseur · marché indexé · caravanes | Moins de décrochage en fin de carte. |
+| **Lots UI-1 à UI-3 : l'interface** | Plan dans `docs/interface.md` : désencombrer l'écran, ranger les menus, leur donner une âme | Un jeu lisible, qui n'a pas l'air fait à la chaîne. |
 | **Lot 7 : la fin et l'après** | 26 Épilogue · 8 Mode sans fin · 9 Événements tournants · 15 Partage | Un jeu fini, qui continue ensuite. |
 | **Lot 8 : la profondeur** | 5 Expéditions · 6 Héros · 22 Coffres · 7 Chapitre 3 | Le long terme, pour les joueurs qui paient. |
 | **En continu** | 27 Moteur remis au propre (à faire avant le lot 8) · 29 Accessibilité | Finition. |

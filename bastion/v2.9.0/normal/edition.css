@@ -913,3 +913,47 @@ body.sheet-open:has(.sheet:not(.min)) .labels{opacity:0;transition:opacity .2s}
 #dialog .folio :is(.status23 b,.top22 b,.rates22 b,.signal div,.mix20 span,.payout22 b,.pay,.link23 b,.bonus23){font-size:16px}
 #dialog .folio :is(.performance25 output,.mix20 output){font-size:13px}
 .shop-body .card-title,.sheet-body .card-title{font-size:16px}
+/*p219*/
+/* ===== Icônes dessinées (lot UI-3) ===== */
+.ic33{width:1.2em;height:1.2em;display:inline-block;vertical-align:-.24em;flex:none;overflow:visible}
+.ic33 *{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic33 .t{fill:var(--t);stroke:none}.ic33 .u{fill:var(--u);stroke:none}.ic33 .k{fill:currentColor;stroke:none}
+.ic33 .w{stroke-width:2.5}
+.sup32i .ic33{width:1.05em;height:1.05em}
+.res-grid .ic33{width:1.15em;height:1.15em}
+.step33{font:700 14px/1 Barlow,sans-serif;color:#7b6a4e;margin-left:6px}
+.modal-card h2,.sheet-body h2{text-transform:none}
+/* ===== Le Journal : un carnet ===== */
+#dialog .folio:has(.journal23){position:relative;padding-top:26px;border-color:#b9a27a;box-shadow:0 5px #6d4a2a,0 14px 40px #00131d7d;
+  background:linear-gradient(90deg,transparent 30px,#e9a3a0aa 30px,#e9a3a0aa 31.5px,transparent 31.5px),repeating-linear-gradient(180deg,transparent 0 27px,#d6e1e888 27px 28px),linear-gradient(170deg,#fffdf6,#f8f0dc)}
+#dialog .folio:has(.journal23)::before{content:"";position:absolute;left:26px;right:26px;top:6px;height:14px;pointer-events:none;
+  background:radial-gradient(circle at 50% 50%,#fffdf6 0 2.6px,#3b4a52 3px 4.6px,transparent 5px) 0 0/22px 14px repeat-x}
+#dialog .folio .journal23 .banner23{transform:rotate(-.7deg);box-shadow:0 3px 8px #0003}
+#dialog .folio .journal23 .banner23::after{content:"";position:absolute;top:-6px;left:50%;width:64px;height:17px;margin-left:-32px;background:#f3e3b0d9;transform:rotate(3deg);box-shadow:0 1px 2px #0002;z-index:2}
+#dialog .folio .journal23 .task23{background:transparent;border:0;border-bottom:1.5px dashed #cdb88f;border-radius:0;box-shadow:none}
+#dialog .folio .journal23 .task23.ready23{background:linear-gradient(90deg,#ffe98a8c,#ffe98a00 85%);border-radius:6px 6px 0 0}
+#dialog .folio .journal23 .task23.got23{background:transparent}
+#dialog .folio .journal23 .hub32{background:#fffdf6c0;border-style:dashed}
+#dialog .folio .journal23 .tabs23{background:#efe2c6d9}
+/* ===== La radio : un poste ===== */
+#dialog .folio:has(.signal):has(.gift){position:relative}
+#dialog .folio .signal:has(i){position:relative;background:linear-gradient(#3b4b41,#26322b);border:2px solid #18211c;border-radius:14px;color:#e7f3d8;padding:10px 70px 12px 12px;box-shadow:inset 0 2px #ffffff1f,0 3px #18211c}
+#dialog .folio .signal:has(i) div{color:#d8f5b8}
+#dialog .folio .signal:has(i) div svg{color:#d8f5b8}
+#dialog .folio .signal:has(i)::after{content:"";position:absolute;right:12px;top:50%;width:46px;height:46px;margin-top:-23px;border-radius:50%;
+  background:radial-gradient(circle,#0b120e 1.3px,transparent 1.8px) 0 0/6px 6px,#222c26;box-shadow:inset 0 0 0 2px #18211c,0 0 0 2px #4c5d51}
+#dialog .folio .signal:has(i) i{position:relative;height:16px;border-radius:4px;background:repeating-linear-gradient(90deg,#d8f5b866 0 1px,transparent 1px 9px) 0 100%/100% 7px no-repeat,#f3e7c8;box-shadow:inset 0 2px 3px #0005}
+#dialog .folio .signal:has(i) i u{background:linear-gradient(90deg,#ffd46f00,#ffd46f55);border-right:3px solid #d9402b;border-radius:0;height:100%}
+#dialog .folio .gift{background:linear-gradient(#fffdf6,#f1e5c8);border:1px solid #cdb88f;box-shadow:0 3px #b8a074;border-radius:12px}
+#dialog .folio .gift:active{transform:translateY(2px);box-shadow:0 1px #b8a074}
+#dialog .folio .gift:disabled{box-shadow:none}
+/* ===== La boutique : la caisse de Basile ===== */
+.shop .shop-card{border-color:#7a4e26;background:linear-gradient(#f2dfb8,#e7cf9f)}
+.shop .shop-card::before{content:attr(data-sign33);align-self:center;margin:-2px 0 8px;padding:5px 16px 6px;border-radius:8px;transform:rotate(-1deg);
+  font:800 16px/1 Cond,sans-serif;letter-spacing:.03em;color:#fff3d6;background:repeating-linear-gradient(180deg,#9a6535 0 9px,#8b5a2b 9px 10px);box-shadow:0 3px #5e3b1a,inset 0 0 0 1px #b9854f}
+.shop .shop-head{padding:6px;border-radius:14px;background:repeating-linear-gradient(180deg,#b07a45 0 13px,#9a6535 13px 14px);box-shadow:inset 0 -3px #7a4e26,0 2px #5e3b1a}
+.shop .shop-body{border-radius:12px;padding:8px 8px 10px;background:repeating-linear-gradient(90deg,transparent 0 47px,#cfb383 47px 48px),#ead6ad;box-shadow:inset 0 2px 4px #0002}
+.shop .shop-body .card,.shop .shop-body .sup32{box-shadow:0 2px #c4a46f}
+/* ===== Le dépôt : une caisse en bois ===== */
+body:not(.night) .sheet:has(.res-grid) .sheet-body{border-color:#7a4e26;background:repeating-linear-gradient(180deg,#f4e4c2 0 33px,#e9d4a9 33px 34px)}
+body:not(.night) .sheet:has(.res-grid) .res-grid [data-take]{background:#fff7e6;box-shadow:inset 0 -3px #e2c99a,0 1px #c4a46f}

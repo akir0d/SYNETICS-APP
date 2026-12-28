@@ -236,6 +236,17 @@ partie 1.
     « Collection », toujours à deux touches) ;
   - la bannière, le plan de l'arme et la carte restent sombres : ce sont des illustrations ;
   - les emoji restent dans la boutique et les fiches : le jeu d'icônes dessinées arrive en UI-3.
+- **UI-3 ✅ 2.19** (`tools/patch219.py`). **Aucun emoji dans les menus** (mesure : 0 sur les
+  quinze écrans, ville et vallée, en français et en anglais ; 61 emoji distincts avant). 55 icônes
+  dessinées (`design/icones-33.md`). Journal en carnet, radio en poste, boutique en caisse de
+  Basile, dépôt en caisse en bois. Caravane et aide dites par Iris (« Encore 23 grillages et 12
+  conserves »). Relecture de l'anglais : note des armes, légende du dépôt, titres en casse normale.
+  Écarts avec le plan :
+  - l'écran de jeu (étiquettes du monde, bouton d'objectif, messages) garde ses emoji : il a été
+    allégé en UI-1, et les icônes du monde sont un autre chantier ;
+  - plusieurs emoji partagent une icône (bâtiments du carnet, tenues, entrées de l'album) : le
+    texte à côté dit lequel c'est ;
+  - les « avis de joueurs testeurs » restent à faire par le propriétaire.
 
 ### À éviter
 

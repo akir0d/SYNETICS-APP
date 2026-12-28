@@ -48,6 +48,17 @@ La relire avant de toucher à l'écran de jeu ou aux menus, et refaire la mesure
     « Niveau N : … / Au niveau N+1 : … » ;
   - CSS : `#dialog .folio` en papier crème (variables `--ink`, `--acc`…), casse normale, tailles
     22 / 16 / 14 / 13. Les illustrations (bannière, plan d'arme, carte) restent sombres.
+- `tools/patch219.py` (UI-3, après `patch218.py`) :
+  - icônes : `tools/icons33.py` (55 icônes SVG, création propre, `design/icones-33.md`) et
+    `EMO` (emoji → icône). `ic33(nom)` donne le SVG ; `emo33()` remplace les emoji dans le DOM,
+    observé seulement dans `#dialog`, `.shop`, `.sheet`, `body > .modal` et `#field-action`
+    (après la traduction). Un nouvel emoji dans un menu doit entrer dans `EMO`, sinon il reste
+    tel quel ; l'écran de jeu et les étiquettes du monde gardent leurs emoji ;
+  - objets du camp (CSS) : carnet (`.folio:has(.journal23)`), poste de radio (`.signal:has(i)`,
+    touches `.gift`), caisse de Basile (`.shop`, enseigne `data-sign33` posée par `sign33()`
+    dans `P0`), caisse du dépôt (`.sheet:has(.res-grid)`, de jour) ;
+  - voix : caravane (`carCard31`, « Encore … » avec `noun33`), commande du marché, aide ;
+    noms : roue, faveurs et calendrier de Basile, caisse du parachute (le coffre gratuit).
 
 ## Feuille de route
 

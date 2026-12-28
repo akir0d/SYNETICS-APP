@@ -64672,7 +64672,7 @@ function Af() {
       <p class="note" data-res-bag></p>
       <div class="res-grid"></div>
       <p class="note" data-res-empty>Vide pour l'instant : tes survivants y déposent ce qu'ils récoltent.</p>
-      <p class="note need32" data-need32 hidden><i></i>Demandé par un chantier</p><p class="note res-cap31">📦 <span data-res-total></span></p>
+      <p class="note need32" data-need32 data-native26 hidden><i></i>${L29("Demandé par un chantier", "Needed for a build")}</p><p class="note res-cap31">📦 <span data-res-total></span></p>
       <div class="meds31" data-meds31 data-native26 hidden><p class="note"></p><div class="res-actions"><button class="btn" data-meds-sell></button></div></div><div data-res-bld></div>`)));
   const n = tt.sheetBody.querySelector(".res-grid");
   if (!n) return;
@@ -65608,7 +65608,7 @@ function ladderHtml29(){
   if(off29())return "";
   const c=ladder29(),x=LADDER29[c.step];
   const tiles=LADDER29.map((s,i)=>`<span class="lad29 ${i<c.step?"done":i===c.step?"now":""}">${i<c.step?"✓":s.free?"🎁":"💳"}</span>`).join("");
-  let h=`<h3>${L29("Échelle du ravitailleur","Supply ladder")} · ${c.step} / 7</h3><div class="ladder29">${tiles}</div>`;
+  let h=`<h3>${L29("Les faveurs de Basile","Basile’s favours")} <small class="step33">${c.step} / 7</small></h3><div class="ladder29">${tiles}</div>`;
   if(!x)return h+`<p class="note">${L29("Échelle terminée. Une nouvelle commence avec la saison.","Ladder complete. A new one starts next season.")}</p>`;
   if(x.free){
     const what=x.gems?"+"+x.gems+" 💎":x.coins?"+"+Ra(dr()*x.coins)+L29(" pièces"," coins"):L29("Traînée d’étincelles","Spark trail");
@@ -65626,7 +65626,7 @@ function wheelHtml29(){
   const h=wheelDay29(),tot=WHEEL29.reduce((a,x)=>a+x[2],0);
   const odds=WHEEL29.map(x=>x[0]+" "+wheelLabel29(x)+" : "+Math.round(x[2]*100/tot)+" %").join(" · ");
   const btn=!h.free?`<button class="btn" data-wheel29="free">${L29("Tourner","Spin")}</button>`:ph("wheel29",'data-wheel29="ad"',L29("Tourner","Spin"))+(h.gem<5?`<button class="btn gem ${w.gems<20?"poor":""}" data-wheel29="gem">20 💎</button>`:"");
-  return us("🎡",L29("Roue du ravitailleur","Supply wheel")+` <button class="odds31" data-odds29 aria-label="${L29("Chances","Odds")}">?</button>`,(h.free?L29("Tour gratuit utilisé · revient demain","Free spin used · back tomorrow"):L29("1 tour gratuit par jour","1 free spin a day")),btn)
+  return us("🎡",L29("La roue de Basile","Basile’s wheel")+` <button class="odds31" data-odds29 aria-label="${L29("Chances","Odds")}">?</button>`,(h.free?L29("Tour gratuit utilisé · revient demain","Free spin used · back tomorrow"):L29("1 tour gratuit par jour","1 free spin a day")),btn)
 }
 let spin29=!1;
 function wheelSpin29(mode){
@@ -65638,7 +65638,7 @@ function wheelSpin29(mode){
     for(;k<WHEEL29.length-1;k++)if((r-=WHEEL29[k][2])<0)break;
     const seg=360/WHEEL29.length,turn=360*6-(k*seg+seg/2);
     const labels=WHEEL29.map((x,j)=>`<span style="transform:rotate(${j*seg+seg/2}deg) translateY(-80px) rotate(${-(j*seg+seg/2)}deg)">${x[0]}<b>${wheelLabel29(x)}</b></span>`).join("");
-    fr(`<h2>${L29("Roue du ravitailleur","Supply wheel")}</h2><div class="wheel29"><i></i><div class="disc29">${labels}</div></div><p class="win29" data-native26>…</p>`,()=>{spin29=!1;P0()});
+    fr(`<h2>${L29("La roue de Basile","Basile’s wheel")}</h2><div class="wheel29"><i></i><div class="disc29">${labels}</div></div><p class="win29" data-native26>…</p>`,()=>{spin29=!1;P0()});
     const disc=tt.modal.querySelector(".disc29"),close=tt.modal.querySelector("[data-close]");
     close&&(close.disabled=!0);
     requestAnimationFrame(()=>requestAnimationFrame(()=>{disc.style.transform=`rotate(${turn}deg)`}));
@@ -65929,16 +65929,16 @@ function odds31() {
 // Boutique : le gratuit en une carte, trois colonnes.
 function supply32() {
   const col = (i, t, d, b) => `<div class="sup32"><span class="sup32i">${i}</span><b>${t}</b><small>${d}</small><div class="sup32b">${b}</div></div>`;
-  const chest = col("🎁", L29("Coffre", "Chest"), Rf() ? `${Ra(lm())} ${L29("pièces", "coins")} + 3 💎` : L29("Revient dans ", "Back in ") + d4(w.chestAt - _s()),
+  const chest = col(ic33("crate"), L29("Parachute", "Air drop"), Rf() ? `${Ra(lm())} ${L29("pièces", "coins")} + 3 💎` : L29("Revient dans ", "Back in ") + d4(w.chestAt - _s()),
     Rf() ? `<button class="btn" data-chest="free">${L29("Ouvrir", "Open")}</button>` : ph("chest", 'data-chest="ad"', `${L29("Ouvrir", "Open")} (${Wr("chest")})`));
   let wheel = "";
   if (!off29()) {
     const h = wheelDay29();
-    wheel = col("🎡", L29("Roue", "Wheel") + ` <button class="odds31" data-odds29 aria-label="${L29("Chances", "Odds")}">?</button>`,
+    wheel = col(ic33("wheel"), L29("Roue de Basile", "Basile’s wheel") + ` <button class="odds31" data-odds29 aria-label="${L29("Chances", "Odds")}">?</button>`,
       h.free ? L29("Tour offert demain", "Free spin tomorrow") : L29("1 tour offert", "1 free spin"),
       !h.free ? `<button class="btn" data-wheel29="free">${L29("Tourner", "Spin")}</button>` : ph("wheel29", 'data-wheel29="ad"', L29("Tourner", "Spin")) + (h.gem < 5 ? `<button class="btn gem ${w.gems < 20 ? "poor" : ""}" data-wheel29="gem">20 💎</button>` : ""));
   }
-  const gems = col("💎", L29("Gemmes", "Gems"), L29(`encore ${Wr("gems")} aujourd’hui`, `${Wr("gems")} left today`), ph("gems", "data-gemad", `+${k2}`));
+  const gems = col(ic33("gem"), L29("Gemmes", "Gems"), L29(`encore ${Wr("gems")} aujourd’hui`, `${Wr("gems")} left today`), ph("gems", "data-gemad", `+${k2}`));
   return `<h3>${L29("Ravitaillement", "Supplies")}</h3><div class="supply32" data-native26>${chest}${wheel}${gems}</div>`;
 }
 // Étal : ce qu'il y a à faire au commerce, en une ligne pour le bouton du bas.
@@ -65955,7 +65955,72 @@ function com32() {
   return p.join(" · ");
 }
 
+/*p219*/
+// Icônes dessinées (création propre, design/icones-33.md) à la place des emoji dans les menus.
+const IC33 = {"gem":["#5fc9e0","#bdeef7","<path class=\"t\" d=\"M6 4h12l4 5-10 12L2 9z\"/><path class=\"u\" d=\"M7 9h10l-5 12z\"/><path d=\"M6 4h12l4 5-10 12L2 9z M2 9h20 M9 4 7 9l5 12 5-12-2-5\"/>"],"coin":["#f2b33d","#ffe08a","<circle class=\"t\" cx=\"12\" cy=\"12\" r=\"8.5\"/><circle class=\"u\" cx=\"12\" cy=\"12\" r=\"5.2\"/><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><circle cx=\"12\" cy=\"12\" r=\"5.2\"/><path d=\"M12 9.6v4.8\"/>"],"coins":["#f2b33d","#ffe08a","<path class=\"t\" d=\"M5 7v10c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V7z\"/><ellipse class=\"u\" cx=\"12\" cy=\"7\" rx=\"7\" ry=\"2.6\"/><path d=\"M5 7v10c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V7 M5 10.5c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6 M5 14c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6\"/><ellipse cx=\"12\" cy=\"7\" rx=\"7\" ry=\"2.6\"/>"],"star":["#f5c542","#fff","<path class=\"t\" d=\"M12 2.8l2.8 5.9 6.4.7-4.8 4.3 1.4 6.4L12 16.8l-5.8 3.3 1.4-6.4-4.8-4.3 6.4-.7z\"/><path d=\"M12 2.8l2.8 5.9 6.4.7-4.8 4.3 1.4 6.4L12 16.8l-5.8 3.3 1.4-6.4-4.8-4.3 6.4-.7z\"/>"],"lock":["#d9c08f","#fff","<rect class=\"t\" x=\"5\" y=\"10.5\" width=\"14\" height=\"10\" rx=\"2\"/><rect x=\"5\" y=\"10.5\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 10.5V8a4 4 0 0 1 8 0v2.5 M12 14.5v2.5\"/>"],"check":["#1f8a5b","#fff","<path class=\"w\" d=\"M5 12.5l4.5 4.5L19 7\"/>"],"sparkle":["#f5c542","#fff","<path class=\"t\" d=\"M10 3c.6 4.4 2.6 6.4 7 7-4.4.6-6.4 2.6-7 7-.6-4.4-2.6-6.4-7-7 4.4-.6 6.4-2.6 7-7z M18.5 14c.3 1.8 1.1 2.6 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.4 2.7-1.2 3-3z\"/><path d=\"M10 3c.6 4.4 2.6 6.4 7 7-4.4.6-6.4 2.6-7 7-.6-4.4-2.6-6.4-7-7 4.4-.6 6.4-2.6 7-7z M18.5 14c.3 1.8 1.1 2.6 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.4 2.7-1.2 3-3z\"/>"],"bolt":["#ffd23f","#fff","<path class=\"t\" d=\"M13.5 2.5 5 13.5h6l-1.5 8 8.5-11h-6z\"/><path d=\"M13.5 2.5 5 13.5h6l-1.5 8 8.5-11h-6z\"/>"],"up":["#57c27a","#fff","<rect class=\"t\" x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"4.5\"/><rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"4.5\"/><path class=\"w\" d=\"M12 16.5v-9 M8 11l4-4 4 4\"/>"],"down":["#6cb6e6","#fff","<rect class=\"t\" x=\"4\" y=\"13.5\" width=\"16\" height=\"6.5\" rx=\"1.5\"/><path d=\"M4 14v4.5c0 .8.7 1.5 1.5 1.5h13c.8 0 1.5-.7 1.5-1.5V14\"/><path class=\"w\" d=\"M12 3.5v10 M7.5 9.5 12 14l4.5-4.5\"/>"],"hammer":["#c98b4a","#9aa7ad","<path class=\"t\" d=\"M14.1 11.1 4.85 20.35a1.2 1.2 0 0 1-1.7-1.7L12.4 9.4z\"/><path class=\"u\" d=\"M10.5 7.5 15.5 2.5 21 8l-5 5z\"/><path d=\"M14.1 11.1 4.85 20.35a1.2 1.2 0 0 1-1.7-1.7L12.4 9.4 M10.5 7.5 15.5 2.5 21 8l-5 5z\"/>"],"gift":["#e0574f","#f5c542","<rect class=\"t\" x=\"4.5\" y=\"10.5\" width=\"15\" height=\"10\" rx=\"1\"/><rect class=\"t\" x=\"3\" y=\"7\" width=\"18\" height=\"3.5\" rx=\"1\"/><path class=\"u\" d=\"M10.5 7h3v13.5h-3z\"/><rect x=\"3\" y=\"7\" width=\"18\" height=\"3.5\" rx=\"1\"/><path d=\"M4.5 10.5v9c0 .6.4 1 1 1h13c.6 0 1-.4 1-1v-9 M12 7v13.5 M12 7c-1.5-3-5-3.5-5-1.5S10 7 12 7zm0 0c1.5-3 5-3.5 5-1.5S14 7 12 7z\"/>"],"wheel":["#f2b33d","#e0574f","<circle class=\"t\" cx=\"12\" cy=\"12\" r=\"8.5\"/><path class=\"u\" d=\"M12 12V3.5a8.5 8.5 0 0 1 8.5 8.5z M12 12v8.5A8.5 8.5 0 0 1 3.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 3.5v17 M3.5 12h17\"/><circle class=\"k\" cx=\"12\" cy=\"12\" r=\"1.8\"/>"],"card":["#8a7cf0","#fff","<rect class=\"t\" x=\"2.5\" y=\"5.5\" width=\"19\" height=\"13\" rx=\"2\"/><rect x=\"2.5\" y=\"5.5\" width=\"19\" height=\"13\" rx=\"2\"/><path class=\"w\" d=\"M2.5 10h19\"/><path d=\"M6 14.5h4\"/>"],"shield":["#7b98ab","#c5d6e0","<path class=\"t\" d=\"M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z\"/><path class=\"u\" d=\"M12 3v18c-4.3-1.3-7.5-4.9-7.5-9.5V6z\"/><path d=\"M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z M12 3v18\"/>"],"fire":["#f07a2b","#ffd23f","<path class=\"t\" d=\"M12 21.5c-4 0-7-2.7-7-6.6 0-3.4 2.4-5.3 3.6-8.4 1.1 1.4 1.4 2.7 1.4 3.9 1.3-2.4 2.3-4.9 2-7.9 3.9 2.2 7 6.4 7 11.6 0 4.2-3 7.4-7 7.4z\"/><path class=\"u\" d=\"M12 21.5c-1.9 0-3.2-1.3-3.2-3.1 0-1.8 1.4-2.8 2.2-4.4 1.6 1.3 4.2 2.7 4.2 4.6 0 1.7-1.3 2.9-3.2 2.9z\"/><path d=\"M12 21.5c-4 0-7-2.7-7-6.6 0-3.4 2.4-5.3 3.6-8.4 1.1 1.4 1.4 2.7 1.4 3.9 1.3-2.4 2.3-4.9 2-7.9 3.9 2.2 7 6.4 7 11.6 0 4.2-3 7.4-7 7.4z\"/>"],"caravan":["#e3cf9f","#a8703f","<path class=\"t\" d=\"M5 13V9.5C5 6 8 4 12 4s7 2 7 5.5V13z\"/><rect class=\"u\" x=\"3\" y=\"13\" width=\"18\" height=\"3.5\" rx=\"1\"/><path d=\"M5 13V9.5C5 6 8 4 12 4s7 2 7 5.5V13 M9 4.6V13 M15 4.6V13\"/><rect x=\"3\" y=\"13\" width=\"18\" height=\"3.5\" rx=\"1\"/><circle class=\"k\" cx=\"7.5\" cy=\"18.8\" r=\"2.3\"/><circle class=\"k\" cx=\"16.5\" cy=\"18.8\" r=\"2.3\"/>"],"crate":["#c98b4a","#e2b077","<rect class=\"t\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15.5\" rx=\"1.5\"/><path class=\"u\" d=\"M6.5 7.5h11v9.5h-11z\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15.5\" rx=\"1.5\"/><path d=\"M6.5 7.5h11v9.5h-11z M6.5 17 17.5 7.5\"/>"],"compass":["#6cb6e6","#e0574f","<circle class=\"t\" cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"9\"/><path class=\"u\" d=\"M12 5.5 14.2 12 12 18.5 9.8 12z\"/><path d=\"M12 5.5 14.2 12 12 18.5 9.8 12z\"/><circle class=\"k\" cx=\"12\" cy=\"12\" r=\"1.2\"/>"],"boot":["#4aa3df","#fff","<path class=\"t\" d=\"M3 17.5v-3.4c0-.8.6-1.3 1.4-1.2 1.6.2 3.4-.5 4.4-2.7l.8-1.9 3 .9c-.4 1.4.5 2.4 1.8 2.7l4.5 1.1c1.6.4 2.6 1.8 2.6 3.4v1.1z\"/><path d=\"M3 17.5v-3.4c0-.8.6-1.3 1.4-1.2 1.6.2 3.4-.5 4.4-2.7l.8-1.9 3 .9c-.4 1.4.5 2.4 1.8 2.7l4.5 1.1c1.6.4 2.6 1.8 2.6 3.4v1.1z M3 17.5h18.5v1.2c0 .7-.5 1.3-1.2 1.3H4.2c-.7 0-1.2-.6-1.2-1.3z M10.8 11.6l1.6.5 M10 13.6l1.6.5\"/>"],"skull":["#ece5d5","#fff","<path class=\"t\" d=\"M12 3c-4.7 0-8 3.2-8 7.6 0 2.6 1.2 4.3 3 5.3V19c0 .8.7 1.5 1.5 1.5h7c.8 0 1.5-.7 1.5-1.5v-3.1c1.8-1 3-2.7 3-5.3C20 6.2 16.7 3 12 3z\"/><path d=\"M12 3c-4.7 0-8 3.2-8 7.6 0 2.6 1.2 4.3 3 5.3V19c0 .8.7 1.5 1.5 1.5h7c.8 0 1.5-.7 1.5-1.5v-3.1c1.8-1 3-2.7 3-5.3C20 6.2 16.7 3 12 3z M10.5 20.5v-2.4 M13.5 20.5v-2.4\"/><circle class=\"k\" cx=\"9\" cy=\"11.5\" r=\"2\"/><circle class=\"k\" cx=\"15\" cy=\"11.5\" r=\"2\"/>"],"radio":["#8aa07a","#e6dcc2","<rect class=\"t\" x=\"3\" y=\"8\" width=\"18\" height=\"12.5\" rx=\"2\"/><circle class=\"u\" cx=\"15.5\" cy=\"14.2\" r=\"3.4\"/><rect x=\"3\" y=\"8\" width=\"18\" height=\"12.5\" rx=\"2\"/><circle cx=\"15.5\" cy=\"14.2\" r=\"3.4\"/><path d=\"M6.5 12h3.5 M6.5 15h3.5 M6.5 18h3.5 M6 8l11-5\"/>"],"scroll":["#ead9ab","#fff","<path class=\"t\" d=\"M6 3h9l4 4v14H6z\"/><path d=\"M6 3h9l4 4v14H6z M15 3v4h4 M9 11h7 M9 14.5h7 M9 18h4\"/>"],"house":["#d9774b","#f0dcb4","<path class=\"u\" d=\"M5.5 11h13v9.5h-13z\"/><path class=\"t\" d=\"M2.5 12 12 3.5l9.5 8.5z\"/><path d=\"M5.5 11v9.5h13V11 M2.5 12 12 3.5l9.5 8.5 M10 20.5V16h4v4.5\"/>"],"tent":["#7fa65a","#3e5a2a","<path class=\"t\" d=\"M2.5 20 12 4l9.5 16z\"/><path class=\"u\" d=\"M9.2 20 12 14.5l2.8 5.5z\"/><path d=\"M2.5 20 12 4l9.5 16z M12 4v10.5 M9.2 20 12 14.5l2.8 5.5 M12 4l-1.4-1.8 M12 4l1.4-1.8\"/>"],"tower":["#a77b4f","#e2b077","<path class=\"u\" d=\"M6 4.5h12v4.5H6z\"/><path class=\"t\" d=\"M5 4.5 12 2l7 2.5z\"/><path d=\"M5 4.5 12 2l7 2.5z M6 4.5h12v4.5H6z M7.6 9 5.5 21 M16.4 9l2.1 12 M7 13h10 M6.3 17h11.4 M7 13l10.6 4 M17 13 6.4 17\"/>"],"fort":["#9aa3a8","#5d666b","<path class=\"t\" d=\"M3 21V7h3.5v3h3V7h5v3h3V7H21v14z\"/><path class=\"u\" d=\"M10 21v-5a2 2 0 0 1 4 0v5z\"/><path d=\"M3 21V7h3.5v3h3V7h5v3h3V7H21v14z M10 21v-5a2 2 0 0 1 4 0v5\"/>"],"market":["#e0574f","#f0dcb4","<path class=\"u\" d=\"M4.5 10h15v10.5h-15z\"/><path class=\"t\" d=\"M3 8l2-4h14l2 4c0 1.4-3 1.4-3 0 0 1.4-3 1.4-3 0 0 1.4-3 1.4-3 0 0 1.4-3 1.4-3 0 0 1.4-3 1.4-3 0z\"/><path d=\"M3 8l2-4h14l2 4c0 1.4-3 1.4-3 0 0 1.4-3 1.4-3 0 0 1.4-3 1.4-3 0 0 1.4-3 1.4-3 0 0 1.4-3 1.4-3 0z M4.5 10v10.5h15V10 M8 20.5V15h8v5.5\"/>"],"factory":["#9aa3a8","#ffd23f","<path class=\"t\" d=\"M3 21V11l5 3v-3l5 3v-3l5 3V4h3v17z\"/><path class=\"u\" d=\"M6 17h2.5v1.5H6z M10.8 17h2.5v1.5h-2.5z M15.5 17H18v1.5h-2.5z\"/><path d=\"M3 21V11l5 3v-3l5 3v-3l5 3V4h3v17z\"/>"],"sprout":["#6dbb4f","#a8dd7f","<path class=\"t\" d=\"M12 13C12 8.5 9 6 4.5 6c0 4.4 3 7 7.5 7z\"/><path class=\"u\" d=\"M12 11c0-3.8 2.6-6 6.5-6 0 3.8-2.6 6-6.5 6z\"/><path d=\"M12 13C12 8.5 9 6 4.5 6c0 4.4 3 7 7.5 7z M12 11c0-3.8 2.6-6 6.5-6 0 3.8-2.6 6-6.5 6z M12 20.5V10 M7 20.5h10\"/>"],"pack":["#c98b4a","#e2b077","<path class=\"t\" d=\"M6 10a6 6 0 0 1 12 0v9.5c0 .8-.7 1.5-1.5 1.5h-9C6.7 21 6 20.3 6 19.5z\"/><path class=\"u\" d=\"M8.5 14h7v4.5h-7z\"/><path d=\"M6 10a6 6 0 0 1 12 0v9.5c0 .8-.7 1.5-1.5 1.5h-9C6.7 21 6 20.3 6 19.5z M9.5 4.6V4a2.5 2.5 0 0 1 5 0v.6 M8.5 14h7v4.5h-7z\"/>"],"gun":["#7b8187","#a8703f","<path class=\"u\" d=\"M2 10.3 7.5 9.5V13l-4 2H2z M7.6 13H9.4l-.9 3.6H6.7z\"/><path class=\"t\" d=\"M7.5 9h6.5v4H7.5z M14 9.8h8v2h-8z M10.2 13h2.2l-.6 3.8H9.6z\"/><path d=\"M2 10.3 7.5 9.5V13l-4 2H2z M7.5 9h6.5v4H7.5z M14 9.8h8v2h-8z M10.2 13h2.2l-.6 3.8H9.6z M7.6 13H9.4l-.9 3.6H6.7z M10 9V7.5h2.5V9\"/>"],"helmet":["#7a8a55","#a9b77f","<path class=\"t\" d=\"M3.5 16.5C3.5 11 7.3 7 12 7s8.5 4 8.5 9.5z\"/><path d=\"M3.5 16.5C3.5 11 7.3 7 12 7s8.5 4 8.5 9.5 M2 16.5h20v.5c0 1-.8 1.8-1.8 1.8H3.8c-1 0-1.8-.8-1.8-1.8z M9 8c-.7 2.5-.7 5.5 0 8.5\"/>"],"jacket":["#5b7fa6","#9fbad6","<path class=\"t\" d=\"M8.5 3.5 12 6l3.5-2.5 5 2.5L22 12l-3 1.2v7.3H5v-7.3L2 12l1.5-6z\"/><path class=\"u\" d=\"M8.5 3.5 12 9l3.5-5.5L12 6z\"/><path d=\"M8.5 3.5 12 6l3.5-2.5 5 2.5L22 12l-3 1.2v7.3H5v-7.3L2 12l1.5-6z M12 9v11.5 M8.5 3.5 12 9l3.5-5.5 M5 13.2V9 M19 13.2V9\"/>"],"medkit":["#e0574f","#fff","<rect class=\"t\" x=\"3\" y=\"7\" width=\"18\" height=\"13\" rx=\"2\"/><path class=\"u\" d=\"M10.5 10.5h3V13H16v3h-2.5v2.5h-3V16H8v-3h2.5z\"/><rect x=\"3\" y=\"7\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M9 7V5h6v2 M10.5 10.5h3V13H16v3h-2.5v2.5h-3V16H8v-3h2.5z\"/>"],"hazard":["#f2c230","#fff","<path class=\"t\" d=\"M10.7 4.2a1.5 1.5 0 0 1 2.6 0l8 14a1.5 1.5 0 0 1-1.3 2.3H4a1.5 1.5 0 0 1-1.3-2.3z\"/><path d=\"M10.7 4.2a1.5 1.5 0 0 1 2.6 0l8 14a1.5 1.5 0 0 1-1.3 2.3H4a1.5 1.5 0 0 1-1.3-2.3z\"/><path class=\"w\" d=\"M12 9.5v4.5\"/><circle class=\"k\" cx=\"12\" cy=\"17.2\" r=\"1.3\"/>"],"weight":["#7b8187","#fff","<rect class=\"t\" x=\"3.5\" y=\"7\" width=\"4\" height=\"10\" rx=\"1\"/><rect class=\"t\" x=\"16.5\" y=\"7\" width=\"4\" height=\"10\" rx=\"1\"/><rect x=\"3.5\" y=\"7\" width=\"4\" height=\"10\" rx=\"1\"/><rect x=\"16.5\" y=\"7\" width=\"4\" height=\"10\" rx=\"1\"/><path class=\"w\" d=\"M7.5 12h9 M1.8 10v4 M22.2 10v4\"/>"],"carrot":["#f07a2b","#6dbb4f","<path class=\"u\" d=\"M15 9c0-3 1-5 3.5-6.5.5 2.7-.5 5-3.5 6.5z M15 9c3 0 5-1 6.5-3.5-2.7-.5-5 .5-6.5 3.5z\"/><path class=\"t\" d=\"M15.5 8.5c-2-2-5-1.5-6.5.5L3.3 19.6c-.5.8.3 1.6 1.1 1.1L15 15c2-1.5 2.5-4.5.5-6.5z\"/><path d=\"M15.5 8.5c-2-2-5-1.5-6.5.5L3.3 19.6c-.5.8.3 1.6 1.1 1.1L15 15c2-1.5 2.5-4.5.5-6.5z M15 9c0-3 1-5 3.5-6.5.5 2.7-.5 5-3.5 6.5z M15 9c3 0 5-1 6.5-3.5-2.7-.5-5 .5-6.5 3.5z M9.2 12.6l1.5 1.5 M7 16.2l1.2 1.2\"/>"],"tomato":["#e0473f","#6dbb4f","<circle class=\"t\" cx=\"12\" cy=\"13.5\" r=\"7.5\"/><circle cx=\"12\" cy=\"13.5\" r=\"7.5\"/><path class=\"u\" d=\"M8 7.4c1.3 1.1 2.6 1.2 4 .3 1.4.9 2.7.8 4-.3-1 2-2.4 2.6-4 2.3-1.6.3-3-.3-4-2.3z\"/><path d=\"M8 7.4c1.3 1.1 2.6 1.2 4 .3 1.4.9 2.7.8 4-.3-1 2-2.4 2.6-4 2.3-1.6.3-3-.3-4-2.3z M12 7.7V4\"/>"],"log":["#a0683a","#e8c48a","<path class=\"t\" d=\"M17 7.5H7a4.75 4.75 0 0 0 0 9.5h10z\"/><ellipse class=\"u\" cx=\"17\" cy=\"12.25\" rx=\"3.6\" ry=\"4.75\"/><path d=\"M17 7.5H7a4.75 4.75 0 0 0 0 9.5h10 M7.5 10.5h2.5 M10 14h3\"/><ellipse cx=\"17\" cy=\"12.25\" rx=\"3.6\" ry=\"4.75\"/><circle cx=\"17\" cy=\"12.25\" r=\"1.5\"/>"],"plank":["#d9a464","#b87a3d","<rect class=\"t\" x=\"3\" y=\"5\" width=\"16\" height=\"4\" rx=\".8\"/><rect class=\"u\" x=\"5\" y=\"10\" width=\"16\" height=\"4\" rx=\".8\"/><rect class=\"t\" x=\"3\" y=\"15\" width=\"16\" height=\"4\" rx=\".8\"/><rect x=\"3\" y=\"5\" width=\"16\" height=\"4\" rx=\".8\"/><rect x=\"5\" y=\"10\" width=\"16\" height=\"4\" rx=\".8\"/><rect x=\"3\" y=\"15\" width=\"16\" height=\"4\" rx=\".8\"/><path d=\"M15 5v4 M9 10v4 M13 15v4\"/>"],"soup":["#f2b33d","#c4593a","<path class=\"u\" d=\"M3 12h18c0 4.4-3.6 8-8 8h-2c-4.4 0-8-3.6-8-8z\"/><path class=\"t\" d=\"M4.5 12c1.5-1.4 13.5-1.4 15 0z\"/><path d=\"M3 12h18c0 4.4-3.6 8-8 8h-2c-4.4 0-8-3.6-8-8z M9 20.5h6 M8.5 9c-1-1.2 1-2 0-3.5 M12 9c-1-1.2 1-2 0-3.5 M15.5 9c-1-1.2 1-2 0-3.5\"/>"],"scrap":["#9aa7ad","#c5cfd4","<path class=\"t\" d=\"M15 14l-3 5.2H6L3 14l3-5.2h6z\"/><path class=\"u\" d=\"M14.2 9.8 19.5 4.5l2 2-5.3 5.3z\"/><path d=\"M15 14l-3 5.2H6L3 14l3-5.2h6z M14.2 9.8 19.5 4.5l2 2-5.3 5.3 M18 3l4.5 4.5\"/><circle cx=\"9\" cy=\"14\" r=\"2.2\"/>"],"wheat":["#e6b54a","#fff","<path class=\"t\" d=\"M12 9c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zm0 4c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zm0 4c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zm0-8c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4zm0 4c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4zm0 4c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4z\"/><path d=\"M12 9c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zm0 4c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zm0 4c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zm0-8c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4zm0 4c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4zm0 4c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4z M12 21.5V9 M12 5.5V2.5\"/>"],"bread":["#d9984a","#f2c98a","<path class=\"t\" d=\"M4 17v-6c0-3 3.6-5 8-5s8 2 8 5v6c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2z\"/><path d=\"M4 17v-6c0-3 3.6-5 8-5s8 2 8 5v6c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2z M9.5 8.6 8 11.8 M13.3 8.4l-1.5 3.2 M17 9l-1.3 2.8\"/>"],"fish":["#6cb6e6","#bfe3f7","<path class=\"t\" d=\"M2.5 12c3-4.5 8-6 12-3.5L19.5 5v14l-5-3.5c-4 2.5-9 1-12-3.5z\"/><path class=\"u\" d=\"M14.5 8.5 19.5 5v14l-5-3.5z\"/><path d=\"M2.5 12c3-4.5 8-6 12-3.5L19.5 5v14l-5-3.5c-4 2.5-9 1-12-3.5z M10.5 9c.8 2 .8 4 0 6\"/><circle class=\"k\" cx=\"7\" cy=\"11.2\" r=\"1.2\"/>"],"fuel":["#e0473f","#fff","<path class=\"t\" d=\"M5 6.5h9l5 5v8c0 .8-.7 1.5-1.5 1.5h-11c-.8 0-1.5-.7-1.5-1.5z\"/><path d=\"M5 6.5h9l5 5v8c0 .8-.7 1.5-1.5 1.5h-11c-.8 0-1.5-.7-1.5-1.5z M8 6.5V3.5h4v3 M8 11l7 7 M15 11l-7 7 M14 6.5l1.5-2.5 2 1\"/>"],"stone":["#a9a49a","#cfcac0","<path class=\"t\" d=\"M2.5 20l1.8-5.6L9 12l3 3.2.8 4.8z\"/><path class=\"u\" d=\"M12 20l1.6-6.4 4.5-2.8 3.4 4.5V20z M6.5 10.5 9 5.8l4.3.9.8 4-3.3 2.2z\"/><path d=\"M2.5 20l1.8-5.6L9 12l3 3.2.8 4.8z M12 20l1.6-6.4 4.5-2.8 3.4 4.5V20z M6.5 10.5 9 5.8l4.3.9.8 4-3.3 2.2z M2 20.5h20\"/>"],"ingot":["#9fb2bf","#d5e0e7","<path class=\"t\" d=\"M2.5 20l1.8-5h7.4l1.8 5z M11 20l1.8-5h7.4l1.8 5z\"/><path class=\"u\" d=\"M6.8 14l1.8-5h7.4l1.8 5z\"/><path d=\"M2.5 20l1.8-5h7.4l1.8 5z M11 20l1.8-5h7.4l1.8 5z M6.8 14l1.8-5h7.4l1.8 5z\"/>"],"brick":["#b4b0a8","#d6d2ca","<rect class=\"t\" x=\"2.5\" y=\"5.5\" width=\"19\" height=\"13\" rx=\"1\"/><path class=\"u\" d=\"M2.5 12h7.5v6.5H2.5z M14 5.5h7.5V12H14z\"/><rect x=\"2.5\" y=\"5.5\" width=\"19\" height=\"13\" rx=\"1\"/><path d=\"M2.5 12h19 M10 5.5V12 M14 5.5V12 M7 12v6.5 M17 12v6.5\"/>"],"wire":["#c88a4e","#e9b67f","<rect class=\"t\" x=\"6\" y=\"5.5\" width=\"12\" height=\"13\"/><path d=\"M6 5.5h12v13H6z M6 9h12 M6 12h12 M6 15h12 M18 10.5c2.5 0 3.5 1.5 3.5 3.5\"/><path class=\"w\" d=\"M3.5 4.5h17 M3.5 19.5h17\"/>"],"mesh":["#9aa7ad","#e8ecee","<rect class=\"u\" x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"1.5\"/><path d=\"M3 10 9 4 M3 16 15 4 M7 20 21 6 M13 20l8-8 M3 8l12 12 M3 14l6 6 M9 4l12 12 M15 4l6 6\"/><rect class=\"w\" x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"1.5\"/>"],"can":["#c9a14a","#c5cfd4","<rect class=\"u\" x=\"5\" y=\"4\" width=\"14\" height=\"16\" rx=\"2\"/><path class=\"t\" d=\"M5 8.5h14v7H5z\"/><rect x=\"5\" y=\"4\" width=\"14\" height=\"16\" rx=\"2\"/><path d=\"M5 8.5h14 M5 15.5h14 M5 6.2h14\"/>"],"water":["#4aa3df","#bfe3f7","<path class=\"t\" d=\"M12 3c3.5 4.3 6 7.7 6 10.9A6 6 0 0 1 12 20a6 6 0 0 1-6-6.1C6 10.7 8.5 7.3 12 3z\"/><path d=\"M12 3c3.5 4.3 6 7.7 6 10.9A6 6 0 0 1 12 20a6 6 0 0 1-6-6.1C6 10.7 8.5 7.3 12 3z\"/><path class=\"u\" d=\"M8.8 13.8c0 2 1.2 3.4 3 3.6-.6-1-1-2.3-.7-4.2z\"/>"],"meds":["#e0473f","#f6efe6","<g transform=\"rotate(-45 12 12)\"><path class=\"u\" d=\"M12 8.5H7.5a3.5 3.5 0 0 0 0 7H12z\"/><path class=\"t\" d=\"M12 8.5h4.5a3.5 3.5 0 0 1 0 7H12z\"/><rect x=\"4\" y=\"8.5\" width=\"16\" height=\"7\" rx=\"3.5\"/><path d=\"M12 8.5v7\"/></g>"]};
+const EMO33 = {"💎":"gem","🪙":"coin","💰":"coins","⭐":"star","★":"star","🔒":"lock","✓":"check","✔":"check","✅":"check","✨":"sparkle","⚡":"bolt","⬆":"up","⬇":"down","🔨":"hammer","🎁":"gift","🎡":"wheel","💳":"card","🛡":"shield","🔥":"fire","🐫":"caravan","📦":"crate","🧭":"compass","👟":"boot","🏃":"boot","💀":"skull","🧟":"skull","📻":"radio","📡":"radio","📣":"radio","📜":"scroll","🏠":"house","🏡":"house","🏚":"house","⛺":"tent","🗼":"tower","🏰":"fort","🏙":"fort","🏬":"market","🏭":"factory","🌱":"sprout","🎒":"pack","🔫":"gun","🪖":"helmet","🧥":"jacket","🌲":"jacket","🦌":"jacket","🚒":"jacket","🌑":"jacket","⚕":"medkit","🩹":"medkit","☣":"hazard","💪":"weight","🥕":"carrot","🍅":"tomato","🪵":"log","🪚":"plank","🍲":"soup","🔩":"scrap","🌾":"wheat","🍞":"bread","🐟":"fish","⛽":"fuel","🪨":"stone","⚙":"ingot","🧱":"brick","➰":"wire","⛓":"mesh","🥫":"can","💧":"water","💊":"meds"};
+const RE33 = new RegExp("(" + Object.keys(EMO33).sort((a, b) => b.length - a.length).join("|") + ")\uFE0F?", "gu");
+const C33 = {};
+function ic33(k) {
+  const v = IC33[k];
+  return v ? `<svg class="ic33 i33-${k}" viewBox="0 0 24 24" style="--t:${v[0]};--u:${v[1]}" aria-hidden="true">${v[2]}</svg>` : "";
+}
+function node33(k) {
+  if (!C33[k]) { const t = document.createElement("template"); t.innerHTML = ic33(k); C33[k] = t.content.firstChild; }
+  return C33[k].cloneNode(true);
+}
+function emo33(root) {
+  const list = [];
+  if (root.nodeType === 3) list.push(root);
+  else if (root.nodeType === 1) {
+    if (root.closest("svg")) return;
+    const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (it.nextNode()) list.push(it.currentNode);
+  }
+  for (const n of list) {
+    const p = n.parentElement, s = n.data;
+    if (!p || !s || p.closest("svg,script,style,textarea,input")) continue;
+    RE33.lastIndex = 0;
+    if (!RE33.test(s)) continue;
+    RE33.lastIndex = 0;
+    const f = document.createDocumentFragment();
+    let i = 0, m;
+    while ((m = RE33.exec(s))) {
+      if (m.index > i) f.append(s.slice(i, m.index));
+      f.append(node33(EMO33[m[1]]));
+      i = m.index + m[0].length;
+    }
+    if (i < s.length) f.append(s.slice(i));
+    n.replaceWith(f);
+  }
+}
+function watch33() {
+  const roots = [document.getElementById("dialog"), tt.shop, tt.sheet, document.querySelector("body > .modal"), document.getElementById("field-action")].filter(Boolean);
+  const mo = new MutationObserver((rs) => {
+    for (const r of rs) {
+      if (r.type === "characterData") { if (r.target.isConnected) emo33(r.target); }
+      else for (const n of r.addedNodes) if (n.isConnected) emo33(n);
+    }
+  });
+  for (const r of roots) { emo33(r); mo.observe(r, { subtree: true, childList: true, characterData: true }); }
+}
+setTimeout(watch33, 0);
+// La boutique est la caisse de Basile, le colporteur.
+function sign33() {
+  const c = tt.shop.querySelector(".shop-card");
+  c && (c.dataset.sign33 = L29("Chez Basile, colporteur", "Basile the peddler"));
+}
+// Ce qui manque à la caravane, en mots : « Encore 10 soupes et 3 planches ».
+const NOUN33 = { carrot: ["carotte", "carottes", "carrot", "carrots"], tomato: ["tomate", "tomates", "tomato", "tomatoes"], log: ["bûche", "bûches", "log", "logs"], plank: ["planche", "planches", "plank", "planks"], scrap: ["ferraille", "ferrailles", "scrap", "scrap"], wheat: ["gerbe de blé", "gerbes de blé", "wheat sheaf", "wheat sheaves"], bread: ["pain", "pains", "loaf", "loaves"], fish: ["poisson", "poissons", "fish", "fish"], fuel: ["bidon d’essence", "bidons d’essence", "fuel can", "fuel cans"], stone: ["gravats", "gravats", "rubble", "rubble"], metal: ["barre d’acier", "barres d’acier", "steel bar", "steel bars"], brick: ["parpaing", "parpaings", "block", "blocks"], wire: ["rouleau de fil", "rouleaux de fil", "wire coil", "wire coils"], mesh: ["grillage", "grillages", "roll of fencing", "rolls of fencing"], cans: ["conserve", "conserves", "can", "cans"], water: ["bidon d’eau", "bidons d’eau", "water jug", "water jugs"], meds: ["médicament", "médicaments", "medkit", "medkits"] };
+function noun33(k, n) {
+  const v = k === "soup" ? (Z ? ["ration", "rations", "meal", "meals"] : ["soupe", "soupes", "soup", "soups"]) : NOUN33[k];
+  if (!v) return n + " " + language26.translate(Jo(Kt[k].name)).toLowerCase();
+  const en = language26.code === "en";
+  return n + " " + v[(en ? 2 : 0) + (n > 1 ? 1 : 0)];
+}
+
 function P0() {
+  sign33();
   var e, s, i;
   (n7(),
     tt.shop
@@ -65964,7 +66029,7 @@ function P0() {
   let n = "";
   if (Ph === "city") {
     if (
-      ((n = '<h3>Calendrier du ravitailleur</h3><div class="calendar">'),
+      ((n = '<h3>' + L29("Le calendrier de Basile", "Basile’s calendar") + '</h3><div class="calendar">'),
       Ud.forEach((o, a) => {
         const r = a < w.login.step,
           c = a === w.login.step && Lf();
@@ -66027,7 +66092,7 @@ function P0() {
           `<button class="btn gem" data-boost="${r.id}" data-pay="gem" ${cm(r.id, A2) ? "" : "disabled"}>${r.gems} 💎</button>`,
       );
     }
-    (n += '<p class="note arms32">🛡️ ' + (dt("armory") ? "Débloque et améliore tes armes devant l’armurerie" : "Bâtis l’armurerie (camp niv. 2) : armes à débloquer et à améliorer") + "</p><h3>Tenues</h3>");
+    (n += '<p class="note arms32" data-native26>🛡️ ' + (dt("armory") ? L29(Jo("Débloque et améliore tes armes devant l’armurerie"), Z ? "Unlock and upgrade your weapons at the command post" : "Unlock and upgrade your weapons at the armory") : L29(Jo("Bâtis l’armurerie (camp niv. 2) : armes à débloquer et à améliorer"), Z ? "Build the command post (camp lv. 2) to unlock and upgrade weapons" : "Build the armory (camp lv. 2) to unlock and upgrade weapons")) + "</p><h3>Tenues</h3>");
     for (const r of pf) {
       const c = w.outfits.includes(r.id);
       if (r.gems < 0 && !c) continue;
@@ -66175,7 +66240,7 @@ tt.shopBody.addEventListener("click", (n) => {
     });
   else if (e.chest === "free") jw();
   else if (e.chest === "ad")
-    G0("chest", "le coffre du ravitailleur").then((o) => o && jw());
+    G0("chest", L29("la caisse du parachute", "the parachute crate")).then((o) => o && jw());
   else if (e.gemad !== void 0)
     G0("gems", `${k2} gemmes`).then((o) => {
       o && (to(k2), jt(), P0());
@@ -69061,7 +69126,7 @@ function notes29() {
   const now = Date.now(), out = [], chest = w.chestAt - _s();
   if (chest > 0)
     out.push({ id: 2901, at: now + chest,
-      title: L29("Coffre du ravitailleur", "Supply chest"),
+      title: L29("Caisse du parachute", "Parachute crate"),
       body: L29("Ton coffre gratuit est prêt au camp. Viens le récupérer !", "Your free chest is ready at camp. Come and grab it!") });
   const full = C7();
   if (w.cycle && sc.length > 0 && full >= 3600)
@@ -70907,7 +70972,9 @@ var edition = (function definitive(){
   const c=car31();if(!c||c.done)return '';
   const ok=car31ready();
   const rows=Object.entries(c.items).map(([k,n])=>'<span>'+Kt[k].icon+' '+language26.translate(Jo(Kt[k].name))+' <b>'+Math.min(n,rv(k))+' / '+n+'</b></span>').join('');
-  return '<div class="order22 car31" data-native26><div class="top22">🐫<b>'+L29('Caravane du jour','Caravan of the day')+'</b><strong>+'+Ra(c.pay)+'</strong></div><div class="rates22">'+rows+'</div><p>'+L29('Elle repart à la nuit tombée. Les produits sont pris dans ta réserve et ton sac.','It leaves at nightfall. Goods come from your reserve and pack.')+'</p>'+(isNight()?'':'<button class="cash22" data-cmd="car31" '+(ok?'':'disabled')+'>'+(ok?L29('Livrer la caravane','Deliver the caravan'):L29('Produits insuffisants','Not enough goods'))+icon('arrow')+'</button>')+'</div>'
+  const miss=Object.entries(c.items).map(([k,n])=>[k,n-rv(k)]).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
+  const more=miss.slice(0,2).map(([k,n])=>noun33(k,n)).join(L29(' et ',' and '))+(miss.length>2?'…':'');
+  return '<div class="order22 car31" data-native26><div class="top22">'+ic33('caravan')+'<b>'+L29('Une caravane attend au portail','A caravan is waiting at the gate')+'</b><strong>+'+Ra(c.pay)+'</strong></div><div class="rates22">'+rows+'</div><p>'+L29('Elle repart à la nuit. Je prends les produits dans la réserve et dans ton sac.','It leaves at nightfall. I take the goods from the reserve and your pack.')+'</p>'+(isNight()?'':'<button class="cash22" data-cmd="car31" '+(ok?'':'disabled')+'>'+(ok?L29('Livrer pour ','Deliver for ')+Ra(c.pay)+' '+ic33('coin'):L29('Encore ','Still need ')+more)+(ok?icon('arrow'):'')+'</button>')+'</div>'
  }
  function view23(){
    const a=ledger23(),day=w.quests,done=day.list.filter(q=>q.claimed).length,won=w.questBonus===day.key;
@@ -71042,7 +71109,7 @@ var edition = (function definitive(){
    previous=!goingBack&&(page==='pause'||(kind==='arsenal'&&['dusk','dawn'].includes(page)))?page:'';
    if(!((kind==='arsenal'&&page==='dusk')||(kind==='dusk'&&(page==='dusk'||page==='arsenal'))))red22=false;
    page=kind;dialog.hidden=false;KP(true);scheduleDay25();
-   const titles={arsenal:'Arsenal',journal23:'Journal du camp',trial21:'La première nuit',book21:'Première nuit',ready20:'Le siège',bonus20:'Renforts',perk29:'Atout de nuit',result20:xs?.completed20===5?'Victoire !':'Fin du siège',work:currentSite==='trade'?'Étal':'Chantier',map:'Carte du camp',pause:'Pause',help:'Guide de survie',options:'Réglages',bag:'Sac à dos',reset:'Recommencer ?',radio:'Radio du camp',dusk:'Lancer la nuit ?',dawn:'Bilan de la nuit',car31:L29('Caravane du jour','Caravan of the day')};
+   const titles={arsenal:'Arsenal',journal23:'Journal du camp',trial21:'La première nuit',book21:'Première nuit',ready20:'Le siège',bonus20:'Renforts',perk29:'Atout de nuit',result20:xs?.completed20===5?'Victoire !':'Fin du siège',work:currentSite==='trade'?'Étal':'Chantier',map:'Carte du camp',pause:'Pause',help:'Guide de survie',options:'Réglages',bag:'Sac à dos',reset:'Recommencer ?',radio:'Radio du camp',dusk:'Lancer la nuit ?',dawn:'Bilan de la nuit',car31:L29('La caravane','The caravan')};
    let html='<header><div><small>'+chapter+' &nbsp; / &nbsp; '+today()+'</small><h2 id="dialog-title">'+titles[kind]+'</h2></div><button data-cmd="back" class="cross" aria-label="Fermer">'+icon('exit')+'</button></header>';
    if(kind==='journal23'){n7();sync23();html+=view23()}
    if(kind==='perk29')html+=perkPage29();
@@ -71074,12 +71141,12 @@ var edition = (function definitive(){
     const card32=(k,t,p)=>'<article class="help32" data-native26><span class="hi32">'+icon(k)+'</span><div><h3>'+t+'</h3><p>'+p+'</p></div></article>';
     if(xs)html+=card32('flag',L29('La chute du Refuge','The fall of the Shelter'),L29('Répare la porte au nord, arme la tourelle à l’ouest, puis rejoins les civils et reste dans leur cercle. Chargeur vide : touche la jauge dans le jaune (R). Avec une charge : Onde (F) ou Soin (H).','Repair the north gate, arm the west turret, then reach the civilians and stay in their circle. Empty magazine: tap the gauge in the yellow (R). With a charge: Wave (F) or Heal (H).'))+
       card32('skull',L29('Le Bélier','The Ram'),L29('Sur la piste, ton fusil le vise d’abord. Sors du cercle rouge, abats-le, puis tiens huit secondes pour évacuer les civils.','On the runway, your rifle aims at it first. Leave the red circle, take it down, then hold eight seconds to evacuate the civilians.'));
-    else html+=card32('compass',L29('Se déplacer','Moving'),L29('Glisse le doigt pour marcher. « Y aller » mène à l’objectif.','Slide your finger to walk. “Go” leads to the objective.'))+
-      card32('leaf',L29('Récolter et vendre','Harvest and sell'),L29('Reste près d’un potager pour récolter, puis remplis l’étal : les clients paient à la caisse.','Stand by a garden to harvest, then fill the stall: customers pay at the till.'))+
-      card32('hammer',L29('Construire','Building'),L29('Entre dans le cercle d’un chantier et touche le bouton jaune. Le dépôt complète ton sac.','Step into a building circle and tap the yellow button. The depot tops up your pack.'))+
-      card32('moon',L29('Tenir la nuit','Holding the night'),L29('Le tir est automatique. Touche un zombie pour le viser et sors des cercles rouges.','Shooting is automatic. Tap a zombie to target it and step out of red circles.'))+
-      card32('radio',L29('La radio','The radio'),L29('Elle se charge pendant que tu travailles et offre un bonus. Elle peut aussi lancer la nuit.','It charges while you work and offers a boost. It can also start the night.'))+
-      card32('star',L29('Le journal','The journal'),L29('Défis, saison, collection et carnet : tes primes t’y attendent, dans les deux camps.','Challenges, season, collection and log: your rewards wait there, in both camps.'));
+    else html+=card32('compass',L29('Se déplacer','Moving'),L29('Glisse le doigt pour marcher. Perdu ? « Y aller » te ramène à l’objectif.','Slide your finger to walk. Lost? “Go” takes you back to the objective.'))+
+      card32('leaf',L29('Récolter et vendre','Harvest and sell'),L29('Reste près d’un potager : ça se récolte tout seul. Les clients paient à l’étal.','Stay by a garden: it harvests itself. Customers pay at the stall.'))+
+      card32('hammer',L29('Construire','Building'),L29('Entre dans le cercle d’un chantier, touche le bouton jaune. Je complète avec le dépôt.','Step into a building circle, tap the yellow button. I top up from the depot.'))+
+      card32('moon',L29('Tenir la nuit','Holding the night'),L29('Tu tires tout seul. Touche un zombie pour le viser, et fuis les cercles rouges.','You shoot on your own. Tap a zombie to aim at it, and flee the red circles.'))+
+      card32('radio',L29('La radio','The radio'),L29('Elle se charge pendant que tu travailles. Choisis un bonus, ou appelle la nuit plus tôt.','It charges while you work. Pick a boost, or call the night early.'))+
+      card32('star',L29('Le journal','The journal'),L29('Défis, saison, collection, carnet : tes primes t’y attendent. Elles valent dans les deux camps.','Challenges, season, collection, log: your rewards wait there. They count in both camps.'));
    }
    if(kind==='options'){
     html+=language26.picker(false);
@@ -72280,7 +72347,7 @@ var edition = (function definitive(){
      '<div class="meter22">'+Array.from({length:12},(_,i)=>'<i'+(i<qty?' class="ok"':'')+'></i>').join('')+'</div>'+
      '<div class="rates22"><span>Livraison <b>+'+pay+'</b></span><span class="'+(mixed?'paid22':'')+'">Variété <b>+'+extra+'</b></span></div>'+
      (names?'<small>'+names+'</small>':'')+
-     '<p>'+(mixed?'Bonus de variété assuré à la fin de la commande.':'Livre 12 produits à l’étal. Bonus si deux variétés comptent au moins 3 unités chacune.')+'</p>'+
+     '<p data-native26>'+(mixed?L29('La variété est payée : il reste à finir la commande.','Variety is paid: just finish the order.'):qty?L29('Deux sortes, 3 de chacune, et le marché paie la variété.','Two kinds, 3 of each, and the market pays for variety.'):L29('Le marché veut 12 produits à l’étal. Mets-en deux sortes, 3 de chacune : il paie plus.','The market wants 12 goods on the stall. Bring two kinds, 3 of each: it pays more.'))+'</p>'+
      (isNight()||(here32&&!till)?'':'<button class="cash22" data-cmd="trade22">'+(till?'Encaisser '+Ra(till)+' pièces':Y.stack.count?'Rejoindre l’étal':'Rejoindre le potager')+icon('arrow')+'</button>')+'</div>'
  }
  function prep22(){

@@ -60,6 +60,9 @@ plus tôt (`C3:92…1A:EF`).
   (`tools/patch217.py`, `docs/interface.md`).
 - **2.18.0** (UI-2) : Journal en 4 onglets et « Tout prendre », saison en piste, panneau Commerce
   à l'étal, aide en 6 fiches, boutique rangée, menus en papier crème (`tools/patch218.py`).
+- **2.19.0** (UI-3) : Journal en carnet, radio en poste, boutique chez Basile, dépôt en caisse ;
+  icônes dessinées au lieu des emoji dans les menus ; voix d'Iris (`tools/patch219.py`,
+  `tools/icons33.py`, `design/icones-33.md`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

@@ -721,3 +721,5 @@ body.hold28 .bt-alert{top:calc(198px + var(--safe-top))}
 @keyframes car31{50%{transform:scale(1.05)}}
 .car31 .rates22{flex-wrap:wrap;gap:4px 12px}
 .car31 .cash22[disabled]{opacity:.55}
+/*p2161*/
+body.at-work #car29{bottom:calc(var(--safe-bottom,0px) + 168px)}

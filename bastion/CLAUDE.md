@@ -150,6 +150,8 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
     produits de `CAR31` déjà produits (`w.stats`), payée 40 % d'un coffre, partie à la nuit ;
     bouton `#car29` au-dessus de la boutique, carte dans la pause et la radio (`carCard31`) ;
   - **clients** : `LT()` +5 % par niveau de camp, VIP `yF` +25 % par niveau.
+- `tools/patch2161.py` (après `patch216.py`) : `canTrade` teste le sac d'abord ; en ville, `tu()`
+  plante sur les produits de la vallée (pas de bac à l'étal).
 
 ## Monétisation (ancienne ligne 0.27.x)
 

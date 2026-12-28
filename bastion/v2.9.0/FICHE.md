@@ -51,6 +51,8 @@ plus tôt (`C3:92…1A:EF`).
   l'aube, relance des atouts, effets visuels (`tools/patch215.py`).
 - **2.16.0** : carnet du bâtisseur, commande du marché indexée, caravane du jour, clients et VIP
   plus fréquents avec le camp (`tools/patch216.py`).
+- **2.16.1** : en ville, « Gérer les matériaux » ouvrait la pause au lieu de la page de vente
+  (`tools/patch2161.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

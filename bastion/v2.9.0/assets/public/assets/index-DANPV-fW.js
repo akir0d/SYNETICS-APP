@@ -71221,7 +71221,7 @@ var edition = (function definitive(){
  const siteTitle=b=>Jo(b.def?b.def.name:b.title).replace(/^Bâtir\s*:\s*/,'');
  const siteKey=b=>b?.def?'build/'+b.def.id:'aux/'+b?.key;
  const priceLeft=b=>b.def?vu(b):Tf(b);
- const canTrade=k=>tu(k)>0&&!eu(k)&&Y.stack.has(k);
+ const canTrade=k=>{/*p2161*/try{return Y.stack.has(k)&&tu(k)>0&&!eu(k)}catch(e){return false}};
  let currentSite=null,nearby=null,siteTimer=0,displayId='',lastSite=null;
  function findSite(){
    if(xs||Ni>0||ar||Hc||V0)return null;

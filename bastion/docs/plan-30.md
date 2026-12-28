@@ -74,7 +74,7 @@ Il lui manque trois choses :
   l'abri en ruine de la voie express devient un vrai garage pour le pick-up, et ses trois
   chantiers coûtent ensuite 25 % de pièces en moins. Les allers-retours vallée ↔ ville restent
   ceux d'avant (pick-up réparé, fin du chapitre 2 vue). Le garage reste pour l'instant hors de
-  l'enceinte : il passera derrière les murs avec l'annexe de la voie express (lot 9).
+  l'enceinte : en fin de partie, il sera rebâti dans l'annexe de l'hélistation (lot 9).
 
 ---
 
@@ -183,7 +183,7 @@ Il lui manque trois choses :
 | **Lots UI-1 à UI-3 : l'interface** ✅ UI-1 2.17 · UI-2 2.18 · UI-3 2.19 | Plan dans `docs/interface.md` : désencombrer l'écran, ranger les menus, leur donner une âme | Un jeu lisible, qui n'a pas l'air fait à la chaîne. |
 | **Lot 7 : la fin et l'après** | 26 Épilogue · 8 Mode sans fin · 9 Événements tournants · 15 Partage | Un jeu fini, qui continue ensuite. |
 | **Lot 8 : la profondeur** | 5 Expéditions · 6 Héros · 22 Coffres · 7 Chapitre 3 | Le long terme, pour les joueurs qui paient. |
-| **Lot 9 : l'annexe du Refuge** (voulu par le propriétaire, à terme) | En ville, la voie express au sud-est fusionne avec le Refuge comme la ferme avec le camp dans la vallée : clôture, portail, tours, chantiers pour l'ouvrir. Le garage de la 2.20 y passe derrière les murs. L'hélicoptère de l'hélistation sert alors aux expéditions spéciales (avec 5 Expéditions). | Un garage à l'abri et une ville qui grandit. |
+| **Lot 9 : l'annexe du Refuge, fin de partie en ville** (voulu par le propriétaire) | Jusque-là, le garage de la 2.20 reste sur la voie express et ne ramène pas à la vallée. En fin de partie, la zone de l'hélistation, à l'ouest du Refuge (à la place de la ferme dans la vallée), fusionne avec le camp comme la ferme dans la vallée : clôture, portail, tours, chantiers pour l'ouvrir. Le garage y est rebâti, dans l'enceinte avec l'hélicoptère ; le retour à la vallée part de là, et l'hélicoptère sert aux expéditions spéciales (avec 5 Expéditions). Le retour actuel reste ouvert jusqu'à la livraison du lot, pour ne bloquer personne en ville. | Une vraie fin de partie en ville. |
 | **En continu** | 27 Moteur remis au propre (à faire avant le lot 8) · 29 Accessibilité | Finition. |
 | **Ton côté** | 25 Statistiques · 24 Réglage des prix · 14 Google Play Jeux · 20 Abonnement · 28 Téléphones de test · 30 Lancement | Comptes Firebase, Play Console et AdMob. |
 

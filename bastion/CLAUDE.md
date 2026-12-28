@@ -208,6 +208,18 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
   de `medsNeed31()` (chantiers restants, agrandissements, recrues `E2`), par 5, 1,2 % d'un coffre
   pièce ; `strike()` du joueur : premier coup après 0,5 s près de la ressource.
 
+## Le garage du Refuge (ligne 2.9, depuis 2.20)
+
+- `tools/patch220.py` (après `patch219.py`) : chantier facultatif de la ville `garage40`, ajouté
+  à la fin de `Z8` (aucun index d'objectif ne bouge), visible dès `w.obj >= 48`, rond en
+  (12,4 ; 13,4), payé comme les autres chantiers (page `work`). Annonce par `Hm("garage40")`.
+- Avant le chantier, l'abri de `WB()` (`Vt.garageBody40`, gardé hors de la fusion du décor par
+  `t.keep`) et son toit sont cachés, une ruine les remplace (`g40ruin`, `so.garage40`) et
+  `Fm = false` (le toit ne se replie pas). Bâti (`V6` → `case "garage40"`) : animation de
+  construction, dalle, fûts, pneus, panneau (`g40extra`), puis `g40done()`.
+- `g40cost()` : `pickup1..3` à 75 % des pièces (`cost40` garde le prix d'origine).
+- Le voyage entre les cartes (`mn`, `A7()`, `dernier-bastion.voyage`) n'a pas changé.
+
 ## Monétisation (ancienne ligne 0.27.x)
 
 - Modèle : pubs récompensées (toujours au choix du joueur) + achats intégrés.

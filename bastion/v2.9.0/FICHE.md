@@ -63,6 +63,8 @@ plus tôt (`C3:92…1A:EF`).
 - **2.19.0** (UI-3) : Journal en carnet, radio en poste, boutique chez Basile, dépôt en caisse ;
   icônes dessinées au lieu des emoji dans les menus ; voix d'Iris (`tools/patch219.py`,
   `tools/icons33.py`, `design/icones-33.md`).
+- **2.20.0** : en ville, chantier facultatif « Bâtir le garage du Refuge » (objectif 48) : l'abri en
+  ruine devient un garage, chantiers du pick-up −25 % de pièces (`tools/patch220.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

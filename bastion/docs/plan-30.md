@@ -40,7 +40,7 @@ Il lui manque trois choses :
 | Argent | Pubs récompensées (📺), pack de bienvenue (72 h), Sans pub, ravitaillement mensuel, Passe Élite, 5 packs de gemmes. Aucun interstitiel. |
 | Finition | Français et anglais, 3 profils graphiques, export et import de partie, version Play Store (AAB signé), fiche, politique de confidentialité. |
 
-### Déjà livré avec les lots 1 à 6, la 2.16 et l'interface (versions 2.10 à 2.19)
+### Déjà livré avec les lots 1 à 6, la 2.16 et l'interface, puis le garage du Refuge (versions 2.10 à 2.20)
 
 - **2.10** : vraies pubs AdMob avec consentement RGPD, achats Google Play, pack de bienvenue, Sans
   pub, ravitaillement mensuel, packs de gemmes (doublés au premier achat), export et import de
@@ -70,6 +70,10 @@ Il lui manque trois choses :
 - **2.19** (UI-3) : menus en objets du camp (Journal en carnet, radio en poste, boutique en
   caisse de Basile le colporteur, dépôt en caisse en bois), 55 icônes dessinées à la place des
   emoji dans les menus, caravane et aide dites par Iris, anglais relu.
+- **2.20** : le garage du Refuge, en ville. Chantier facultatif dès l'objectif 48 (hélistation) :
+  l'abri en ruine de la voie express devient un vrai garage pour le pick-up, et ses trois
+  chantiers coûtent ensuite 25 % de pièces en moins. Les allers-retours vallée ↔ ville restent
+  ceux d'avant (pick-up réparé, fin du chapitre 2 vue).
 
 ---
 

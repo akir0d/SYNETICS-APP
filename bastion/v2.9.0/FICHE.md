@@ -58,6 +58,8 @@ plus tôt (`C3:92…1A:EF`).
 - **2.17.0** (UI-1) : écran de jeu désencombré, dépôt replié, caravane en rond, pause et radio
   réordonnées, boutique sans offre grisée, chances de la roue sur « ? », bilan en phrases
   (`tools/patch217.py`, `docs/interface.md`).
+- **2.18.0** (UI-2) : Journal en 4 onglets et « Tout prendre », saison en piste, panneau Commerce
+  à l'étal, aide en 6 fiches, boutique rangée, menus en papier crème (`tools/patch218.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

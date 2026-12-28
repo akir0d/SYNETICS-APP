@@ -9,19 +9,19 @@ chaîne. Que corriger, dans quel ordre, et comment savoir si c'est mieux ?
 
 J'ai capturé chaque écran sur un téléphone de 360 × 640 et compté ce qui s'affiche.
 
-| Écran | Mots visibles | Boutons | Emoji | Tailles de texte | Mots, 2.17 |
-| --- | --- | --- | --- | --- | --- |
-| Jeu, vallée | 54 | 9 | 11 | 8 | 29 |
-| Jeu, vallée devant l'étal | 77 | 10 | 24 | 8 | 49 |
-| **Jeu, ville** | **164** | 7 | **47** | 10 | 45 (65 quand un survivant parle) |
-| Jeu, ville devant l'étal | | | | | 44 |
-| Pause | 110 | 12 | 5 | 8 | 103, « Reprendre » au premier tiers |
-| Radio | 131 | 8 | 3 | 9 | 71 |
-| **Journal, onglet Saison** | **436** | **69** | **105** | 7 | 436 (lot UI-2) |
-| Journal, onglet Carnet | 229 | 31 | 47 | 9 | 229 (lot UI-2) |
-| **Boutique** (deux écrans) | 345 | 25 | 81 | **13** | 145 au premier écran, aucune offre grisée (9 avant) |
-| Dépôt (ville) | 215 | 16 | 52 | 12 | 123 déplié ; arrive replié (2 boutons) |
-| Aide | **762** | 2 | 0 | 5 | 762 (lot UI-2) |
+| Écran | Mots visibles | Boutons | Emoji | Tailles de texte | Mots, 2.17 | 2.18 : 1er écran · tailles de texte |
+| --- | --- | --- | --- | --- | --- | --- |
+| Jeu, vallée | 54 | 9 | 11 | 8 | 29 | 29 |
+| Jeu, vallée devant l'étal | 77 | 10 | 24 | 8 | 49 | 49 |
+| **Jeu, ville** | **164** | 7 | **47** | 10 | 45 (65 quand un survivant parle) | 53 (dialogue compris) |
+| Jeu, ville devant l'étal | | | | | 44 | 44, bouton « Commerce » |
+| Pause | 110 | 12 | 5 | 8 | 103, « Reprendre » au premier tiers | 40, « Reprendre » en tête · 3 tailles |
+| Radio | 131 | 8 | 3 | 9 | 71 | 67 · 4 tailles |
+| **Journal, onglet Saison** | **436** | **69** | **105** | 7 | 436 (lot UI-2) | 65 (110 en tout), **11 boutons** · 4 tailles |
+| Journal, onglet Carnet | 229 | 31 | 47 | 9 | 229 (lot UI-2) | 70 · 4 tailles |
+| **Boutique** (deux écrans) | 345 | 25 | 81 | **13** | 145 au premier écran, aucune offre grisée (9 avant) | 81, gratuit en une carte · 3 tailles hors emoji |
+| Dépôt (ville) | 215 | 16 | 52 | 12 | 123 déplié ; arrive replié (2 boutons) | liseré orange et une légende au lieu de 5 badges |
+| Aide | **762** | 2 | 0 | 5 | 762 (lot UI-2) | 84 (143 en tout, 6 fiches) · 4 tailles |
 
 Repères pour un jeu mobile qui se lit bien : moins de 40 mots sur l'écran de jeu, moins de 80 au
 premier écran d'un menu, 4 tailles de texte au plus.
@@ -227,6 +227,15 @@ partie 1.
     « Pour les chantiers ») se touchent tels quels, le reste se déplie d'un geste ;
   - la jauge du générateur se cache de jour quand elle est vide, et revient la nuit ;
   - « Ensuite » reste 6 secondes, messages raccourcis et menus réécrits : lots UI-2 et UI-3.
+- **UI-2 ✅ 2.18** (`tools/patch218.py`). Journal du jour (onglet Aujourd'hui) : 47 mots au premier
+  écran ; Saison : 11 boutons (69 avant) ; menus en 4 tailles de texte au plus (13, 14, 16, 22,
+  plus le grand score du bilan) ; « Tout prendre » dès deux primes. Écarts avec le plan :
+  - l'Aide fait 84 mots au premier écran (6 fiches courtes ; cible 80) : la voix d'Iris (UI-3)
+    la reprendra ;
+  - le Journal garde cinq pages derrière ses quatre onglets (Succès, Tenues et Album passent par
+    « Collection », toujours à deux touches) ;
+  - la bannière, le plan de l'arme et la carte restent sombres : ce sont des illustrations ;
+  - les emoji restent dans la boutique et les fiches : le jeu d'icônes dessinées arrive en UI-3.
 
 ### À éviter
 

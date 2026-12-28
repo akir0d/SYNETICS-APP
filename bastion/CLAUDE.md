@@ -30,6 +30,24 @@ La relire avant de toucher à l'écran de jeu ou aux menus, et refaire la mesure
     acheter (offres, bienvenue, offre du moment, cases payantes de l'échelle) ; chances de la roue
     dans `odds31()` (bouton « ? ») ;
   - pause : résumé, « Reprendre », journal, puis commande et caravane ; radio : les bonus seuls.
+- `tools/patch218.py` (UI-2, après `patch217.py`) :
+  - Journal : onglets 0 Aujourd'hui (défis, série, missions de la semaine `view30w`), 3 Saison,
+    7 Collection (`hub32` → 1 Succès, 2 Tenues, 5 Album, avec retour `back32`), 6 Carnet ; 8 = les
+    30 paliers (`view29(true)`) ; l'ancien 4 renvoie à 0. Bannière = prochain gain. « Tout
+    prendre » (`all32`) dès 2 primes : clique les boutons de prime un par un (mêmes règles) ;
+  - Saison : piste `.track32` de 5 paliers ; rien d'Élite si `canBuy('pass_elite')` est faux et
+    que l'Élite n'est pas possédée ;
+  - étal : `findSite` donne `trade` aussi quand `com32()` a quelque chose (commande, caravane,
+    médicaments en ville) ; page `work`/`trade` = commande (`orderCard22(true)`), caravane,
+    médicaments (`meds32`), matériaux réservés. La pause n'affiche plus commande ni caravane ;
+  - pause : « Reprendre » en tête ; objectif sans la ligne « Ensuite » ;
+  - aide : `card32` (6 fiches, 2 pendant la bataille) ; dessins `hammer` et `radio` ;
+  - boutique : `supply32()` (coffre, roue, gemmes), offres juste après l'offre du moment, onglet
+    `quests` caché, carte « Armes » réduite à une note ;
+  - dépôt : liseré orange (`.need`) et légende `[data-need32]` au lieu du badge ; bâtiment
+    « Niveau N : … / Au niveau N+1 : … » ;
+  - CSS : `#dialog .folio` en papier crème (variables `--ink`, `--acc`…), casse normale, tailles
+    22 / 16 / 14 / 13. Les illustrations (bannière, plan d'arme, carte) restent sombres.
 
 ## Feuille de route
 

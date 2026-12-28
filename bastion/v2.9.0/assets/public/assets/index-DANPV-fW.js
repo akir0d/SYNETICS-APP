@@ -64727,7 +64727,7 @@ function Af() {
       <p class="note" data-res-bag></p>
       <div class="res-grid"></div>
       <p class="note" data-res-empty>Vide pour l'instant : tes survivants y déposent ce qu'ils récoltent.</p>
-      <p class="note res-cap31">📦 <span data-res-total></span></p>
+      <p class="note need32" data-need32 hidden><i></i>Demandé par un chantier</p><p class="note res-cap31">📦 <span data-res-total></span></p>
       <div class="meds31" data-meds31 data-native26 hidden><p class="note"></p><div class="res-actions"><button class="btn" data-meds-sell></button></div></div><div data-res-bld></div>`)));
   const n = tt.sheetBody.querySelector(".res-grid");
   if (!n) return;
@@ -64770,6 +64770,8 @@ function Af() {
   l && (l.disabled = i <= 0 || !o);
   const h = tt.sheetBody.querySelector("[data-store]");
   h && (h.disabled = Y.stack.count === 0 || se.total >= se.cap);
+  const lg32 = tt.sheetBody.querySelector("[data-need32]");
+  lg32 && (lg32.hidden = !o);
   meds31ui();
 }
 const om = new Map();
@@ -65917,7 +65919,7 @@ function meds31sell() {
   const c = k * medsPrice31();
   gr(c, wu(), Math.min(12, 4 + k));
   Lt("💊 " + k + L29(" médicaments vendus : +", " medicine sold: +") + Ra(c) + L29(" pièces", " coins"));
-  jt(); Af();
+  jt(); Zo === "reserve" && Af();
 }
 
 /*p217*/
@@ -65976,6 +65978,36 @@ function odds31() {
   fr(`<h2>${L29("Chances de la roue", "Wheel odds")}</h2><table class="odds31t" data-native26>${WHEEL29.map((x) => `<tr><td>${x[0]} ${wheelLabel29(x)}</td><td>${Math.round((x[2] * 100) / tot)} %</td></tr>`).join("")}</table>`);
 }
 
+/*p218*/
+// Boutique : le gratuit en une carte, trois colonnes.
+function supply32() {
+  const col = (i, t, d, b) => `<div class="sup32"><span class="sup32i">${i}</span><b>${t}</b><small>${d}</small><div class="sup32b">${b}</div></div>`;
+  const chest = col("🎁", L29("Coffre", "Chest"), Rf() ? `${Ra(lm())} ${L29("pièces", "coins")} + 3 💎` : L29("Revient dans ", "Back in ") + d4(w.chestAt - _s()),
+    Rf() ? `<button class="btn" data-chest="free">${L29("Ouvrir", "Open")}</button>` : ph("chest", 'data-chest="ad"', `${L29("Ouvrir", "Open")} (${Wr("chest")})`));
+  let wheel = "";
+  if (!off29()) {
+    const h = wheelDay29();
+    wheel = col("🎡", L29("Roue", "Wheel") + ` <button class="odds31" data-odds29 aria-label="${L29("Chances", "Odds")}">?</button>`,
+      h.free ? L29("Tour offert demain", "Free spin tomorrow") : L29("1 tour offert", "1 free spin"),
+      !h.free ? `<button class="btn" data-wheel29="free">${L29("Tourner", "Spin")}</button>` : ph("wheel29", 'data-wheel29="ad"', L29("Tourner", "Spin")) + (h.gem < 5 ? `<button class="btn gem ${w.gems < 20 ? "poor" : ""}" data-wheel29="gem">20 💎</button>` : ""));
+  }
+  const gems = col("💎", L29("Gemmes", "Gems"), L29(`encore ${Wr("gems")} aujourd’hui`, `${Wr("gems")} left today`), ph("gems", "data-gemad", `+${k2}`));
+  return `<h3>${L29("Ravitaillement", "Supplies")}</h3><div class="supply32" data-native26>${chest}${wheel}${gems}</div>`;
+}
+// Étal : ce qu'il y a à faire au commerce, en une ligne pour le bouton du bas.
+function com32() {
+  if (xs || ko()) return "";
+  const p = [];
+  if (marketOpen()) p.push(L29("Commande ", "Order ") + marketCount() + "/12");
+  const c = car31();
+  if (c && !c.done) {
+    const it = Object.entries(c.items);
+    p.push("🐫 " + it.reduce((a, [k, n]) => a + Math.min(n, rv(k)), 0) + "/" + it.reduce((a, [, n]) => a + n, 0));
+  }
+  if (Z && medsSpare31() > 0) p.push("💊");
+  return p.join(" · ");
+}
+
 function P0() {
   var e, s, i;
   (n7(),
@@ -66025,22 +66057,7 @@ function P0() {
   } else {
     const o = w.chestAt - _s(),
       a = Wr("gems");
-    ((n = "<h3>Ravitaillement gratuit</h3>"),
-      (n += us(
-        "🎁",
-        "Coffre du ravitailleur",
-        Rf() ? `${lm()} pièces et 3 💎` : `Prochain dans ${d4(o)}`,
-        Rf()
-          ? '<button class="btn" data-chest="free">Ouvrir</button>'
-          : ph("chest", 'data-chest="ad"', `Ouvrir (${Wr("chest")})`),
-      )),
-      (n += us(
-        "💎",
-        "Gemmes offertes",
-        `+${k2} 💎 · encore ${a} aujourd'hui`,
-        ph("gems", "data-gemad", `+${k2}`),
-      )),
-      (n += wheelHtml29() + ladderHtml29()),
+    ((n = supply32() + ladderHtml29()),
       w.convoyAt > _s() &&
         (n += us(
           "🚌",
@@ -66048,7 +66065,7 @@ function P0() {
           `Retour dans ${d4(w.convoyAt - _s())}`,
           ph("convoy", "data-convoy", "−5 min"),
         )),
-      (n += top29() + "<h3>Boosts · 5 minutes</h3>"));
+      (n += top29() + offers29() + "<h3>Boosts · 5 minutes</h3>"));
     for (const r of qf) {
       const c = (s = w.boosts[r.id]) != null ? s : 0,
         l = `boost_${r.id}`,
@@ -66063,16 +66080,7 @@ function P0() {
           `<button class="btn gem" data-boost="${r.id}" data-pay="gem" ${cm(r.id, A2) ? "" : "disabled"}>${r.gems} 💎</button>`,
       );
     }
-    ((n += "<h3>Armes</h3>"),
-      (n += us(
-        "🛡️",
-        "À l’armurerie",
-        dt("armory")
-          ? "Débloque et améliore tes armes devant l’armurerie"
-          : "Bâtis l’armurerie (camp niv. 2) : armes à débloquer et à améliorer",
-        "",
-      )),
-      (n += "<h3>Tenues</h3>"));
+    (n += '<p class="note arms32">🛡️ ' + (dt("armory") ? "Débloque et améliore tes armes devant l’armurerie" : "Bâtis l’armurerie (camp niv. 2) : armes à débloquer et à améliorer") + "</p><h3>Tenues</h3>");
     for (const r of pf) {
       const c = w.outfits.includes(r.id);
       if (r.gems < 0 && !c) continue;
@@ -66110,7 +66118,7 @@ function P0() {
         `${dr() * 10} pièces · le meilleur prix`,
         '<button class="btn gem" data-coins="2">120 💎</button>',
       )),
-      (n += offers29() + '<p class="note">Les bonus gratuits se renouvellent chaque jour à minuit.</p>'));
+      (n += '<p class="note">Les bonus gratuits se renouvellent chaque jour à minuit.</p>'));
   }
   if (((n = zo(n)), n === Xw)) return;
   Xw = n;
@@ -66719,8 +66727,8 @@ function Qm(n) {
     <div class="bld-head"><span class="bld-icon">${e.icon}</span><div><div class="bld-name">${ic(n)} <span class="lv">niv. ${t.lv}/${Ds}</span></div>
     <div class="bld-stage">${yx(e, t.lv)}</div></div></div>
     <div class="pips">${s}</div>
-    <div class="bld-row"><span>Actuel</span><b>${K2(n, t.lv)}</b></div>
-    ${t.max ? "" : `<div class="bld-row next"><span>Niv. ${t.next}</span><b>${K2(n, t.next)}</b></div>`}
+    <div class="bld-row bld32"><span data-native26>${L29("Niveau " + t.lv + " :", "Level " + t.lv + ":")}</span><b>${K2(n, t.lv)}</b></div>
+    ${t.max ? "" : `<div class="bld-row bld32 next"><span data-native26>${L29("Au niveau " + t.next + " :", "At level " + t.next + ":")}</span><b>${K2(n, t.next)}</b></div>`}
     ${i}${o}
   </div>`;
 }
@@ -70925,6 +70933,8 @@ var edition = (function definitive(){
    swap:'<path d="M3 10a9 9 0 0 1 15-4l2 2m0-5v5h-5m6 6a9 9 0 0 1-15 4l-2-2m0 5v-5h5"/>'
  };
  Object.assign(drawings,symbols23);
+ drawings.hammer='<path d="m13 3 8 8-3 3-8-8z"/><path d="m11.5 10.5-8 8 2 2 8-8"/>';
+ drawings.radio='<rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="15.5" cy="14" r="3"/><path d="M6.5 12h3m-3 4h3M6 8l10-5"/>';
  function badge23(key){
    return '<span class="badge23">'+icon(key)+'</span>'
  }
@@ -70945,25 +70955,49 @@ var edition = (function definitive(){
  function pay23(kind,id,n,done,ready,label){
    return '<button class="pay23" data-j23="'+kind+'" data-id="'+id+'" '+(done||!ready?'disabled':'')+' aria-label="'+(done?'Déjà reçu':(ready?'Récupérer ':'Objectif en cours, ')+n+' gemmes pour '+label)+'">'+(done?icon('ok'):'+'+n+icon('gem'))+'</button>'
  }
- function view29(){
+ function back32(id,label){
+   return '<button class="back32" data-j23="tab" data-id="'+id+'" data-native26>'+icon('arrow')+'<span>'+label+'</span></button>'
+ }
+ function hub32(){
+   const a=ledger23(),claimed=Object.keys(a.awards).length,unpaid=available23(),next=suits23.find(s=>s.days23>a.days),alr=alReady29();
+   const row=(id,key,title,sub,n)=>'<button class="hub32" data-j23="tab" data-id="'+id+'" data-native26>'+badge23(key)+'<span><b>'+title+'</b><small>'+sub+'</small></span>'+(n?'<em>'+n+'</em>':'')+icon('arrow')+'</button>';
+   return row(1,'star',L29('Succès','Achievements'),claimed+' / 12'+L29(' obtenus',' earned'),unpaid)+
+     row(2,'shirt',L29('Tenues','Outfits'),next?next.name+' · '+a.days+' / '+next.days23+L29(' jours',' days'):L29('Collection complète','Collection complete'),0)+
+     row(5,'box',L29('Album du survivant','Survivor’s album'),alCount29().join(' / ')+L29(' fiches',' entries'),alr)+
+     '<p data-native26>'+L29('Les tenues se gagnent avec les bonus des trois défis, les succès avec ton meilleur résultat dans un camp.','Outfits come from the three-challenge bonus, achievements from your best result in one camp.')+'</p>'
+ }
+ function view29(all){
    if(off210())return '<p>Le passe de saison avance dans ta campagne.</p>';
-   const p=pass29(),t=tier29(),el=elite29(),s=window.play29,into=t>=30?100:p.pts-t*100;
-   let h='<p>Gagne des ⭐ en jouant : défi du jour +20, bonus des trois défis +30, calendrier +10, nuit tenue +10, alerte rouge réussie +50.</p>';
-   h+='<p><b>'+(weekend29()?'Week-end : les ⭐ comptent double !':'Le samedi et le dimanche, les ⭐ comptent double.')+'</b></p>';
-   h+='<div class="task23 ready23"><span class="badge23"><b class="n29">'+t+'</b></span><section><b>Palier '+t+' / 30</b>'+track23(into,100)+'<small>'+(t>=30?'Passe terminé':into+' / 100 ⭐ avant le palier '+(t+1))+'</small></section></div>';
-   if(!el){
-     const ok=!!(s&&s.canBuy('pass_elite'));
+   const p=pass29(),t=tier29(),el=elite29(),s=window.play29,into=t>=30?100:p.pts-t*100,ok=!!(s&&s.canBuy('pass_elite')),show=el||ok;
+   if(all){
+     let h='';
+     for(let k=1;k<=30;k++){
+       const a=R29(k,false),b=R29(k,true),got=p.free.includes(k),egot=p.elite.includes(k),reach=k<=t;
+       const cls=reach&&(!got||(el&&!egot))?'ready23':got&&(!el||egot)?'got23':'';
+       h+='<div class="task23 pass29 '+cls+'"><span class="badge23"><b class="n29">'+k+'</b></span><section><b data-native26>'+label29(a)+'</b>'+(show?'<em data-native26>'+L29('Élite : ','Elite: ')+label29(b)+'</em>':'')+'</section>'+
+         '<button class="pay23" data-j23="pf" data-id="'+k+'" '+(got||!reach?'disabled':'')+'>'+(got?icon('ok'):reach?'Prendre':'🔒')+'</button>'+
+         (show?'<button class="pay23 elite29" data-j23="pe" data-id="'+k+'" '+(egot||!reach||!el?'disabled':'')+'>'+(egot?icon('ok'):el&&reach?'Élite':'🔒')+'</button>':'')+'</div>';
+     }
+     return h+'<p>À la fin de la saison, les ⭐ repartent de zéro. Les tenues gagnées restent à toi.</p>'
+   }
+   let h='<div class="task23 ready23"><span class="badge23"><b class="n29">'+t+'</b></span><section><b>Palier '+t+' / 30</b>'+track23(into,100)+'<small>'+(t>=30?'Passe terminé':into+' / 100 ⭐ avant le palier '+(t+1))+'</small></section></div>';
+   h+='<details class="how32"><summary data-native26>'+L29('Comment gagner des ⭐ ?','How do I earn ⭐?')+'</summary><p>Gagne des ⭐ en jouant : défi du jour +20, bonus des trois défis +30, calendrier +10, nuit tenue +10, alerte rouge réussie +50.</p><p><b>'+(weekend29()?'Week-end : les ⭐ comptent double !':'Le samedi et le dimanche, les ⭐ comptent double.')+'</b></p></details>';
+   if(!el&&ok){
      h+='<div class="task23 elite29"><span class="badge23"><b class="n29">⭐</b></span><section><b>Passe Élite</b><em>La tenue Sentinelle tout de suite, puis une récompense de plus à chaque palier : plus de 1 400 💎 cette saison.</em></section>'+
-       '<button class="pay23 buy29" data-j23="elite" '+(ok?'':'disabled')+'>'+(ok?s.price('pass_elite'):'Indisponible')+'</button></div>';
+       '<button class="pay23 buy29" data-j23="elite">'+s.price('pass_elite')+'</button></div>';
    }
-   for(let k=1;k<=30;k++){
+   let first=t;
+   for(let k=1;k<=t;k++)if(!p.free.includes(k)||(el&&!p.elite.includes(k))){first=k;break}
+   const start=Math.max(1,Math.min(26,first,t-1));
+   let row='<div class="track32" data-native26>';
+   for(let k=start;k<start+5;k++){
      const a=R29(k,false),b=R29(k,true),got=p.free.includes(k),egot=p.elite.includes(k),reach=k<=t;
-     const cls=reach&&(!got||(el&&!egot))?'ready23':got&&(!el||egot)?'got23':'';
-     h+='<div class="task23 pass29 '+cls+'"><span class="badge23"><b class="n29">'+k+'</b></span><section><b data-native26>'+label29(a)+'</b><em data-native26>'+L29('Élite : ','Elite: ')+label29(b)+'</em></section>'+
-       '<button class="pay23" data-j23="pf" data-id="'+k+'" '+(got||!reach?'disabled':'')+'>'+(got?icon('ok'):reach?'Prendre':'🔒')+'</button>'+
-       '<button class="pay23 elite29" data-j23="pe" data-id="'+k+'" '+(egot||!reach||!el?'disabled':'')+'>'+(egot?icon('ok'):el&&reach?'Élite':'🔒')+'</button></div>';
+     const cls=reach&&(!got||(el&&!egot))?'ready32':got&&(!el||egot)?'got32':k===t+1?'next32':'';
+     row+='<div class="tier32 '+cls+'"><b>'+L29('Palier ','Tier ')+k+'</b><span>'+label29(a)+'</span>'+
+       '<button class="pay23" data-j23="pf" data-id="'+k+'" '+(got||!reach?'disabled':'')+'>'+(got?icon('ok'):reach?L29('Prendre','Take'):'🔒')+'</button>'+
+       (show?'<em>'+label29(b)+'</em><button class="pay23 elite29" data-j23="pe" data-id="'+k+'" '+(egot||!reach||!el?'disabled':'')+'>'+(egot?icon('ok'):el&&reach?L29('Élite','Elite'):'🔒')+'</button>':'')+'</div>';
    }
-   return h+'<p>À la fin de la saison, les ⭐ repartent de zéro. Les tenues gagnées restent à toi.</p>'
+   return h+row+'</div><button class="bonus23 more32" data-j23="tab" data-id="8" data-native26>'+L29('Voir les 30 paliers','See all 30 tiers')+'</button>'
  }
 /*p214*/
  function view30w(){
@@ -70993,7 +71027,7 @@ var edition = (function definitive(){
  function view31c(){
   const c=cb29(),rows=cbRows31(),s=cbSync31();
   const secs=[L29('Récit','Story'),L29('Bâtiments','Buildings'),L29('Niveaux','Levels'),L29('Équipement','Gear')];
-  let h='<p data-native26>'+L29('Ce qu’il reste à bâtir sur cette carte. Chaque ligne terminée rapporte une prime ; trois étoiles par carte.','What is left to build on this map. Every finished line pays a reward; three stars per map.')+'</p>';
+  let h='<p data-native26>'+L29('Chaque ligne terminée rapporte une prime.','Every finished line pays a reward.')+'</p>';
   h+='<h3 class="page29" data-native26>'+L29('Étoiles de la carte','Map stars')+' · '+s.filter(Boolean).length+' / 3</h3>';
   h+=STAR31.map((x,i)=>{const got=c.got.includes(x.id);return '<div class="task23 '+(s[i]?'got23':'')+'" data-native26><span class="badge23"><b class="n29">'+'★'.repeat(i+1)+'</b></span><section><b>'+L29(x.fr,x.en)+'</b><em>+'+x.gems+' 💎 · '+L29(x.gfr,x.gen)+'</em></section><button class="pay23" data-j23="cb" data-id="'+x.id+'" '+(s[i]&&!got?'':'disabled')+'>'+(got?icon('ok'):s[i]?L29('Prendre','Claim'):'🔒')+'</button></div>'}).join('');
   for(let k=0;k<secs.length;k++){
@@ -71013,13 +71047,22 @@ var edition = (function definitive(){
    const a=ledger23(),day=w.quests,done=day.list.filter(q=>q.claimed).length,won=w.questBonus===day.key;
    shown23=day.key;
    const claimed=Object.keys(a.awards).length,unpaid=available23();
-   const labels=['Défis','Succès','Tenues','Saison',L29('Semaine','Week'),'Album',L29('Carnet','Builder')],head=['Défis du jour','Succès permanents','Jours de relève','Passe de saison',L29('Missions de la semaine','Weekly missions'),L29('Album du survivant','Survivor’s album'),L29('Carnet du bâtisseur','Builder’s log')];
-   const info=[done+' / 3 primes',claimed+' / 12 obtenus',a.days+(a.days>1?' jours validés':' jour validé'),'Palier '+tier29()+' / 30',week29().got.length+' / 7 missions',alCount29().join(' / ')+L29(' fiches',' entries'),cbInfo31()];
-   let h='<div class="journal23"><div class="tabs23">'+[0,4,3,1,2,5,6].map(i=>[labels[i],i]).map(([l,i])=>'<button data-j23="tab" data-id="'+i+'" aria-pressed="'+(i===tab23)+'">'+l+((i===0&&(u4()||Pf()))||(i===1&&unpaid)||(i===3&&ready29())||(i===4&&wkReady29()+Number(fixable29()))||(i===5&&alReady29())||(i===6&&cbReady29())?'<i></i>':'')+'</button>').join('')+'</div>'+
-    '<div class="banner23">'+art23()+'<small>'+head[tab23]+'</small><b>'+info[tab23]+'</b></div>'+
-    '<div class="status23" role="status"><span>'+(message23||[new Date(a.clock).toLocaleDateString(language26.code==="en"?"en-US":"fr-FR",{weekday:"long",day:"numeric",month:"long"}),"Primes uniques","Collection du camp","Saison "+season29().n+" · fin dans "+left29(season29().end-_s()),wkLeft29(),L29('Une prime par page complète','A reward for each full page'),cbLine31()][tab23])+'</span><b>'+icon('gem')+w.gems+'</b></div>';
+   if(tab23===4)tab23=0;
+   const g=tab23===0?0:tab23===3||tab23===8?1:tab23===6?3:2;
+   const readyToday=day.list.filter(q=>!q.claimed&&nv(q)>=q.goal).length+Number(Pf())+wkReady29();
+   const tN=tier29(),nxt=suits23.find(s=>s.days23>a.days);
+   const head=[readyToday?L29('À prendre maintenant','Ready to claim'):L29('Prochain gain','Next reward'),tN>=30?L29('Passe de saison','Season pass'):L29('Palier ','Tier ')+(tN+1),nxt?L29('Prochaine tenue','Next outfit'):L29('Collection','Collection'),L29('Carnet du bâtisseur','Builder’s log')];
+   const info=[readyToday?readyToday+L29(readyToday>1?' primes':' prime',readyToday>1?' rewards':' reward'):done<3?L29('+10 💎 avec les 3 défis','+10 💎 for all 3 challenges'):week29().got.length+' / 7 missions',tN>=30?L29('Terminé','Complete'):label29(R29(tN+1,false)),nxt?nxt.name+' · '+a.days+' / '+nxt.days23+L29(' j',' d'):claimed+' / 12',cbInfo31()];
+   const tabs=[[0,L29('Aujourd’hui','Today'),u4()||Pf()||wkReady29()>0||fixable29()],[3,L29('Saison','Season'),ready29()>0],[7,L29('Collection','Collection'),unpaid>0||alReady29()>0],[6,L29('Carnet','Log'),cbReady29()>0]];
+   let h='<div class="journal23"><div class="tabs23 tabs32">'+tabs.map(([i,l,dot],n)=>'<button data-j23="tab" data-id="'+i+'" aria-pressed="'+(n===g)+'" data-native26>'+l+(dot?'<i></i>':'')+'</button>').join('')+'</div>'+
+    '<div class="banner23" data-native26>'+art23()+'<small>'+head[g]+'</small><b>'+info[g]+'</b></div>'+
+    '<div class="status23" role="status"><span>'+(message23||[new Date(a.clock).toLocaleDateString(language26.code==="en"?"en-US":"fr-FR",{weekday:"long",day:"numeric",month:"long"}),"Saison "+season29().n+" · fin dans "+left29(season29().end-_s()),L29('Succès, tenues et album','Achievements, outfits and album'),cbLine31()][g])+'</span><b>'+icon('gem')+w.gems+'</b></div>';
+   const bk=tab23===8?[3,L29('Saison','Season')]:tab23===1||tab23===2||tab23===5?[7,L29('Collection','Collection')]:null;
+   if(bk)h+=back32(bk[0],bk[1]);
+   const nAll=tab23===0?readyToday:tab23===3||tab23===8?ready29():tab23===1?unpaid:tab23===5?alReady29():tab23===6?cbReady29():0;
+   if(nAll>=2)h+='<button class="bonus23 all32" data-j23="all" data-id="0" data-native26>'+icon('star')+'<span>'+L29('Tout prendre','Claim all')+' · '+nAll+'</span></button>';
    const byId=id=>jf.find(v=>v.id===id);
-   if(tab23===6){h+=view31c()}else if(tab23===4){h+=view30w()}else if(tab23===5){h+=view30a()}else if(tab23===3){h+=view29()}else if(tab23===0){
+   if(tab23===7){h+=hub32()}else if(tab23===8){h+=view29(true)}else if(tab23===6){h+=view31c()}else if(tab23===5){h+=view30a()}else if(tab23===3){h+=view29()}else if(tab23===0){
     h+=day.list.map((q,i)=>{
       const def=byId(q.id),v=q.claimed?q.goal:nv(q),ready=v>=q.goal,title=def.text.replace('{n}',q.goal);
       const key=({kills:'skull',logs:'axe',nights23:'moon',aid23:'cross',harvest:'leaf',earn:'coin',sold23:'shop',order23:'flag'})[q.id]||'box';
@@ -71027,8 +71070,7 @@ var edition = (function definitive(){
     }).join('');
     h+='<button class="bonus23" data-j23="bonus" '+(Pf()?'':'disabled')+'>'+icon(won?'ok':'star')+'<span>'+(won?'Bonus reçu':'Bonus des trois défis')+'</span>'+(won?'':'+10'+icon('gem'))+'</button>';
     h+='<p>Récupère les trois primes puis le bonus avant minuit. Les deux camps partagent le même calendrier.</p>';
-    const next=suits23.find(s=>s.days23>a.days);
-    h+='<button class="next23" data-j23="tab" data-id="2">'+portrait23(next||suits23[2])+'<span><small>'+(next?'Prochaine tenue':'Collection complète')+'</small><b>'+(next?next.name+' · '+a.days+' / '+next.days23+' j':'Voir les tenues')+'</b></span>'+icon('arrow')+'</button>';
+    h+='<h3 class="page29" data-native26>'+L29('Cette semaine','This week')+'</h3>'+view30w();
    }else if(tab23===1){
     h+='<p>Ton meilleur résultat dans un même camp compte. Chaque prime se récupère une seule fois.</p>';
     const state=([id,,,v,n])=>a.awards[id]?2:a.best[id]>=n?0:1;
@@ -71050,6 +71092,13 @@ var edition = (function definitive(){
   const keep=previous;
   open('journal23',true);previous=keep;book.scrollTop=top
  }
+ function all32(){
+   const g0=w.gems,t0=tab23,sel='.journal23 button[data-j23]:not(:disabled):is([data-j23="claim"],[data-j23="bonus"],[data-j23="medal"],[data-j23="pf"],[data-j23="pe"],[data-j23="wk"],[data-j23="wkc"],[data-j23="cb"],[data-j23="alb"])';
+   let n=0;
+   for(;n<90;n++){const b=book.querySelector(sel);if(!b||tab23!==t0)break;action23(b)}
+   if(tab23===t0)message23=L29(n+(n>1?' primes reçues':' prime reçue'),n+(n>1?' rewards claimed':' reward claimed'))+(w.gems>g0?' · +'+(w.gems-g0)+' 💎':'');
+   refresh23(0)
+ }
  function action23(btn){
    if(btn.disabled||!btn.isConnected)return;
    const {j23:kind,id}=btn.dataset;
@@ -71057,6 +71106,7 @@ var edition = (function definitive(){
    const day=w.quests,a=ledger23(),camp=a.camps[ys];
    let gems=0,top=book.scrollTop;message23='';
    if(kind==='tab'){tab23=+id;refresh23();return}
+   if(kind==='all'){all32();return}
    if(kind==='claim'){
     const q=day.list[+id];if(!q||q.claimed||camp.paid[+id]||nv(q)<q.goal)return;
     q.claimed=camp.paid[+id]=true;gems=jf.find(x=>x.id===q.id).gems
@@ -71146,19 +71196,25 @@ var edition = (function definitive(){
    if(kind==='dusk')html+=confirmNight();
    if(kind==='dawn'){radio.unread=false;reportDelay=0;html+=reportCard()}
    if(kind==='pause'){
+    html+='<button class="sun-btn" data-cmd="resume">Reprendre</button>';
     if(siegeRun20)html+='<div class="summary"><b>Siège · Vague '+(xs.round||1)+'/5</b></div>';
     else if(xs)html+='<div class="summary"><b>La chute du Refuge</b><p>'+xs.posts+' / 2 postes tenus · '+xs.linked+' / 6 civils guidés</p></div>';
-    else html+='<div class="summary"><b>'+Math.min(w.obj,nm.length)+' / '+nm.length+' objectifs</b><div><i style="width:'+Math.min(100,w.obj/nm.length*100)+'%"></i></div><p>'+(tt.objective.classList.contains('off')?'Exploration libre':tt.objText.textContent)+'</p></div>';
-    html+='<button class="sun-btn" data-cmd="resume">Reprendre</button>';
+    else html+='<div class="summary"><b>'+Math.min(w.obj,nm.length)+' / '+nm.length+' objectifs</b><div><i style="width:'+Math.min(100,w.obj/nm.length*100)+'%"></i></div><p>'+(tt.objective.classList.contains('off')?'Exploration libre':[...tt.objText.childNodes].filter(e=>!e.classList||!e.classList.contains('next29')).map(e=>e.textContent).join('').trim())+'</p></div>';
     if(!xs){n7();sync23();html+=link23()}
-    if(!xs&&marketOpen()&&!ko())html+=orderCard22();if(!xs&&!ko())html+=carCard31();
     html+=(training()?row('book21','Carnet de la première nuit',Math.min(7,w.obj)+' / 8'):'')+(!labSession&&Z&&!xs&&w.city?.intro==="done"?row("retry","Rejouer la bataille",refugeBest()+" pts"):"")+(labSession?option('lab','Exploration'):'')+(!xs?option('radio','Radio du camp'):'') +(!xs?option('arsenal','Arsenal')+option('photo16','Mode photo'):'')+option('help','Guide de survie')+option('options','Réglages')+option('home',rehearsal21?'Quitter l’exercice':siegeRun20?'Quitter le siège':'Écran titre');
    }
    if(kind==='trial21')html+='<article><div class="tip21">'+irisFace+'<div><b>IRIS &nbsp; / &nbsp; EXERCICE</b><p>Je te guiderai jusqu’au lever du soleil.</p></div></div><p>Tu joues dans un camp temporaire. Tes gains restent dans cet exercice et ta campagne conserve sa progression.</p></article><button class="sun-btn" data-cmd="go21">Commencer</button>'+option('home','Retour à l’accueil');
    if(kind==='help'){
     if(!rehearsal21&&!xs&&!document.body.classList.contains('lab-running'))html+='<button class="tip21 replay21" data-cmd="try21">'+irisFace+'<span><b>Rejouer le tutoriel</b><span>Camp temporaire · Sans sauvegarde</span></span>'+icon('arrow')+'</button>';
-    if(!xs)html+='<article><h3>Journal du camp</h3><p>Ouvre la pause pour voir tes défis. Chaque jour, récupère les trois primes puis le bonus avant minuit. Les tenues se gagnent en cumulant les jours de réussite, même espacés. Les succès utilisent ton meilleur résultat dans un seul camp.</p></article>';
-    html+='<article><h3>01 &nbsp; Se déplacer</h3><p>Glisse le doigt sur le terrain ou utilise les flèches du clavier. Touche l’objectif pour t’y rendre, puis glisse à nouveau pour reprendre la main. La carte propose aussi des trajets. Pour cadrer une capture, ouvre le mode photo dans la pause, glisse pour tourner la caméra et touche Masquer. Un appui sur la scène réaffiche les commandes.</p><h3>02 &nbsp; Faire vivre le camp</h3><p>Reste près d’un potager pour récolter. Rejoins l’étal pour livrer, puis la caisse pour encaisser. La boutique et les quêtes se débloquent après ces trois étapes.</p><h3>03 &nbsp; Construire</h3><p>Arrête-toi dans le cercle, puis touche le bouton jaune du chantier ou appuie sur E. Tu peux verser des pièces ou livrer des matériaux du sac et de la réserve. Le solde est indiqué avant validation. Si tu manques de pièces, suis les étapes de vente. Chaque cinquième objectif donne une prime. Après cinq objectifs en vallée ou sept en ville, livre 12 produits toi-même pour une prime répétable. Livre au moins trois exemplaires de deux produits différents dans la même commande pour majorer la prime de 60 %. Suis ta commande dans la pause ou la radio. À l’étal, les matériaux réservés aux travaux restent dans ton sac. Touche Gérer les matériaux pour les mettre en vente. Si ton sac est plein, dépose le surplus à la réserve. Touche le sac pour voir son contenu.</p><h3>04 &nbsp; Tenir la nuit</h3><p>Consolide les palissades avant la nuit. Reste en mouvement et près du camp. Le tir est automatique. Touche un zombie pour le viser en priorité pendant huit secondes. Retouche-le pour annuler. Si la cible est hors de portée, tu continues à tirer sur les autres. Ouvre l’arsenal avec le bouton sous la carte ou la touche R. Trois nuits à trois étoiles débloquent la Bobine Tesla. Chaque nuit parfaite rapporte un fragment, même si les nuits ne se suivent pas. La pause arrête le temps. Sors des cercles rouges en marchant. Avant la nuit, ouvre la radio puis touche Passer à la nuit pour choisir tes grenades ou tes mines. Utilise le bouton à droite ou la touche G. Le Hurleur appelle des sprinteurs et le Cracheur vise ta position. Le Mutant combine leurs attaques toutes les cinq nuits.</p><h3>Radio et défis</h3><p>Charge la radio en récoltant, en vendant et en terminant des objectifs. Une fois la jauge pleine, choisis un bonus. Après sept objectifs, touche l’horloge pour lancer la nuit quand tu veux. Dès la deuxième nuit, Alerte rouge ajoute des ennemis et davantage de sprinteurs. La prime est triplée si tu obtiens trois étoiles sans K.O. Les nuits qui démarrent automatiquement restent en mode Garde. Récupère les trois caisses bleues et enchaîne les éliminations pour battre ton record.</p><h3>05 &nbsp; Rétablir la liaison</h3><p>Répare le bus, suis les appels radio, puis rejoins le Refuge. Remets le pick-up en marche pour relier les deux camps. Tu pourras rejouer la bataille depuis la pause en ville pour battre ton record.</p><h3>06 &nbsp; La chute du Refuge</h3><p>Au nord, répare la porte. À l’ouest, arme la tourelle qui couvrira ta retraite. Chaque poste activé ajoute cinq secondes de secours et une charge. Tu peux retourner au nord pour réparer à nouveau. La horde grossit toutes les 30 secondes. Chaque seconde de défense vaut 5 points. Rejoins les civils et reste dans leur cercle. À la fin du chargeur, touche la jauge dans le jaune ou appuie sur R. Les quatre tirs suivants infligent le double de dégâts. Sinon le fusil se recharge tout seul.</p><p>Les zombies peuvent abattre le dépôt, l’infirmerie et le relais. Touche leur nom pour viser les assaillants en priorité. Une défense réussie à proximité rapporte une charge et 100 points.</p><p>Une charge te donne le choix entre Onde (F), qui frappe les zombies à 8 m pendant la défense et à 6 m après la brèche, et Soin (H), qui rend 35 PV. Conserve une charge pour la piste.</p><p>Le fusil vise le Bélier en priorité sur la piste. Quitte le cercle rouge ou utilise Onde près de lui pour interrompre sa frappe. Chaque impact subi coûte deux secondes de défense. Abats-le et cumule huit secondes sur la piste pour évacuer les civils présents. File ensuite aux urgences.</p></article>';
+    const card32=(k,t,p)=>'<article class="help32" data-native26><span class="hi32">'+icon(k)+'</span><div><h3>'+t+'</h3><p>'+p+'</p></div></article>';
+    if(xs)html+=card32('flag',L29('La chute du Refuge','The fall of the Shelter'),L29('Répare la porte au nord, arme la tourelle à l’ouest, puis rejoins les civils et reste dans leur cercle. Chargeur vide : touche la jauge dans le jaune (R). Avec une charge : Onde (F) ou Soin (H).','Repair the north gate, arm the west turret, then reach the civilians and stay in their circle. Empty magazine: tap the gauge in the yellow (R). With a charge: Wave (F) or Heal (H).'))+
+      card32('skull',L29('Le Bélier','The Ram'),L29('Sur la piste, ton fusil le vise d’abord. Sors du cercle rouge, abats-le, puis tiens huit secondes pour évacuer les civils.','On the runway, your rifle aims at it first. Leave the red circle, take it down, then hold eight seconds to evacuate the civilians.'));
+    else html+=card32('compass',L29('Se déplacer','Moving'),L29('Glisse le doigt pour marcher. « Y aller » mène à l’objectif.','Slide your finger to walk. “Go” leads to the objective.'))+
+      card32('leaf',L29('Récolter et vendre','Harvest and sell'),L29('Reste près d’un potager pour récolter, puis remplis l’étal : les clients paient à la caisse.','Stand by a garden to harvest, then fill the stall: customers pay at the till.'))+
+      card32('hammer',L29('Construire','Building'),L29('Entre dans le cercle d’un chantier et touche le bouton jaune. Le dépôt complète ton sac.','Step into a building circle and tap the yellow button. The depot tops up your pack.'))+
+      card32('moon',L29('Tenir la nuit','Holding the night'),L29('Le tir est automatique. Touche un zombie pour le viser et sors des cercles rouges.','Shooting is automatic. Tap a zombie to target it and step out of red circles.'))+
+      card32('radio',L29('La radio','The radio'),L29('Elle se charge pendant que tu travailles et offre un bonus. Elle peut aussi lancer la nuit.','It charges while you work and offers a boost. It can also start the night.'))+
+      card32('star',L29('Le journal','The journal'),L29('Défis, saison, collection et carnet : tes primes t’y attendent, dans les deux camps.','Challenges, season, collection and log: your rewards wait there, in both camps.'));
    }
    if(kind==='options'){
     html+=language26.picker(false);
@@ -71233,6 +71289,7 @@ var edition = (function definitive(){
    case 'photo16':if(!xs&&page==='pause')openLens();return;
    case 'p29a':case 'p29b':case 'p29c':pick29('abc'.indexOf(cmd[3]));return;
    case 'car31':car31give();if(page==='car31')resume();else if(!dialog.hidden)open(page,true);return;
+   case 'meds32':if(page==='work'&&currentSite==='trade'){meds31sell();open('work',true)}return;
    case 'p29r':{const r=radio.watch;if(page!=='perk29'||!r||r.reroll29===r.round29||!ah(15))return;r.reroll29=r.round29;offer29();open('perk29',true);vs(520,.1,'triangle',.1);return}
    case 'dawn29':{const r=radio.last;if(!r||r.dawn29)return;G0('dawn29',L29('la prime de l’aube','the dawn bonus')).then(ok=>{if(!ok||r.dawn29)return;r.dawn29=1;pv(r.payout22||dr());jt();if(page==='dawn'&&!dialog.hidden)open('dawn',true)});return}
    case 'equip15':equip15();return;
@@ -71343,7 +71400,7 @@ var edition = (function definitive(){
    for(const b of Pa)if(b.shown&&!dt(b.def.id))visit(b,b.def);
    for(const b of xn.values())visit(b,b);
    if(best)return best;
-   if(He(R.shelf.x,R.shelf.z,1.6)&&Y.stack.slots.some(v=>canTrade(v.type)))return 'trade';
+   if(He(R.shelf.x,R.shelf.z,1.6)&&(Y.stack.slots.some(v=>canTrade(v.type))||com32()))return 'trade';
    return null
  }
  function showContext(dt){
@@ -71354,12 +71411,12 @@ var edition = (function definitive(){
    nearBtn.hidden=!nearby;
    document.body.classList.toggle('at-work',!!nearby);
    if(!nearby){displayId='';return}
-   const trade=nearby==='trade',id=trade?'trade':siteKey(nearby);
+   const trade=nearby==='trade',stock=trade&&Y.stack.slots.some(v=>canTrade(v.type)),lab=trade&&!stock?com32():'',id=trade?'trade'+(stock?'':':'+lab):siteKey(nearby);
    if(id!==displayId){
      displayId=id;
-     nearBtn.innerHTML=(trade?icon('bag'):toolMark)+'<span><small></small><b></b></span>'+icon('arrow');
-     nearBtn.querySelector('small').textContent=trade?'Stock réservé':'Chantier';
-     nearBtn.querySelector('b').textContent=trade?'Gérer les matériaux':siteTitle(nearby);
+     nearBtn.innerHTML=(trade?icon(stock?'bag':'shop'):toolMark)+'<span><small></small><b></b></span>'+icon('arrow');
+     nearBtn.querySelector('small').textContent=trade?(stock?'Stock réservé':L29('Commerce','Trade')):'Chantier';
+     nearBtn.querySelector('b').textContent=trade?(stock?'Gérer les matériaux':lab):siteTitle(nearby);
    }
  }
  function inspectSite(){
@@ -71371,10 +71428,14 @@ var edition = (function definitive(){
  const coinMark='<span class="coin"></span>';
  function workPage(){
    if(currentSite==='trade'){
-     const items=Object.keys(Kt).filter(canTrade);
-     return '<section class="work"><h3>Matériaux réservés</h3><p>Ces ressources servent aux chantiers. Choisis celles que tu veux mettre en vente à l’étal.</p>'+
-       items.map(k=>'<button class="row" data-sell="'+k+'"><span>'+Kt[k].icon+' '+Jo(Kt[k].name)+'</span><b>Déposer × '+Math.min(tu(k),Y.stack.countOf(k))+'</b></button>').join('')+
-       '<button class="sun-btn" data-cmd="resume">Garder le reste</button></section>'
+     const items=Object.keys(Kt).filter(canTrade),sp=Z&&!ko()?medsSpare31():0;
+     let h='<section class="work commerce32">';
+     if(marketOpen()&&!ko())h+=orderCard22(true);
+     if(!ko())h+=carCard31();
+     if(sp>0){const n=Math.min(5,sp);h+='<div class="order22 meds32" data-native26><div class="top22">💊<b>'+L29('Médicaments en trop','Spare medicine')+'</b><strong>'+sp+'</strong></div><p>'+L29('Les chantiers et les recrues n’en demandent plus autant : tu peux en revendre.','Projects and recruits no longer need that many: you can sell some.')+'</p><button class="cash22" data-cmd="meds32">'+L29('Vendre × ','Sell × ')+n+' · +'+Ra(n*medsPrice31())+'</button></div>'}
+     if(items.length)h+='<h3>Matériaux réservés</h3><p>Ces ressources servent aux chantiers. Choisis celles que tu veux mettre en vente à l’étal.</p>'+
+       items.map(k=>'<button class="row" data-sell="'+k+'"><span>'+Kt[k].icon+' '+Jo(Kt[k].name)+'</span><b>Déposer × '+Math.min(tu(k),Y.stack.countOf(k))+'</b></button>').join('');
+     return h+'<button class="sun-btn" data-cmd="resume">'+(items.length?'Garder le reste':'Retour au camp')+'</button></section>'
    }
    const b=currentSite,d=b.def||b,cost=d.cost,left=priceLeft(b),free=ko();
    const percent=Math.round(100*(1-Si(left)/Math.max(1,Si(cost))));
@@ -72348,7 +72409,7 @@ var edition = (function definitive(){
      radio.unread=false;open('dawn');[440,550,660,880].slice(0,radio.last.stars+1).forEach((v,i)=>vs(v,.28,'triangle',.14,.095*i))
    }
  }
- function orderCard22(){
+ function orderCard22(here32){
    const qty=marketCount(),pay=marketPrize(),extra=Math.ceil(pay*.6),mixed=mixCount22()>=2;
    const items=Object.entries(w.order22?.items||{}).filter(([id])=>Kt[id]).sort((a,b)=>b[1]-a[1]);
    const names=items.map(([id,n])=>Jo(Kt[id].name)+' × '+n).join(' · ');
@@ -72358,7 +72419,7 @@ var edition = (function definitive(){
      '<div class="rates22"><span>Livraison <b>+'+pay+'</b></span><span class="'+(mixed?'paid22':'')+'">Variété <b>+'+extra+'</b></span></div>'+
      (names?'<small>'+names+'</small>':'')+
      '<p>'+(mixed?'Bonus de variété assuré à la fin de la commande.':'Livre 12 produits à l’étal. Bonus si deux variétés comptent au moins 3 unités chacune.')+'</p>'+
-     (isNight()?'':'<button class="cash22" data-cmd="trade22">'+(till?'Encaisser '+Ra(till)+' pièces':Y.stack.count?'Rejoindre l’étal':'Rejoindre le potager')+icon('arrow')+'</button>')+'</div>'
+     (isNight()||(here32&&!till)?'':'<button class="cash22" data-cmd="trade22">'+(till?'Encaisser '+Ra(till)+' pièces':Y.stack.count?'Rejoindre l’étal':'Rejoindre le potager')+icon('arrow')+'</button>')+'</div>'
  }
  function prep22(){
    const plan=nightPlan22(red22);

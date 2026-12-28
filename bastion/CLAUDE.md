@@ -134,6 +134,23 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
 - Les 5 nouveaux produits sont consommables (`play29.js`) et cachés de la liste générale (`hide`) :
   ils n'apparaissent qu'au bon moment. À créer dans Play Console : `store/publier.md`.
 
+## Durée de vie (ligne 2.9, depuis 2.16)
+
+- Rapport : `docs/duree-de-vie.md` (temps pour finir chaque carte, mesures, pistes). Le relire
+  avant de toucher au rythme ou aux prix.
+- `tools/patch216.py` (après `patch215.py`) :
+  - **carnet du bâtisseur** : onglet « Carnet » du Journal (`view31c`, onglet 6) ; lignes calculées
+    à chaque affichage (`cbRows31`) : chantiers du récit, camp niv. 5, bâtiments `Ei`, niveaux 5
+    par groupe (`LVG31`, bâtiments de `K4` présents ou constructibles), équipement `LN` au
+    maximum, arsenal (`hr` sans les armes `prize`). Primes dans `w.life29.cb[carte].got` ;
+    étoiles `stars31()` : carte finie, + tous les bâtiments, + tout le reste ; tenue
+    `batisseur29`, traînée `gild` (prix 0 : jamais en vente) ;
+  - **marché** : `marketPrize()` = 10 % d'un coffre (`dr()`), sans plafond ;
+  - **caravane** : `w.car29` (une par jour, par carte), dès l'objectif 18 (vallée) ou 20 (ville),
+    produits de `CAR31` déjà produits (`w.stats`), payée 40 % d'un coffre, partie à la nuit ;
+    bouton `#car29` au-dessus de la boutique, carte dans la pause et la radio (`carCard31`) ;
+  - **clients** : `LT()` +5 % par niveau de camp, VIP `yF` +25 % par niveau.
+
 ## Monétisation (ancienne ligne 0.27.x)
 
 - Modèle : pubs récompensées (toujours au choix du joueur) + achats intégrés.

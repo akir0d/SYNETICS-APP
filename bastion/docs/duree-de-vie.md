@@ -183,6 +183,14 @@ pourraient rapporter les pièces détachées de la piste A. Un **chapitre 3** aj
 | 5 | E. Nouvelle partie+ « l'Hiver » | M | +8 à 12 h par partie | Rejouer avec d'autres règles |
 | 6 | Lots 7 et 8 (sans fin, chapitre 3) | L | +10 à 15 h par chapitre | Contenu neuf |
 
+## 6. Suivi
+
+| Piste | État | Ce qui a été fait |
+| --- | --- | --- |
+| C. Carnet du bâtisseur | ✅ 2.16 | Onglet « Carnet » du Journal : récit, bâtiments, niveaux 5, équipement, arsenal ; primes de 10 à 40 💎 par ligne ; 3 étoiles par carte (50 💎 et 100 ⭐, 100 💎 et la tenue Bâtisseur, 200 💎 et la traînée dorée). |
+| B. Le jeu actif paie | ✅ 2.16 | Commande du marché indexée sur le coffre (fin de vallée : 360 au lieu de 190) ; caravane chaque jour dès l’objectif 18 (20 en ville) : ~40 % d’un coffre (1 440 pièces en fin de carte) contre un lot de produits du camp ; +5 % de clients et +25 % de VIP par niveau de camp. Mesuré, camp investi, fin de vallée : 619 pièces par minute au lieu de 484. |
+| A, D, E, F | ⬜ | |
+
 Cible : une campagne de 20 à 26 h pour un joueur appliqué (comme aujourd'hui), avec au moins
 4 nouveautés par heure partout. Ensuite, 20 à 40 h facultatives (carnet, Hiver, sans fin) pour
 ceux qui veulent rester.

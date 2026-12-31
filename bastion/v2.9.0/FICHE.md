@@ -65,6 +65,9 @@ plus tôt (`C3:92…1A:EF`).
   `tools/icons33.py`, `design/icones-33.md`).
 - **2.20.0** : en ville, chantier facultatif « Bâtir le garage du Refuge » (objectif 48) : l'abri en
   ruine devient un garage, chantiers du pick-up −25 % de pièces (`tools/patch220.py`).
+- **2.21.0** : en ville, au niveau 5 du Refuge, chantiers facultatifs « Réparer le garage des
+  ambulances » (le retour à la vallée part de là, et seulement de là) et « Équiper l'hélistation »
+  (caisses du Faucon +50 %, expéditions annoncées) (`tools/patch221.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

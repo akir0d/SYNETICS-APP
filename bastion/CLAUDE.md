@@ -218,7 +218,23 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
   `Fm = false` (le toit ne se replie pas). Bâti (`V6` → `case "garage40"`) : animation de
   construction, dalle, fûts, pneus, panneau (`g40extra`), puis `g40done()`.
 - `g40cost()` : `pickup1..3` à 75 % des pièces (`cost40` garde le prix d'origine).
-- Le voyage entre les cartes (`mn`, `A7()`, `dernier-bastion.voyage`) n'a pas changé.
+- Le voyage entre les cartes (`mn`, `A7()`, `dernier-bastion.voyage`) n'a pas changé en 2.20 ; depuis 2.21, le retour part du garage des ambulances (ci-dessous).
+
+## La zone verte de la ville (ligne 2.9, depuis 2.21)
+
+- `tools/patch221.py` (après `patch220.py`) : deux chantiers facultatifs ajoutés à la fin de `Z8`
+  (`after: 0`, affichage décidé par `g41show()` dans la boucle des ronds) :
+  - `garage41` « Réparer le garage des ambulances » : Refuge niveau 5 et `pickup3` bâti. Abri de
+    `WB()` rebâti en `G41_BOX` (x −25,6 à −19,9, z 8,4 à 11 ; `WB(n, t, box41)`, car `ft` est
+    gelé), sans panneau, toit repliable `g41.fold` (`Vb`). Ruine et murs posés dès le niveau 5
+    (`g41tick`). Bâti : `g41move()` déplace `R.garage`, `R.garagePad`, `R.tripSpawn` et
+    `R.garageDrive` (sortie par le portail sud de l'hôpital), les solides `vl`, le rond `mn`
+    (désarmé : il faut en sortir puis y revenir) et gare le pick-up ;
+  - `heli41` « Équiper l'hélistation » : Refuge niveau 5 et `helipad` bâti. Hangar, cuves et
+    pompe (`h41build`) ; caisses du Faucon ×1,5 dans `Cj()` ; expéditions annoncées « bientôt ».
+- Retour à la vallée depuis la ville : `A7()` et `Xb("ville")` demandent `garage41` (et
+  `g41.moved`). La fenêtre de fin de campagne (`o_`) explique comment rentrer tant qu'il manque ;
+  sinon elle garde ses boutons. Annonce `Hm("g41-how")` pour les parties déjà finies.
 
 ## Monétisation (ancienne ligne 0.27.x)
 

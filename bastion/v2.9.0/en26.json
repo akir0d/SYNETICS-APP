@@ -1996,5 +1996,9 @@
   "Bâtisseur": "Builder",
   "Carnet du bâtisseur ★★": "Builder’s log ★★",
   "Bâtir le garage du Refuge": "Build the Shelter garage",
-  "Le garage du Refuge est debout": "The Shelter garage is up"
+  "Le garage du Refuge est debout": "The Shelter garage is up",
+  "Réparer le garage des ambulances": "Repair the ambulance garage",
+  "Le garage des ambulances est réparé": "The ambulance garage is repaired",
+  "Équiper l’hélistation": "Equip the helipad",
+  "L’hélistation est équipée": "The helipad is equipped"
 }

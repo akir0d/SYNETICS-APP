@@ -40,7 +40,7 @@ Il lui manque trois choses :
 | Argent | Pubs récompensées (📺), pack de bienvenue (72 h), Sans pub, ravitaillement mensuel, Passe Élite, 5 packs de gemmes. Aucun interstitiel. |
 | Finition | Français et anglais, 3 profils graphiques, export et import de partie, version Play Store (AAB signé), fiche, politique de confidentialité. |
 
-### Déjà livré avec les lots 1 à 6, la 2.16 et l'interface, puis le garage du Refuge (versions 2.10 à 2.20)
+### Déjà livré avec les lots 1 à 6, la 2.16 et l'interface, puis le garage du Refuge (versions 2.10 à 2.21)
 
 - **2.10** : vraies pubs AdMob avec consentement RGPD, achats Google Play, pack de bienvenue, Sans
   pub, ravitaillement mensuel, packs de gemmes (doublés au premier achat), export et import de
@@ -75,6 +75,13 @@ Il lui manque trois choses :
   chantiers coûtent ensuite 25 % de pièces en moins. Les allers-retours vallée ↔ ville restent
   ceux d'avant (pick-up réparé, fin du chapitre 2 vue). Le garage reste pour l'instant hors de
   l'enceinte : au niveau 5 du Refuge (zone verte), il sera rebâti près de l'hélistation (lot 9).
+- **2.21** (lot 9, 1re partie) : au niveau 5 du Refuge (zone verte), deux chantiers facultatifs.
+  **Réparer le garage des ambulances** (18 000 pièces, 40 parpaings, 25 aciers, 30 ferrailles),
+  au sud de la zone verte entre les serres et le mirador : le pick-up y est garé, et le retour à
+  la vallée part de là (zone de voyage, place d'arrivée et trajet de départ déplacés). Sans lui,
+  plus de retour depuis la voie express. **Équiper l'hélistation** (22 000 pièces, 30 carburants,
+  30 aciers, 30 parpaings) : hangar, cuves et pompe ; les caisses du Faucon sont 50 % plus
+  grosses, et le jeu annonce les expéditions spéciales « bientôt ».
 
 ---
 
@@ -183,7 +190,7 @@ Il lui manque trois choses :
 | **Lots UI-1 à UI-3 : l'interface** ✅ UI-1 2.17 · UI-2 2.18 · UI-3 2.19 | Plan dans `docs/interface.md` : désencombrer l'écran, ranger les menus, leur donner une âme | Un jeu lisible, qui n'a pas l'air fait à la chaîne. |
 | **Lot 7 : la fin et l'après** | 26 Épilogue · 8 Mode sans fin · 9 Événements tournants · 15 Partage | Un jeu fini, qui continue ensuite. |
 | **Lot 8 : la profondeur** | 5 Expéditions · 6 Héros · 22 Coffres · 7 Chapitre 3 | Le long terme, pour les joueurs qui paient. |
-| **Lot 9 : la zone verte, fin de partie en ville** (voulu par le propriétaire) | Le système de la vallée existe déjà en ville : 5 niveaux du Refuge, et le niveau 5 « zone verte (avec l'hôpital) » (31 000 pièces, 150 parpaings, 40 aciers, proposé dès que l'hôpital est clôturé) fusionne le Refuge et l'hôpital, où se trouve l'hélistation, derrière une seule enceinte, comme le niveau 5 de la vallée avec la ferme. Le lot s'y accroche : avant le niveau 5, le garage de la 2.20 reste sur la voie express et ne ramène pas à la vallée ; au niveau 5, deux chantiers s'ouvrent dans la zone verte : **réparer le garage des ambulances de l'hôpital** (même place que le garage de la ferme dans la vallée) — le pick-up y est garé et le retour à la vallée part de là ; puis **équiper l'hélistation** (hangar, cuves, treuil ; l'hélistation elle-même est déjà remise en service à l'objectif 48) — l'hélicoptère sert alors aux expéditions spéciales (avec 5 Expéditions). Découpage prévu : 2.21 le garage et le retour, 2.22 l'hélistation et les expéditions. | Une vraie fin de partie en ville. |
+| **Lot 9 : la zone verte, fin de partie en ville** (voulu par le propriétaire) 🔶 2.21 garage et hélistation équipée | Le système de la vallée existe déjà en ville : 5 niveaux du Refuge, et le niveau 5 « zone verte (avec l'hôpital) » (31 000 pièces, 150 parpaings, 40 aciers, proposé dès que l'hôpital est clôturé) fusionne le Refuge et l'hôpital, où se trouve l'hélistation, derrière une seule enceinte, comme le niveau 5 de la vallée avec la ferme. Le lot s'y accroche : avant le niveau 5, le garage de la 2.20 reste sur la voie express et ne ramène pas à la vallée ; au niveau 5, deux chantiers s'ouvrent dans la zone verte : **réparer le garage des ambulances de l'hôpital** (au sud de la zone verte, entre les serres et le mirador) — le pick-up y est garé et le retour à la vallée part de là ✅ 2.21 ; puis **équiper l'hélistation** (hangar, cuves, pompe ; l'hélistation elle-même est déjà remise en service à l'objectif 48) ✅ 2.21, caisses du Faucon +50 % — l'hélicoptère servira ensuite aux expéditions spéciales (avec 5 Expéditions), annoncées « bientôt » dans le jeu. Reste pour la 2.22 : les expéditions en hélicoptère. | Une vraie fin de partie en ville. |
 | **En continu** | 27 Moteur remis au propre (à faire avant le lot 8) · 29 Accessibilité | Finition. |
 | **Ton côté** | 25 Statistiques · 24 Réglage des prix · 14 Google Play Jeux · 20 Abonnement · 28 Téléphones de test · 30 Lancement | Comptes Firebase, Play Console et AdMob. |
 

@@ -68,6 +68,8 @@ plus tôt (`C3:92…1A:EF`).
 - **2.21.0** : en ville, au niveau 5 du Refuge, chantiers facultatifs « Réparer le garage des
   ambulances » (le retour à la vallée part de là, et seulement de là) et « Équiper l'hélistation »
   (caisses du Faucon +50 %, expéditions annoncées) (`tools/patch221.py`).
+- **2.22.0** : paiement en restant dans le rond (matériaux après 1 s, argent 1 s après), plus de
+  page « Chantier » ; un coup toutes les 0,5 s (`tools/patch222.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

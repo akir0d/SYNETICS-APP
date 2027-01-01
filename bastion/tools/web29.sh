@@ -20,6 +20,7 @@ python3 -I tools/patch218.py > /dev/null
 python3 -I tools/patch219.py > /dev/null
 python3 -I tools/patch220.py > /dev/null
 python3 -I tools/patch221.py > /dev/null
+python3 -I tools/patch222.py > /dev/null
 
 rm -rf dist
 cp -r v2.9.0/assets/public dist

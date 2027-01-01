@@ -1,7 +1,11 @@
 # Payer les chantiers et les niveaux : un prix, une seule monnaie
 
 Proposition de janvier 2027, à la demande du propriétaire (« le système d'amélioration des
-bâtiments n'est pas satisfaisant : séparer les objets de l'argent »). Rien n'est encore fait.
+bâtiments n'est pas satisfaisant : séparer les objets de l'argent »).
+
+**Suite donnée** : le propriétaire a préféré l'autre voie, livrée en 2.22 : on paie en restant
+dans le rond (les matériaux après 1 s, l'argent 1 s après), sans toucher aux prix (`tools/patch222.py`).
+La règle ci-dessous reste en réserve, si un matériau manquant bloque encore trop souvent.
 
 ## Ce qui ne va pas aujourd'hui (mesuré dans le jeu, 2.21)
 

@@ -28980,7 +28980,7 @@ const rI = {
       icon: "🔨",
       costs: [140, 650, 2400],
       effect: (n) =>
-        `Coups ${12 * n} % plus rapides sur les gravats, les épaves et les ruines`,
+        L29(`${12 * n} % de chances de frapper double sur les gravats, les épaves et les ruines`, `${12 * n}% chance of a double hit on rubble, wrecks and ruins`),
     },
     {
       id: "gun",
@@ -40260,7 +40260,7 @@ const Pm = ys === "ville",
       name: "Hache affûtée",
       icon: "🪓",
       costs: [120, 600, 2500],
-      effect: (n) => `${3 + n} rondins par arbre, coups plus rapides`,
+      effect: (n) => L29(`${3 + n} rondins par arbre`, `${3 + n} logs per tree`),
     },
     {
       id: "gun",
@@ -56737,10 +56737,10 @@ class FV {
         s.player.faceTowards(h.x, h.z, t),
         this.actClock <= 0 && s.player.strike())
       ) {
-        this.actClock = oT * (1 - 0.12 * s.axe());
+        this.actClock = 0.5;
         const d = o,
           u = a;
-        setTimeout(() => this.hitLot(d, u, null), 140);
+        setTimeout(() => (this.hitLot(d, u, null), Math.random() < 0.12 * s.axe() && this.hitLot(d, u, null)), 140);
       }
       return;
     }
@@ -56785,19 +56785,19 @@ class FV {
         s.player.faceTowards(c.x, c.z, t),
         this.actClock <= 0 && s.player.strike())
       ) {
-        this.actClock = iT * (1 - 0.12 * s.axe());
+        this.actClock = 0.5;
         const h = r,
           d = c;
-        setTimeout(() => this.hitCar(h, d, !0), 140);
+        setTimeout(() => (this.hitCar(h, d, !0), Math.random() < 0.12 * s.axe() && this.hitCar(h, d, !0)), 140);
       }
     } else if (l) {
       const h = l;
       (s.player.setTool(gV[h.tool]), s.player.faceTowards(h.x, h.z, t));
-      const d = h.interval * (xw[h.tool] ? 1 - 0.12 * s.axe() : 1);
+      const d = xw[h.tool] ? Math.max(0.5, h.interval) : h.interval;
       this.actClock <= 0 &&
         (xw[h.tool]
           ? s.player.strike() &&
-            ((this.actClock = d), setTimeout(() => this.takeFrom(h), 140))
+            ((this.actClock = d), setTimeout(() => (this.takeFrom(h), Math.random() < 0.12 * s.axe() && this.takeFrom(h)), 140))
           : ((this.actClock = d), this.takeFrom(h)));
     }
   }
@@ -62229,6 +62229,124 @@ function h41done(t) {
 function g41hint(id) {
   id === "garage41" && Hm("garage41", L29("🚑 Nouveau chantier : le garage des ambulances. Ton pick-up repartira de là vers la vallée", "🚑 New build: the ambulance garage. Your pickup will leave from there for the valley"));
   id === "heli41" && Hm("heli41", L29("🚁 Nouveau chantier : équiper l’hélistation. Caisses plus grosses, expéditions spéciales bientôt", "🚁 New build: equip the helipad. Bigger crates, special expeditions coming soon"));
+}
+/*p222*/
+// 2.22 : paiement dans le rond (tools/patch222.py).
+const P42 = { id: "", t: 0, gap: 0, end: -1, warn: !1, lock: "", x: 0, z: 0, n: 0 };
+const LF42 = {};
+function site42() {
+  for (const b of Pa)
+    if (b.shown && !dt(b.def.id) && He(b.def.x, b.def.z, 1.45))
+      return {
+        id: "p:" + b.def.id, x: b.def.x, z: b.def.z, cost: b.def.cost,
+        rem: () => vu(b), paid: () => mT(b.def.id),
+        inc: () => b.inflight++, land: () => u3(b), show: () => i2(b),
+      };
+  for (const b of xn.values()) {
+    b.armed || He(b.x, b.z, 1.6) || (b.armed = !0);
+    if (b.armed && He(b.x, b.z, 1.45))
+      return {
+        id: "d:" + b.key, x: b.x, z: b.z, cost: b.cost,
+        rem: () => Tf(b), paid: () => w.fixPaid[b.key],
+        inc: () => b.inflight++, land: () => Bw(b), show: () => PT(b),
+      };
+  }
+  for (const o of dm) {
+    if (!o.ring.visible || !p4(o) || de(o.id) >= Ds || !He(o.x, o.z, 1)) continue;
+    const l = bl(o.id);
+    if (l.max) continue;
+    const key = l.key, lvl = l.lv;
+    return {
+      id: "l:" + o.id, x: o.x, z: o.z, cost: l.cost, locked: l.locked,
+      rem: () => pl(key, l.cost),
+      paid: () => { const f = w.fixPaid; return f[key] || (f[key] = { coins: 0 }); },
+      inc: () => (LF42[key] = (LF42[key] || 0) + 1),
+      land: () => {
+        LF42[key] = Math.max(0, (LF42[key] || 0) - 1);
+        Xo(4);
+        LF42[key] === 0 && de(o.id) === lvl && bl(o.id).key === key && Si(pl(key, l.cost)) === 0 && c7(o.id);
+      },
+      show: () => ((oc = ""), (ya = "")),
+    };
+  }
+  return null;
+}
+function fly42(s, mesh, from) {
+  s.inc();
+  const to = new L(s.x, 0.3, s.z);
+  ai.launch(mesh, from, () => to, () => s.land(), 0.3, 1.1);
+}
+function pay42(n) {
+  const p = Y.position, still = Math.hypot(p.x - P42.x, p.z - P42.z) < 0.012;
+  ((P42.x = p.x), (P42.z = p.z));
+  const s = xs || ar || Hc || V0 || Ev() ? null : site42();
+  if (!s) {
+    P42.n && jt();
+    ((P42.id = ""), (P42.t = 0), (P42.lock = ""), (P42.n = 0));
+    return;
+  }
+  if (s.id !== P42.id) ((P42.id = s.id), (P42.t = 0), (P42.end = -1), (P42.warn = !1), (P42.lock = ""));
+  if (P42.lock === s.id) return;
+  if (!still) {
+    ((P42.t = 0), (P42.end = -1));
+    return;
+  }
+  P42.t < 0.3 && P42.t + n >= 0.3 && !w.seen.includes("pay42") &&
+    (w.seen.push("pay42"), Lt(L29("🔨 Reste dans le rond : les matériaux partent, puis l’argent 1 s après", "🔨 Stay in the ring: materials go in, then coins 1 s later")));
+  ((P42.t += n), (P42.gap -= n));
+  if (P42.t < 1 || P42.gap > 0) return;
+  if (s.locked) {
+    P42.warn || ((P42.warn = !0), Lt(s.locked));
+    return;
+  }
+  const rem = s.rem(), chest = new L(p.x, 1.2, p.z);
+  if (ko()) {
+    const paid = s.paid();
+    for (const [k, v] of Object.entries(rem)) v > 0 && (paid[k] = (paid[k] || 0) + v);
+    const m = bh();
+    m.rotation.x = Math.PI / 2;
+    (fly42(s, m, chest), s.show(), (P42.lock = s.id), jt());
+    return;
+  }
+  const items = Object.keys(Kt).filter((k) => (rem[k] || 0) > 0);
+  const k = items.find((t) => rv(t) > 0);
+  if (k) {
+    const it = Y.stack.take((t) => t === k);
+    if (!it && !se.take((t) => t === k)) return;
+    const paid = s.paid();
+    paid[k] = (paid[k] || 0) + 1;
+    (fly42(s, no(k), it && it.pos ? it.pos.clone() : chest), s.show());
+    const tot = Object.keys(Kt).reduce((a, t) => a + (s.cost[t] || 0), 0);
+    ((P42.gap = Math.min(0.06, Math.max(0.025, 1.5 / Math.max(1, tot)))), (P42.end = -1), P42.n++);
+    P42.n % 12 || jt();
+    return;
+  }
+  if (items.length) {
+    if (!P42.warn) {
+      P42.warn = !0;
+      const miss = { coins: 0 };
+      for (const t of items) miss[t] = rem[t];
+      (Lt(L29("Il manque : ", "Missing: ") + Y2(miss)), _a());
+      P42.n && jt();
+    }
+    return;
+  }
+  if (!(rem.coins > 0)) return;
+  P42.end < 0 && (P42.end = P42.t);
+  const mats = Object.keys(Kt).some((t) => (s.cost[t] || 0) > 0);
+  if (P42.t < P42.end + (mats ? 1 : 0)) return;
+  if (w.coins <= 0) {
+    P42.warn || ((P42.warn = !0), Lt(L29("Il manque " + Ra(rem.coins) + " pièces", Ra(rem.coins) + " coins short")), _a());
+    return;
+  }
+  const c = Math.min(w.coins, rem.coins, Math.max(1, Math.ceil(s.cost.coins / 20)));
+  ((w.coins -= c), (s.paid().coins += c));
+  const m = bh();
+  m.rotation.x = Math.PI / 2;
+  (fly42(s, m, chest), s.show(), (P42.gap = 0.03), P42.n++);
+  if (c >= rem.coins) ((P42.lock = s.id), jt(), Gn(12));
+  else if (w.coins <= 0) (Lt(L29("Il manque " + Ra(rem.coins - c) + " pièces", Ra(rem.coins - c) + " coins short")), (P42.warn = !0), jt());
+  else P42.n % 12 || jt();
 }
 function W6(n) {
   var e, s;
@@ -67729,7 +67847,7 @@ function yj(n) {
   const r = (M = i != null ? i : o) != null ? M : a;
   if (r && !Df) {
     Y.faceTowards(r.x, r.z, n);
-    const b = s === "axe" ? 0.5 - 0.06 * w.up.axe : 0.45;
+    const b = 0.5;
     if (o3 <= 0 && Y.strike()) {
       o3 = b;
       const A = i,
@@ -67938,8 +68056,8 @@ function yj(n) {
       pv(b),
       (w.stats.cashed += b));
   }
-  // Finish any fully paid projects from an older save. No payment on proximity.
-  (Dj(n,e),Xj(n,e),IT());
+  // 2.22 : les chantiers et les niveaux se paient en restant dans le rond (pay42).
+  (Dj(n,e),Xj(n,e),IT(),pay42(n));
   for(const b of xn.values())if(b.inflight===0&&Si(Tf(b))===0){RT(b);b.done();jt()}
   edition?.showContext(n);
   const f = Jf("bench") && He(R.benchZone.x, R.benchZone.z, 1.5),
@@ -71523,7 +71641,7 @@ var edition = (function definitive(){
       card32('skull',L29('Le Bélier','The Ram'),L29('Sur la piste, ton fusil le vise d’abord. Sors du cercle rouge, abats-le, puis tiens huit secondes pour évacuer les civils.','On the runway, your rifle aims at it first. Leave the red circle, take it down, then hold eight seconds to evacuate the civilians.'));
     else html+=card32('compass',L29('Se déplacer','Moving'),L29('Glisse le doigt pour marcher. Perdu ? « Y aller » te ramène à l’objectif.','Slide your finger to walk. Lost? “Go” takes you back to the objective.'))+
       card32('leaf',L29('Récolter et vendre','Harvest and sell'),L29('Reste près d’un potager : ça se récolte tout seul. Les clients paient à l’étal.','Stay by a garden: it harvests itself. Customers pay at the stall.'))+
-      card32('hammer',L29('Construire','Building'),L29('Entre dans le cercle d’un chantier, touche le bouton jaune. Je complète avec le dépôt.','Step into a building circle, tap the yellow button. I top up from the depot.'))+
+      card32('hammer',L29('Construire','Building'),L29('Arrête-toi dans le cercle d’un chantier : les matériaux partent seuls, puis l’argent. Je complète avec le dépôt.','Stop in a building circle: materials go in by themselves, then coins. I top up from the depot.'))+
       card32('moon',L29('Tenir la nuit','Holding the night'),L29('Tu tires tout seul. Touche un zombie pour le viser, et fuis les cercles rouges.','You shoot on your own. Tap a zombie to aim at it, and flee the red circles.'))+
       card32('radio',L29('La radio','The radio'),L29('Elle se charge pendant que tu travailles. Choisis un bonus, ou appelle la nuit plus tôt.','It charges while you work. Pick a boost, or call the night early.'))+
       card32('star',L29('Le journal','The journal'),L29('Défis, saison, collection, carnet : tes primes t’y attendent. Elles valent dans les deux camps.','Challenges, season, collection, log: your rewards wait there. They count in both camps.'));
@@ -71709,8 +71827,7 @@ var edition = (function definitive(){
      const d=Math.hypot(pos.x-Y.position.x,pos.z-Y.position.z);
      if(d<range&&Si(priceLeft(b))>0){range=d;best=b}
    };
-   for(const b of Pa)if(b.shown&&!dt(b.def.id))visit(b,b.def);
-   for(const b of xn.values())visit(b,b);
+   /*p222 : les chantiers se paient dans le rond (pay42)*/
    if(best)return best;
    if(He(R.shelf.x,R.shelf.z,1.6)&&(Y.stack.slots.some(v=>canTrade(v.type))||com32()))return 'trade';
    return null

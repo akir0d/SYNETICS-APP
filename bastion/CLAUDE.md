@@ -212,7 +212,7 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
 
 - `tools/patch220.py` (après `patch219.py`) : chantier facultatif de la ville `garage40`, ajouté
   à la fin de `Z8` (aucun index d'objectif ne bouge), visible dès `w.obj >= 48`, rond en
-  (12,4 ; 13,4), payé comme les autres chantiers (page `work`). Annonce par `Hm("garage40")`.
+  (12,4 ; 13,4), payé comme les autres chantiers (dans le rond depuis 2.22). Annonce par `Hm("garage40")`.
 - Avant le chantier, l'abri de `WB()` (`Vt.garageBody40`, gardé hors de la fusion du décor par
   `t.keep`) et son toit sont cachés, une ruine les remplace (`g40ruin`, `so.garage40`) et
   `Fm = false` (le toit ne se replie pas). Bâti (`V6` → `case "garage40"`) : animation de
@@ -235,6 +235,23 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
 - Retour à la vallée depuis la ville : `A7()` et `Xb("ville")` demandent `garage41` (et
   `g41.moved`). La fenêtre de fin de campagne (`o_`) explique comment rentrer tant qu'il manque ;
   sinon elle garde ses boutons. Annonce `Hm("g41-how")` pour les parties déjà finies.
+
+## Payer dans le rond (ligne 2.9, depuis 2.22)
+
+- `tools/patch222.py` (après `patch221.py`) : `pay42(n)`, appelé par la boucle du joueur `yj()`.
+  `site42()` cherche le rond sous le joueur : chantier du récit (`Pa`, payé dans `mT`, fin par
+  `u3` → `W6`), chantier dynamique (`xn`, `w.fixPaid`, fin par `Bw` ; `armed` : il faut être
+  sorti du rond une fois), rond de niveau (`dm`, rayon 1, `bl().key` dans `w.fixPaid`, fin par
+  `c7` quand tout a atterri, compté dans `LF42`).
+- Arrêté (moins de 1,2 cm par image) 1 s : un matériau par 0,025 à 0,06 s (1,5 s au plus), sac
+  d'abord (`Y.stack.take`), puis réserve (`se.take`), en vol par `ai.launch`. Matériaux complets :
+  1 s de plus (aucune si le prix n'a pas de matériaux), puis 20 paquets de pièces (`bh()`), un par
+  0,03 s. Il manque un matériau : « Il manque : … », l'argent ne part pas. Tout payé : `P42.lock`,
+  il faut sortir du rond pour payer le niveau suivant. Rien pendant la bataille, les voyages,
+  une fenêtre ouverte (`Ev()`). Conseil unique `w.seen` « pay42 ».
+- `findSite` ne propose plus les chantiers : le bouton `#field-action` ne sert plus qu'à l'étal.
+- Coups du joueur : 0,5 s partout (`o3`, `actClock`). Hache affûtée : rondins en plus seulement ;
+  masse lestée (ville) : 12 % par niveau de chances de frapper double (lots, épaves, récupération).
 
 ## Monétisation (ancienne ligne 0.27.x)
 

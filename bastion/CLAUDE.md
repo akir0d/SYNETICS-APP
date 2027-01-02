@@ -206,7 +206,8 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
   plante sur les produits de la vallée (pas de bac à l'étal).
 - `tools/patch2162.py` (après `patch2161.py`) : au dépôt de la ville, vente des médicaments au-delà
   de `medsNeed31()` (chantiers restants, agrandissements, recrues `E2`), par 5, 1,2 % d'un coffre
-  pièce ; `strike()` du joueur : premier coup après 0,5 s près de la ressource.
+  pièce ; `strike()` du joueur : premier coup après 0,5 s près de la ressource (remplacé en
+  2.22.1 par 0,5 s à l'arrêt, voir « Payer dans le rond »).
 
 ## Le garage du Refuge (ligne 2.9, depuis 2.20)
 
@@ -250,8 +251,10 @@ Ligne 2.9 : l'icône vient de `v2.9.0/icons.py` (PNG dans `v2.9.0/icons`, copié
   il faut sortir du rond pour payer le niveau suivant. Rien pendant la bataille, les voyages,
   une fenêtre ouverte (`Ev()`). Conseil unique `w.seen` « pay42 ».
 - `findSite` ne propose plus les chantiers : le bouton `#field-action` ne sert plus qu'à l'étal.
-- Coups du joueur : 0,5 s partout (`o3`, `actClock`). Hache affûtée : rondins en plus seulement ;
-  masse lestée (ville) : 12 % par niveau de chances de frapper double (lots, épaves, récupération).
+- `tools/patch2221.py` (2.22.1, après `patch222.py`) : `st42` = temps passé immobile (moins de
+  1,2 cm par image, `st42u()` au début de `yj()`). `strike()` ne frappe qu'après 0,5 s à l'arrêt,
+  jamais en marchant ; en ville, ce qui se ramasse sans outil (siphon, à la main) aussi. La cadence
+  des coups et les améliorations (hache affûtée, masse lestée) sont celles d'avant 2.22.
 
 ## Monétisation (ancienne ligne 0.27.x)
 

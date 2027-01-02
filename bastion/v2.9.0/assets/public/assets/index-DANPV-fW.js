@@ -28980,7 +28980,7 @@ const rI = {
       icon: "🔨",
       costs: [140, 650, 2400],
       effect: (n) =>
-        L29(`${12 * n} % de chances de frapper double sur les gravats, les épaves et les ruines`, `${12 * n}% chance of a double hit on rubble, wrecks and ruins`),
+        `Coups ${12 * n} % plus rapides sur les gravats, les épaves et les ruines`,
     },
     {
       id: "gun",
@@ -39860,11 +39860,8 @@ class CN {
       this.pantsMat.color.setHex(s));
   }
   strike() {
-    const t31 = performance.now();
-    if (t31 - (this.hit31 || 0) > 1500 && t31 - (this.ask31 || 0) > 250) this.near31 = t31;
-    this.ask31 = t31;
-    if (t31 - (this.near31 || 0) < 500) return !1;
-    return this.swing > 0 ? !1 : ((this.swing = 1), (this.hit31 = t31), !0);
+    if (st42 < 0.5) return !1;
+    return this.swing > 0 ? !1 : ((this.swing = 1), (this.hit31 = performance.now()), !0);
   }
   faceTowards(t, e, s) {
     let o =
@@ -40260,7 +40257,7 @@ const Pm = ys === "ville",
       name: "Hache affûtée",
       icon: "🪓",
       costs: [120, 600, 2500],
-      effect: (n) => L29(`${3 + n} rondins par arbre`, `${3 + n} logs per tree`),
+      effect: (n) => `${3 + n} rondins par arbre, coups plus rapides`,
     },
     {
       id: "gun",
@@ -56737,10 +56734,10 @@ class FV {
         s.player.faceTowards(h.x, h.z, t),
         this.actClock <= 0 && s.player.strike())
       ) {
-        this.actClock = 0.5;
+        this.actClock = oT * (1 - 0.12 * s.axe());
         const d = o,
           u = a;
-        setTimeout(() => (this.hitLot(d, u, null), Math.random() < 0.12 * s.axe() && this.hitLot(d, u, null)), 140);
+        setTimeout(() => this.hitLot(d, u, null), 140);
       }
       return;
     }
@@ -56785,20 +56782,20 @@ class FV {
         s.player.faceTowards(c.x, c.z, t),
         this.actClock <= 0 && s.player.strike())
       ) {
-        this.actClock = 0.5;
+        this.actClock = iT * (1 - 0.12 * s.axe());
         const h = r,
           d = c;
-        setTimeout(() => (this.hitCar(h, d, !0), Math.random() < 0.12 * s.axe() && this.hitCar(h, d, !0)), 140);
+        setTimeout(() => this.hitCar(h, d, !0), 140);
       }
     } else if (l) {
       const h = l;
       (s.player.setTool(gV[h.tool]), s.player.faceTowards(h.x, h.z, t));
-      const d = xw[h.tool] ? Math.max(0.5, h.interval) : h.interval;
+      const d = h.interval * (xw[h.tool] ? 1 - 0.12 * s.axe() : 1);
       this.actClock <= 0 &&
         (xw[h.tool]
           ? s.player.strike() &&
-            ((this.actClock = d), setTimeout(() => (this.takeFrom(h), Math.random() < 0.12 * s.axe() && this.takeFrom(h)), 140))
-          : ((this.actClock = d), this.takeFrom(h)));
+            ((this.actClock = d), setTimeout(() => this.takeFrom(h), 140))
+          : st42 >= 0.5 && ((this.actClock = d), this.takeFrom(h)));
     }
   }
   feedTank(t) {
@@ -62348,6 +62345,11 @@ function pay42(n) {
   else if (w.coins <= 0) (Lt(L29("Il manque " + Ra(rem.coins - c) + " pièces", Ra(rem.coins - c) + " coins short")), (P42.warn = !0), jt());
   else P42.n % 12 || jt();
 }
+let st42 = 0, sx42 = NaN, sz42 = NaN;
+function st42u(n) {
+  const p = Y.position, d = Math.hypot(p.x - sx42, p.z - sz42);
+  ((sx42 = p.x), (sz42 = p.z), (st42 = d < 0.012 ? st42 + n : 0));
+}
 function W6(n) {
   var e, s;
   if (dt(n.def.id)) return;
@@ -67773,6 +67775,7 @@ function yj(n) {
     (cd -= n),
     (l3 -= n),
     (ch = Ur.lengthSq() > 0 ? 0 : ch + n));
+  /*p2221*/ st42u(n);
   const e = ch >= v7;
   if (Ni > 0) return;
   if (
@@ -67847,7 +67850,7 @@ function yj(n) {
   const r = (M = i != null ? i : o) != null ? M : a;
   if (r && !Df) {
     Y.faceTowards(r.x, r.z, n);
-    const b = 0.5;
+    const b = s === "axe" ? 0.5 - 0.06 * w.up.axe : 0.45;
     if (o3 <= 0 && Y.strike()) {
       o3 = b;
       const A = i,

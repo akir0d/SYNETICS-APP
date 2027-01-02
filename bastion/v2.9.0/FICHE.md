@@ -69,7 +69,9 @@ plus tôt (`C3:92…1A:EF`).
   ambulances » (le retour à la vallée part de là, et seulement de là) et « Équiper l'hélistation »
   (caisses du Faucon +50 %, expéditions annoncées) (`tools/patch221.py`).
 - **2.22.0** : paiement en restant dans le rond (matériaux après 1 s, argent 1 s après), plus de
-  page « Chantier » ; un coup toutes les 0,5 s (`tools/patch222.py`).
+  page « Chantier » (`tools/patch222.py`).
+- **2.22.1** : premier coup 0,5 s après s'être arrêté, plus rien coupé en marchant ; cadence d'avant
+  (`tools/patch2221.py`).
 
 `build.py` reste celui du projet d'origine : il ne connaît ni les modules natifs ni la nouvelle
 signature. Pour construire, utiliser `npm run apk` (test) ou `tools/aab.sh` (Google Play).

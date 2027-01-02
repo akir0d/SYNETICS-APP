@@ -85,8 +85,9 @@ Il lui manque trois choses :
 - **2.22** : payer en restant dans le rond (chantiers, réparations, agrandissements, niveaux des
   bâtiments) : arrêté 1 s, les matériaux partent seuls du sac puis de la réserve et volent jusqu'au
   rond ; 1 s après, l'argent part. S'il manque un matériau, l'argent reste dans la poche. Plus de
-  bouton « Chantier » ni de page en tableau. Coups (bois, gravats, épaves…) toutes les 0,5 s ; la
-  masse lestée donne une chance de frapper double au lieu de coups plus rapides.
+  bouton « Chantier » ni de page en tableau.
+- **2.22.1** : on ne coupe plus ce qu'on croise en marchant : le premier coup (bois, gravats,
+  épaves…) part 0,5 s après s'être arrêté. La cadence des coups redevient celle d'avant.
 
 ---
 

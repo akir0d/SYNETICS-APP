@@ -8,8 +8,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Voir bastion/CLAUDE.md : versionCode +1 a chaque APK livre.
-        versionCode 306
-        versionName "2.22.0"
+        versionCode 307
+        versionName "2.22.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Appli de test AdMob de Google par defaut ; la vraie vient de ADMOB_APP_ID.
         manifestPlaceholders = [admobAppId: System.getenv('ADMOB_APP_ID') ?: 'ca-app-pub-3940256099942544~3347511713']
